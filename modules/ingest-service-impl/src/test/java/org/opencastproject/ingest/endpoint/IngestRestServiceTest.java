@@ -228,11 +228,28 @@ public class IngestRestServiceTest {
   }
 
   @Test
+  public void testZipIngestDisabled() throws Exception {
+    // Strict mock: any call to addZippedMediaPackage fails the test
+    IngestService ingestService = EasyMock.createMock(IngestService.class);
+    EasyMock.expect(ingestService.isZipIngestEnabled()).andReturn(false).anyTimes();
+    EasyMock.replay(ingestService);
+    restService.setIngestService(ingestService);
+
+    HttpServletRequest request = EasyMock.createNiceMock(HttpServletRequest.class);
+    EasyMock.replay(request);
+    Assertions.assertEquals(Status.FORBIDDEN.getStatusCode(), restService.addZippedMediaPackage(request).getStatus());
+    Assertions.assertEquals(Status.FORBIDDEN.getStatusCode(),
+        restService.addZippedMediaPackage(request, "test", null).getStatus());
+    EasyMock.verify(ingestService);
+  }
+
+  @Test
   public void testLegacyMediaPackageIdPropertyUsingZippedIngest() throws Exception {
     // Create a mock ingest service
     Capture<Map<String, String>> workflowConfigCapture = EasyMock.newCapture();
 
     IngestService ingestService = EasyMock.createNiceMock(IngestService.class);
+    EasyMock.expect(ingestService.isZipIngestEnabled()).andReturn(true).anyTimes();
     EasyMock.expect(ingestService.addZippedMediaPackage(EasyMock.anyObject(InputStream.class), EasyMock.anyString(),
             EasyMock.capture(workflowConfigCapture))).andReturn(new WorkflowInstance());
     EasyMock.replay(ingestService);
@@ -402,6 +419,7 @@ public class IngestRestServiceTest {
   private IngestService setupAddZippedMediaPackageIngestService() {
     // Create a mock ingest service
     IngestService ingestService = EasyMock.createNiceMock(IngestService.class);
+    EasyMock.expect(ingestService.isZipIngestEnabled()).andReturn(true).anyTimes();
     try {
       EasyMock.expect(ingestService.addZippedMediaPackage(EasyMock.anyObject(InputStream.class), EasyMock.anyString(),
               EasyMock.anyObject(Map.class), EasyMock.anyLong()))
@@ -756,6 +774,7 @@ public class IngestRestServiceTest {
 
   private Response zippedIngestFailingWith(RuntimeException failure) throws Exception {
     IngestService ingestService = EasyMock.createNiceMock(IngestService.class);
+    EasyMock.expect(ingestService.isZipIngestEnabled()).andReturn(true).anyTimes();
     EasyMock.expect(ingestService.addZippedMediaPackage(EasyMock.anyObject(InputStream.class), EasyMock.anyObject(),
         EasyMock.anyObject())).andThrow(failure);
     EasyMock.replay(ingestService);
