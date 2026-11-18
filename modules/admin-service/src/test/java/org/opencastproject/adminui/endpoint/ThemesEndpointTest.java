@@ -23,8 +23,8 @@ package org.opencastproject.adminui.endpoint;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.opencastproject.test.rest.RestServiceTestEnv.testEnvForClasses;
 
 import org.opencastproject.test.rest.NotFoundExceptionMapper;
@@ -37,10 +37,10 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
-import org.junit.AfterClass;
-import org.junit.Assert;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,12 +58,12 @@ public class ThemesEndpointTest {
   private Long foundId = 1L;
   private Long notFoundId = 10L;
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     rt.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     rt.tearDownServer();
   }
@@ -178,10 +178,10 @@ public class ThemesEndpointTest {
             .get(rt.host("/{themeId}/usage.json")).asString();
     JSONObject series = ((JSONObject) parser.parse(result));
     JSONArray seriesArr = (JSONArray) series.get("series");
-    Assert.assertEquals(3, seriesArr.size());
+    Assertions.assertEquals(3, seriesArr.size());
     JSONObject series1 = (JSONObject) seriesArr.get(0);
-    Assert.assertEquals("Series1Id", series1.get("id").toString());
-    Assert.assertEquals("Series 1 Title", series1.get("title").toString());
+    Assertions.assertEquals("Series1Id", series1.get("id").toString());
+    Assertions.assertEquals("Series 1 Title", series1.get("title").toString());
   }
 
   @Test

@@ -22,11 +22,11 @@ package org.opencastproject.oaipmh.server;
 
 import static org.opencastproject.util.EqualsUtil.eq;
 
-import org.junit.Ignore;
+import org.junit.jupiter.api.Disabled;
 
 import javax.ws.rs.Path;
 
-@Ignore
+@Disabled
 @Path("/")
 public class TestRestService extends AbstractOaiPmhServerInfoRestEndpoint {
   private final OaiPmhServerInfo s = new OaiPmhServerInfo() {

@@ -40,9 +40,9 @@ import org.apache.http.client.methods.HttpUriRequest;
 import org.apache.http.message.BasicHttpResponse;
 import org.apache.http.message.BasicStatusLine;
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -60,7 +60,7 @@ public class HttpNotificationWorkflowOperationHandlerTest {
   // mock services and objects
   private TrustedHttpClient client = null;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     MediaPackageBuilder builder = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder();
 
@@ -102,9 +102,9 @@ public class HttpNotificationWorkflowOperationHandlerTest {
     // run the operation handler
     try {
       getWorkflowOperationResult(mp, configurations);
-      Assert.fail("Operation handler should have thrown an exception!");
+      Assertions.fail("Operation handler should have thrown an exception!");
     } catch (WorkflowOperationException e) {
-      Assert.assertTrue("Exception thrown as expected by the operation handler", true);
+      Assertions.assertTrue(true, "Exception thrown as expected by the operation handler");
     }
 
   }

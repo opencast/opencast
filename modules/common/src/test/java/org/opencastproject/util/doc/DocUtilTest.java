@@ -21,14 +21,14 @@
 
 package org.opencastproject.util.doc;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
-import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -82,15 +82,14 @@ public class DocUtilTest {
       // The command is only escaped for the FreeMarker string literal: FreeMarker's Execute uses
       // Runtime.exec(String), which splits the command on whitespace without a shell, so shell
       // quoting would end up in the path as literal characters
-      Assume.assumeFalse("The marker path must not contain whitespace for the payload to work",
-              marker.toAbsolutePath().toString().matches(".*\\s.*"));
+      Assumptions.assumeFalse(marker.toAbsolutePath().toString().matches(".*\\s.*"),
+              "The marker path must not contain whitespace for the payload to work");
       String command = "touch " + marker.toAbsolutePath();
       String payload = "${\"freemarker.template.utility.Execute\"?new()(" + freeMarkerString(command) + ")}";
       String result = DocUtil.processTextTemplate("test", payload, data("name", "value"));
-      assertTrue("Template errors must produce the generic error result, got: " + result,
-              result.startsWith("ERROR::"));
-      assertFalse("The template must not be able to instantiate classes (e.g. to execute commands)",
-              Files.exists(marker));
+      assertTrue(result.startsWith("ERROR::"), "Template errors must produce the generic error result, got: " + result);
+      assertFalse(Files.exists(marker),
+          "The template must not be able to instantiate classes (e.g. to execute commands)");
     } finally {
       Files.deleteIfExists(marker);
     }
@@ -100,13 +99,13 @@ public class DocUtilTest {
   public void cannotAccessTheApi() {
     // With the API built-in disabled, ?api fails while the template is processed
     String result = DocUtil.processTextTemplate("test", "${name?api}", data("name", "value"));
-    assertTrue("The ?api built-in must be disabled, got: " + result, result.startsWith("ERROR::"));
+    assertTrue(result.startsWith("ERROR::"), "The ?api built-in must be disabled, got: " + result);
   }
 
   @Test
   public void cannotIncludeTemplates() {
     String result = DocUtil.processTextTemplate("test", "<#include \"/etc/passwd\">", data("name", "value"));
-    assertTrue("#include must fail without a template loader, got: " + result, result.startsWith("ERROR::"));
+    assertTrue(result.startsWith("ERROR::"), "#include must fail without a template loader, got: " + result);
     assertFalse(result.contains("root:"));
   }
 
@@ -116,9 +115,9 @@ public class DocUtilTest {
             "${\"freemarker.template.utility.Execute\"?new()(\"id\")}",
             data("name", "value", "secret", "super-secret-value"));
     assertTrue(result.startsWith("ERROR::"));
-    assertFalse("The data model must not leak into the error result", result.contains("super-secret-value"));
-    assertFalse("The template source must not leak into the error result",
-            result.contains("freemarker.template.utility.Execute"));
+    assertFalse(result.contains("super-secret-value"), "The data model must not leak into the error result");
+    assertFalse(result.contains("freemarker.template.utility.Execute"),
+        "The template source must not leak into the error result");
   }
 
   @Test
@@ -131,8 +130,8 @@ public class DocUtilTest {
       // Assert on the full stack trace including the cause chain: incident details store it,
       // so the template must not leak through a cause either
       String stackTrace = ExceptionUtils.getStackTrace(e);
-      assertFalse("The template source must not leak into the exception or its cause chain, got: " + stackTrace,
-              stackTrace.contains("top-secret-payload-12345"));
+      assertFalse(stackTrace.contains("top-secret-payload-12345"),
+              "The template source must not leak into the exception or its cause chain, got: " + stackTrace);
     }
   }
 

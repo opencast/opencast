@@ -22,10 +22,11 @@
 
 package org.opencastproject.util.data;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.opencastproject.util.data.Arrays.append;
 import static org.opencastproject.util.data.Arrays.array;
 import static org.opencastproject.util.data.Collections.appendTo;
@@ -38,7 +39,7 @@ import static org.opencastproject.util.data.Collections.repeat;
 import static org.opencastproject.util.data.Collections.toArray;
 import static org.opencastproject.util.data.Collections.toList;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -119,20 +120,24 @@ public class CollectionsTest {
     );
   }
 
-  @Test(expected = NoSuchElementException.class)
+  @Test
   public void testIterator1() {
-    Iterator<Integer> i = iterator(new Integer[0]);
-    assertFalse(i.hasNext());
-    i.next();
+    assertThrows(NoSuchElementException.class, () -> {
+      Iterator<Integer> i = iterator(new Integer[0]);
+      assertFalse(i.hasNext());
+      i.next();
+    });
   }
 
-  @Test(expected = NoSuchElementException.class)
+  @Test
   public void testIterator2() {
-    Iterator<Integer> i = iterator(new Integer[] {1});
-    assertTrue(i.hasNext());
-    i.next();
-    assertFalse(i.hasNext());
-    i.next();
+    assertThrows(NoSuchElementException.class, () -> {
+      Iterator<Integer> i = iterator(new Integer[] {1});
+      assertTrue(i.hasNext());
+      i.next();
+      assertFalse(i.hasNext());
+      i.next();
+    });
   }
 
   @Test

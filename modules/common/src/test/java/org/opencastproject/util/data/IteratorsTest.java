@@ -21,13 +21,14 @@
 
 package org.opencastproject.util.data;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.opencastproject.util.data.Collections.toList;
 import static org.opencastproject.util.data.Iterators.intRangeE;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.NoSuchElementException;
 
@@ -39,8 +40,10 @@ public class IteratorsTest {
     assertEquals(10, toList(intRangeE(0, 10)).size());
   }
 
-  @Test(expected = NoSuchElementException.class)
+  @Test
   public void testIntRangeE2() {
-    intRangeE(0, 0).next();
+    assertThrows(NoSuchElementException.class, () -> {
+      intRangeE(0, 0).next();
+    });
   }
 }

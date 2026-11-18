@@ -55,10 +55,10 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
-import org.junit.AfterClass;
-import org.junit.Assert;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -225,7 +225,7 @@ public class AbstractEventEndpointTest {
     JSONObject parse = (JSONObject) new JSONParser().parse(result);
     JSONArray replies = (JSONArray) parse.get("replies");
     JSONObject reply = (JSONObject) replies.get(0);
-    Assert.assertEquals("Text", reply.get("text"));
+    Assertions.assertEquals("Text", reply.get("text"));
   }
 
   @Test
@@ -240,8 +240,8 @@ public class AbstractEventEndpointTest {
     JSONObject parse = (JSONObject) new JSONParser().parse(result);
     JSONArray replies = (JSONArray) parse.get("replies");
     JSONObject reply = (JSONObject) replies.get(1);
-    Assert.assertEquals("Text", reply.get("text"));
-    Assert.assertEquals(true, parse.get("resolvedStatus"));
+    Assertions.assertEquals("Text", reply.get("text"));
+    Assertions.assertEquals(true, parse.get("resolvedStatus"));
   }
 
   @Test
@@ -696,12 +696,12 @@ public class AbstractEventEndpointTest {
 
   }
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     rt.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     rt.tearDownServer();
   }

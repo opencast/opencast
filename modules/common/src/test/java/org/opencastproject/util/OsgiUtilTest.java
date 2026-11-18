@@ -20,10 +20,10 @@
  */
 package org.opencastproject.util;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.util.Hashtable;
 import java.util.Map;
@@ -52,18 +52,18 @@ public class OsgiUtilTest {
 
     try {
       OsgiUtil.getCfgAsInt(h, "a");
-      Assert.fail();
+      Assertions.fail();
     } catch (org.osgi.service.cm.ConfigurationException e) {
-      Assert.assertNotNull(e);
+      Assertions.assertNotNull(e);
     }
 
     assertEquals(2, OsgiUtil.getCfgAsInt(h, "b"));
 
     try {
       OsgiUtil.getCfgAsInt(h, "c");
-      Assert.fail();
+      Assertions.fail();
     } catch (org.osgi.service.cm.ConfigurationException e) {
-      Assert.assertNotNull(e);
+      Assertions.assertNotNull(e);
     }
   }
 

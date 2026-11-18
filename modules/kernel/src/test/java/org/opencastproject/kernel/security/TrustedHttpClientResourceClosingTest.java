@@ -21,7 +21,7 @@
 
 package org.opencastproject.kernel.security;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
@@ -34,7 +34,7 @@ import org.apache.http.HttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.easymock.EasyMock;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -89,9 +89,9 @@ public class TrustedHttpClientResourceClosingTest {
     final TestHttpClient client = new TestHttpClient();
     final HttpResponse response;
     response = client.execute(new HttpGet("http://127.0.0.1:" + PORT));
-    assertEquals("Request should be stored in response map", 1, client.getResponseMap().size());
+    assertEquals(1, client.getResponseMap().size(), "Request should be stored in response map");
     client.close(response);
-    assertEquals("Request should be removed from response map", 0, client.getResponseMap().size());
+    assertEquals(0, client.getResponseMap().size(), "Request should be removed from response map");
   }
 
   private void startServer() throws Exception {
