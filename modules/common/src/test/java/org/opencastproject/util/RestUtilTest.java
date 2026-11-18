@@ -34,14 +34,14 @@ public class RestUtilTest {
   private static class AnnotatedEndpoint {
   }
 
-  private static class InheritingEndpoint extends AnnotatedEndpoint {
+  private static final class InheritingEndpoint extends AnnotatedEndpoint {
   }
 
   @Path("/overriding")
-  private static class OverridingEndpoint extends AnnotatedEndpoint {
+  private static final class OverridingEndpoint extends AnnotatedEndpoint {
   }
 
-  private static class NotAnnotated {
+  private static final class NotAnnotated {
   }
 
   @Test
