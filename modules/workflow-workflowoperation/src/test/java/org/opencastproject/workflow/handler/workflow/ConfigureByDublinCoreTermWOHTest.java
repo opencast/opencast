@@ -30,9 +30,9 @@ import org.opencastproject.workflow.api.WorkflowOperationResult;
 import org.opencastproject.workspace.api.Workspace;
 
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,7 +50,7 @@ public class ConfigureByDublinCoreTermWOHTest {
   private Workspace workspace;
   private static final String EMAIL_REGEX = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$";
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     MediaPackageBuilder builder = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder();
     mp = builder.loadFromXml(this.getClass().getResourceAsStream("/archive_mediapackage.xml"));
@@ -87,8 +87,8 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertTrue(properties.containsKey("newConfigProperty"));
-    Assert.assertEquals("true", properties.get("newConfigProperty"));
+    Assertions.assertTrue(properties.containsKey("newConfigProperty"));
+    Assertions.assertEquals("true", properties.get("newConfigProperty"));
   }
 
   @Test
@@ -102,8 +102,8 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertTrue(properties.containsKey("oldConfigProperty"));
-    Assert.assertEquals("bar", properties.get("oldConfigProperty"));
+    Assertions.assertTrue(properties.containsKey("oldConfigProperty"));
+    Assertions.assertEquals("bar", properties.get("oldConfigProperty"));
   }
 
   @Test
@@ -119,8 +119,8 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertTrue(properties.containsKey("newConfigProperty"));
-    Assert.assertEquals("true", properties.get("newConfigProperty"));
+    Assertions.assertTrue(properties.containsKey("newConfigProperty"));
+    Assertions.assertEquals("true", properties.get("newConfigProperty"));
   }
 
   @Test
@@ -136,7 +136,7 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertTrue(properties == null);
+    Assertions.assertTrue(properties == null);
   }
 
   @Test
@@ -151,7 +151,7 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertTrue(properties == null);
+    Assertions.assertTrue(properties == null);
   }
 
   @Test
@@ -165,7 +165,7 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertTrue(properties == null);
+    Assertions.assertTrue(properties == null);
   }
 
   @Test
@@ -180,9 +180,9 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertNotNull(properties);
-    Assert.assertTrue(properties.containsKey("newConfigProperty"));
-    Assert.assertEquals("true", properties.get("newConfigProperty"));
+    Assertions.assertNotNull(properties);
+    Assertions.assertTrue(properties.containsKey("newConfigProperty"));
+    Assertions.assertEquals("true", properties.get("newConfigProperty"));
   }
 
   @Test
@@ -197,7 +197,7 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertNull(properties);
+    Assertions.assertNull(properties);
   }
 
   @Test
@@ -213,7 +213,7 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertNull(properties);
+    Assertions.assertNull(properties);
   }
 
   @Test
@@ -228,7 +228,7 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertNull(properties);
+    Assertions.assertNull(properties);
   }
 
   @Test
@@ -244,8 +244,8 @@ public class ConfigureByDublinCoreTermWOHTest {
     WorkflowOperationResult result = operationHandler.start(instance, null);
     Map<String, String> properties = result.getProperties();
 
-    Assert.assertNotNull(properties);
-    Assert.assertTrue(properties.containsKey("newConfigProperty"));
-    Assert.assertEquals("true", properties.get("newConfigProperty"));
+    Assertions.assertNotNull(properties);
+    Assertions.assertTrue(properties.containsKey("newConfigProperty"));
+    Assertions.assertEquals("true", properties.get("newConfigProperty"));
   }
 }

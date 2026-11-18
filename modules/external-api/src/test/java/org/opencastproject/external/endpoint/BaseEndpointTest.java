@@ -22,8 +22,8 @@ package org.opencastproject.external.endpoint;
 
 import static io.restassured.RestAssured.given;
 import static javax.servlet.http.HttpServletResponse.SC_OK;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.opencastproject.test.rest.RestServiceTestEnv.testEnvForClasses;
 
 import org.opencastproject.test.rest.RestServiceTestEnv;
@@ -31,9 +31,9 @@ import org.opencastproject.test.rest.RestServiceTestEnv;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /** Unit tests for {@link BaseEndpoint} */
 public class BaseEndpointTest {
@@ -43,12 +43,12 @@ public class BaseEndpointTest {
 
   private static final JSONParser parser = new JSONParser();
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     env.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     env.tearDownServer();
   }
@@ -83,9 +83,9 @@ public class BaseEndpointTest {
             .asString();
 
     JSONArray json = (JSONArray) parser.parse(response);
-    assertTrue("User does not have role 'ROLE_USER_92623987_OPENCAST_ORG'",
-            json.contains("ROLE_USER_92623987_OPENCAST_ORG"));
-    assertTrue("User does not have role 'ROLE_STUDENT'", json.contains("ROLE_STUDENT"));
+    assertTrue(json.contains("ROLE_USER_92623987_OPENCAST_ORG"),
+        "User does not have role 'ROLE_USER_92623987_OPENCAST_ORG'");
+    assertTrue(json.contains("ROLE_STUDENT"), "User does not have role 'ROLE_STUDENT'");
     assertEquals(2, json.size());
   }
 

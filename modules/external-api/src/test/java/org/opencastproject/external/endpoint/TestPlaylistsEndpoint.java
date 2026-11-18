@@ -40,7 +40,7 @@ import com.google.common.collect.Lists;
 
 import org.easymock.EasyMock;
 import org.json.simple.parser.ParseException;
-import org.junit.Ignore;
+import org.junit.jupiter.api.Disabled;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -49,7 +49,7 @@ import java.util.List;
 import javax.ws.rs.Path;
 
 @Path("")
-@Ignore
+@Disabled
 public class TestPlaylistsEndpoint extends PlaylistsEndpoint {
 
   public TestPlaylistsEndpoint() throws Exception {

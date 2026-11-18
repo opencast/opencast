@@ -34,11 +34,11 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
-import org.junit.AfterClass;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -102,23 +102,23 @@ public class UsersEndpointTest {
     JSONObject user2 = (JSONObject) users.get(1);
     JSONObject user3 = (JSONObject) users.get(2);
     JSONObject user4 = (JSONObject) users.get(3);
-    Assert.assertEquals("User1", user1.get("name"));
-    Assert.assertEquals("user2", user2.get("name"));
-    Assert.assertEquals("User3", user3.get("name"));
-    Assert.assertEquals("user4", user4.get("name"));
+    Assertions.assertEquals("User1", user1.get("name"));
+    Assertions.assertEquals("user2", user2.get("name"));
+    Assertions.assertEquals("User3", user3.get("name"));
+    Assertions.assertEquals("user4", user4.get("name"));
   }
 
-  @Before
+  @BeforeEach
   public void setUp() {
     parser = new JSONParser();
   }
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     rt.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     rt.tearDownServer();
   }

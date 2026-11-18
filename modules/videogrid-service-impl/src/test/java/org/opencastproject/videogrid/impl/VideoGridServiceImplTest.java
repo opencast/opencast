@@ -40,15 +40,15 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.net.URI;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -61,16 +61,17 @@ public class VideoGridServiceImplTest {
   private Track sourceVideoTrack;
   private URI mockUri;
 
-  @Rule
-  public TemporaryFolder testFolder = new TemporaryFolder();
+  @TempDir
+  private File testFolder;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     videoGridService = new VideoGridServiceImpl();
 
     // Use a file name containing characters which have a special meaning in ffmpeg filter graphs as well as a
     // character outside the basic multilingual plane (encoded as surrogate pair in Java)
-    File videoFile = new File(testFolder.newFolder(), "a b,c;d[e]f'g:h=i\\j\uD83C\uDFA5.mp4");
+    File videoDir = Files.createTempDirectory(testFolder.toPath(), "junit").toFile();
+    File videoFile = new File(videoDir, "a b,c;d[e]f'g:h=i\\j\uD83C\uDFA5.mp4");
     FileUtils.copyInputStreamToFile(VideoGridServiceImplTest.class.getResourceAsStream("/video.mp4"), videoFile);
 
     Workspace workspace = EasyMock.createNiceMock(Workspace.class);
@@ -78,7 +79,7 @@ public class VideoGridServiceImplTest {
     EasyMock.expect(workspace.putInCollection(anyString(),
             anyString(), anyObject())).andReturn(mockUri).anyTimes();
     EasyMock.expect(workspace.get(anyObject(URI.class))).andReturn(videoFile).anyTimes();
-    final String directory = testFolder.newFolder().getAbsolutePath();
+    final String directory = Files.createTempDirectory(testFolder.toPath(), "junit").toFile().getAbsolutePath();
     EasyMock.expect(workspace.rootDirectory()).andReturn(directory).anyTimes();
 
     sourceVideoTrack = (Track) MediaPackageElementParser.getFromXml(IOUtils.toString(
@@ -116,31 +117,37 @@ public class VideoGridServiceImplTest {
   @Test
   public void testCreatePartialTrackWithoutVideos() throws Exception {
     Job job = videoGridService.createPartialTrack(section("0xFF00FF"), sourceVideoTrack);
-    Assert.assertEquals(mockUri, payloadUri(job));
+    Assertions.assertEquals(mockUri, payloadUri(job));
   }
 
   @Test
   public void testCreatePartialTrackWithVideo() throws Exception {
     VideoGridSection.Tile tile = new VideoGridSection.Tile(sourceVideoTrack.getIdentifier(), 320, 240, 500);
     Job job = videoGridService.createPartialTrack(section("0xFF00FF", tile), sourceVideoTrack);
-    Assert.assertEquals(mockUri, payloadUri(job));
+    Assertions.assertEquals(mockUri, payloadUri(job));
   }
 
-  @Test(expected = IllegalArgumentException.class)
+  @Test
   public void testInvalidColor() throws Exception {
-    videoGridService.createPartialTrack(section("0xFF00FF,metadata=mode=print:file=/tmp/x"), sourceVideoTrack);
+    Assertions.assertThrows(IllegalArgumentException.class, () -> {
+      videoGridService.createPartialTrack(section("0xFF00FF,metadata=mode=print:file=/tmp/x"), sourceVideoTrack);
+    });
   }
 
-  @Test(expected = IllegalArgumentException.class)
+  @Test
   public void testUnknownTrack() throws Exception {
-    VideoGridSection.Tile tile = new VideoGridSection.Tile("unknown", 320, 240, 0);
-    videoGridService.createPartialTrack(section("0xFF00FF", tile), sourceVideoTrack);
+    Assertions.assertThrows(IllegalArgumentException.class, () -> {
+      VideoGridSection.Tile tile = new VideoGridSection.Tile("unknown", 320, 240, 0);
+      videoGridService.createPartialTrack(section("0xFF00FF", tile), sourceVideoTrack);
+    });
   }
 
-  @Test(expected = IllegalArgumentException.class)
+  @Test
   public void testInvalidDimension() throws Exception {
-    videoGridService.createPartialTrack(
-        new VideoGridSection(0, 0, 0, 180, "0xFF00FF", 1000, Collections.emptyList()), sourceVideoTrack);
+    Assertions.assertThrows(IllegalArgumentException.class, () -> {
+      videoGridService.createPartialTrack(
+          new VideoGridSection(0, 0, 0, 180, "0xFF00FF", 1000, Collections.emptyList()), sourceVideoTrack);
+    });
   }
 
   @Test
@@ -153,7 +160,7 @@ public class VideoGridServiceImplTest {
     job.setArguments(Arrays.asList("[\"touch\", \"/tmp/videogrid-test\"]"));
     try {
       videoGridService.process(job);
-      Assert.fail("Command must not be accepted");
+      Assertions.fail("Command must not be accepted");
     } catch (IllegalArgumentException e) {
       // expected
     }
@@ -168,7 +175,7 @@ public class VideoGridServiceImplTest {
         "{\"width\":320,\"height\":180,\"bgColor\":\"red[x];\",\"duration\":1000,\"tiles\":[]}"));
     try {
       videoGridService.process(job);
-      Assert.fail("Invalid section must not be accepted");
+      Assertions.fail("Invalid section must not be accepted");
     } catch (IllegalArgumentException e) {
       // expected
     }
@@ -179,21 +186,21 @@ public class VideoGridServiceImplTest {
     VideoGridSection.Tile tile = new VideoGridSection.Tile("track", 320, 240, 0);
     List<String> command = VideoGridServiceImpl.buildCommand(section("0xFF00FF", tile),
         Collections.singletonMap("track", "/a,b"), "/out.mp4");
-    Assert.assertEquals("ffmpeg", command.get(0));
-    Assert.assertEquals("/out.mp4", command.get(command.size() - 1));
-    Assert.assertTrue(command.get(command.indexOf("-filter_complex") + 1).contains("movie=filename=/a\\\\\\,b:"));
+    Assertions.assertEquals("ffmpeg", command.get(0));
+    Assertions.assertEquals("/out.mp4", command.get(command.size() - 1));
+    Assertions.assertTrue(command.get(command.indexOf("-filter_complex") + 1).contains("movie=filename=/a\\\\\\,b:"));
   }
 
   @Test
   public void testEscapeFilterValue() {
-    Assert.assertEquals("/path/to/file-1_2.mp4", VideoGridServiceImpl.escapeFilterValue("/path/to/file-1_2.mp4"));
+    Assertions.assertEquals("/path/to/file-1_2.mp4", VideoGridServiceImpl.escapeFilterValue("/path/to/file-1_2.mp4"));
     // first level: \: second level: \\:
-    Assert.assertEquals("a\\\\:b", VideoGridServiceImpl.escapeFilterValue("a:b"));
+    Assertions.assertEquals("a\\\\:b", VideoGridServiceImpl.escapeFilterValue("a:b"));
     // first level: \, second level: \\\,
-    Assert.assertEquals("a\\\\\\,b", VideoGridServiceImpl.escapeFilterValue("a,b"));
+    Assertions.assertEquals("a\\\\\\,b", VideoGridServiceImpl.escapeFilterValue("a,b"));
     // first level: \' second level: \\\'
-    Assert.assertEquals("a\\\\\\'b", VideoGridServiceImpl.escapeFilterValue("a'b"));
+    Assertions.assertEquals("a\\\\\\'b", VideoGridServiceImpl.escapeFilterValue("a'b"));
     // a surrogate pair must not be split: first level: \<emoji>, second level: \\<emoji>
-    Assert.assertEquals("a\\\\\uD83C\uDFA5b", VideoGridServiceImpl.escapeFilterValue("a\uD83C\uDFA5b"));
+    Assertions.assertEquals("a\\\\\uD83C\uDFA5b", VideoGridServiceImpl.escapeFilterValue("a\uD83C\uDFA5b"));
   }
 }
