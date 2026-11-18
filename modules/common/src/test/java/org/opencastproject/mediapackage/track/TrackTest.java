@@ -21,7 +21,7 @@
 
 package org.opencastproject.mediapackage.track;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageElementParser;
@@ -30,9 +30,9 @@ import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.XmlSafeParser;
 
 import org.apache.commons.io.IOUtils;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.io.StringWriter;
@@ -60,7 +60,7 @@ public class TrackTest {
   /**
    * @throws java.lang.Exception
    */
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     httpUrl = new URI("http://downloads.opencastproject.org/media/movie.m4v");
     rtmpUrl = new URI("rtmp://downloads.opencastproject.org/media/movie.m4v");
@@ -106,7 +106,7 @@ public class TrackTest {
     InputStream inputStream = IOUtils.toInputStream(writer.toString(), "UTF-8");
     try {
       TrackImpl t1 = unmarshaller.unmarshal(XmlSafeParser.parse(inputStream), TrackImpl.class).getValue();
-      Assert.assertEquals(MediaPackageElements.PRESENTATION_SOURCE, t1.getFlavor());
+      Assertions.assertEquals(MediaPackageElements.PRESENTATION_SOURCE, t1.getFlavor());
     } finally {
       IoSupport.closeQuietly(inputStream);
     }
@@ -118,15 +118,15 @@ public class TrackTest {
     inputStream = IOUtils.toInputStream(xml, StandardCharsets.UTF_8);
     try {
       TrackImpl t2 = unmarshaller.unmarshal(XmlSafeParser.parse(inputStream), TrackImpl.class).getValue();
-      Assert.assertEquals(MediaPackageElements.PRESENTATION_SOURCE, t2.getFlavor());
-      Assert.assertEquals("http://downloads.opencastproject.org/media/movie.m4v", t2.getURI().toString());
+      Assertions.assertEquals(MediaPackageElements.PRESENTATION_SOURCE, t2.getFlavor());
+      Assertions.assertEquals("http://downloads.opencastproject.org/media/movie.m4v", t2.getURI().toString());
     } finally {
       IoSupport.closeQuietly(inputStream);
     }
 
     // Get the xml from the object itself
     String xmlFromTrack = MediaPackageElementParser.getAsXml(track);
-    Assert.assertTrue(xmlFromTrack.contains(MediaPackageElements.PRESENTATION_SOURCE.toString()));
+    Assertions.assertTrue(xmlFromTrack.contains(MediaPackageElements.PRESENTATION_SOURCE.toString()));
   }
 
   @Test
@@ -143,8 +143,8 @@ public class TrackTest {
     InputStream inputStream = IOUtils.toInputStream(writer.toString(), "UTF-8");
     try {
       TrackImpl t1 = unmarshaller.unmarshal(XmlSafeParser.parse(inputStream), TrackImpl.class).getValue();
-      Assert.assertEquals(MediaPackageElements.PRESENTATION_SOURCE, t1.getFlavor());
-      Assert.assertEquals(true, t1.isLive());
+      Assertions.assertEquals(MediaPackageElements.PRESENTATION_SOURCE, t1.getFlavor());
+      Assertions.assertEquals(true, t1.isLive());
     } finally {
       IoSupport.closeQuietly(inputStream);
     }
@@ -156,17 +156,17 @@ public class TrackTest {
     inputStream = IOUtils.toInputStream(xml, StandardCharsets.UTF_8);
     try {
       TrackImpl t2 = unmarshaller.unmarshal(XmlSafeParser.parse(inputStream), TrackImpl.class).getValue();
-      Assert.assertEquals(MediaPackageElements.PRESENTATION_SOURCE, t2.getFlavor());
-      Assert.assertEquals("http://downloads.opencastproject.org/media/movie.m4v", t2.getURI().toString());
-      Assert.assertEquals(true, t2.isLive());
+      Assertions.assertEquals(MediaPackageElements.PRESENTATION_SOURCE, t2.getFlavor());
+      Assertions.assertEquals("http://downloads.opencastproject.org/media/movie.m4v", t2.getURI().toString());
+      Assertions.assertEquals(true, t2.isLive());
     } finally {
       IoSupport.closeQuietly(inputStream);
     }
 
     // Get the xml from the object itself
     String xmlFromTrack = MediaPackageElementParser.getAsXml(track);
-    Assert.assertTrue(xmlFromTrack.contains(MediaPackageElements.PRESENTATION_SOURCE.toString()));
-    Assert.assertTrue(xmlFromTrack.replaceAll("\\b+", "").contains("<live>true</live>"));
+    Assertions.assertTrue(xmlFromTrack.contains(MediaPackageElements.PRESENTATION_SOURCE.toString()));
+    Assertions.assertTrue(xmlFromTrack.replaceAll("\\b+", "").contains("<live>true</live>"));
   }
 
 }

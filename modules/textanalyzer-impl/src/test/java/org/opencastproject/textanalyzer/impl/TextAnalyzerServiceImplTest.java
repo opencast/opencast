@@ -21,12 +21,12 @@
 
 package org.opencastproject.textanalyzer.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.fail;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.service.cm.ConfigurationException;
 
 import java.util.HashMap;
@@ -36,7 +36,7 @@ public class TextAnalyzerServiceImplTest {
 
   private TextAnalyzerServiceImpl service;
 
-  @Before
+  @BeforeEach
   public void setUp() {
     service = new TextAnalyzerServiceImpl();
   }
