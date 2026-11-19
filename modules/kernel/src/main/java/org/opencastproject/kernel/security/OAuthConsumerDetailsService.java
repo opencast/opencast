@@ -32,6 +32,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * A OAuth consumer details service with multiple consumers. UserDetailsService is used for delegating user
@@ -93,8 +94,19 @@ public class OAuthConsumerDetailsService {
     }
   }
 
-  public String getConsumerSecret(String consumerKey) {
-    return consumers.get(consumerKey);
+  /**
+   * Look up the secret of a configured OAuth consumer.
+   *
+   * @param consumerKey
+   *          the OAuth consumer key
+   * @return the consumer's secret, or an empty optional if no consumer is configured for this key. Callers must
+   *         reject the request in that case and never fall back to verifying against an empty secret.
+   */
+  public Optional<String> getConsumerSecret(String consumerKey) {
+    if (consumerKey == null) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(consumers.get(consumerKey)).filter(StringUtils::isNotBlank);
   }
 
 }

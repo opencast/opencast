@@ -1,0 +1,9 @@
+The verification of LTI 1.1 launch requests is now stricter. Launches with a missing or unknown OAuth
+consumer key are rejected with HTTP status 403 before the signature is verified; only consumers
+configured in `etc/org.opencastproject.kernel.security.OAuthConsumerDetailsService.cfg` can launch
+Opencast. In addition, only `HMAC-SHA1` is accepted as OAuth signature method, as required by LTI 1.1;
+launches signed with another method such as `PLAINTEXT` are rejected with HTTP status 403 as well.
+
+Correctly configured LTI consumers are not affected and no configuration changes are necessary.
+
+There are no database schema or search index changes.
