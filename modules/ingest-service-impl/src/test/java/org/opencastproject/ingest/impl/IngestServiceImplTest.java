@@ -22,6 +22,7 @@
 package org.opencastproject.ingest.impl;
 
 import org.opencastproject.capture.CaptureParameters;
+import org.opencastproject.ingest.api.IngestException;
 import org.opencastproject.inspection.api.MediaInspectionService;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.Job.Status;
@@ -709,6 +710,71 @@ public class IngestServiceImplTest {
     }
   }
 
+  /**
+   * The locations of the series elements come from the media package, which a user can hand in as XML. They must
+   * not be fetched if they point at a blocked address.
+   */
+  @Test
+  public void testSeriesElementsAtBlockedAddressAreNotFetched() throws Exception {
+    final URI internal = URI.create("http://internal.example.org:9200/index/_doc/secret");
+    service.hostResolver = host -> new InetAddress[] {
+        InetAddresses.forString("internal.example.org".equals(host) ? "127.0.0.1" : PUBLIC_ADDRESS) };
+
+    final Catalog seriesCatalog = EasyMock.createNiceMock(Catalog.class);
+    final Catalog extendedCatalog = EasyMock.createNiceMock(Catalog.class);
+    EasyMock.expect(extendedCatalog.getURI()).andReturn(internal).anyTimes();
+    EasyMock.expect(extendedCatalog.getElementType()).andReturn(MediaPackageElement.Type.Catalog).anyTimes();
+    EasyMock.expect(extendedCatalog.getFlavor())
+        .andReturn(MediaPackageElementFlavor.parseFlavor("extended/series")).anyTimes();
+    final MediaPackage mp = EasyMock.createNiceMock(MediaPackage.class);
+    EasyMock.expect(mp.getCatalogs((MediaPackageElementFlavor) EasyMock.anyObject()))
+        .andReturn(new Catalog[] { seriesCatalog }).anyTimes();
+    EasyMock.expect(mp.getElementsByFlavor(EasyMock.anyObject()))
+        .andReturn(new MediaPackageElement[] { extendedCatalog }).anyTimes();
+    EasyMock.replay(extendedCatalog, mp);
+
+    final DublinCoreCatalog series = DublinCores.read(new FileInputStream(new File(urlCatalog2)));
+    final DublinCoreCatalogService dublinCoreService = EasyMock.createNiceMock(DublinCoreCatalogService.class);
+    EasyMock.expect(dublinCoreService.load(EasyMock.anyObject())).andReturn(series).anyTimes();
+    EasyMock.replay(dublinCoreService);
+    service.setDublinCoreService(dublinCoreService);
+
+    // The series catalog itself points at a blocked address: nothing is fetched and no series is created
+    EasyMock.expect(seriesCatalog.getURI()).andReturn(internal).once();
+    EasyMock.replay(seriesCatalog);
+    EasyMock.reset(httpClient);
+    EasyMock.replay(httpClient);
+    seriesService = EasyMock.createStrictMock(SeriesService.class);
+    EasyMock.replay(seriesService);
+    service.setSeriesService(seriesService);
+
+    Assertions.assertFalse(service.updateSeries(mp));
+    EasyMock.verify(httpClient, seriesService);
+
+    // The series catalog is fine and the series is created, but a further series catalog points at a blocked address
+    EasyMock.reset(seriesCatalog);
+    EasyMock.expect(seriesCatalog.getURI()).andReturn(URI.create("http://www.example.org/series.xml")).anyTimes();
+    EasyMock.replay(seriesCatalog);
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+        .andReturn(httpResponse).once();
+    EasyMock.replay(httpClient);
+    seriesService = EasyMock.createStrictMock(SeriesService.class);
+    EasyMock.expect(seriesService.getSeries((String) EasyMock.anyObject())).andThrow(new NotFoundException()).once();
+    EasyMock.expect(seriesService.updateSeries(series)).andReturn(series).once();
+    EasyMock.replay(seriesService);
+    service.setSeriesService(seriesService);
+
+    try {
+      service.updateSeries(mp);
+      Assertions.fail("Fetched a series catalog from a blocked address");
+    } catch (IngestException e) {
+      Assertions.assertTrue(e.getCause().getMessage().contains("blocked address"), String.valueOf(e.getCause()));
+    }
+    // Only the series catalog has been requested, and nothing was stored for the series
+    EasyMock.verify(httpClient, seriesService);
+  }
+
   private CloseableHttpResponse redirectResponse(String location) {
     final StatusLine statusLine = EasyMock.createNiceMock(StatusLine.class);
     EasyMock.expect(statusLine.getStatusCode()).andReturn(302).anyTimes();
@@ -1186,7 +1252,8 @@ public class IngestServiceImplTest {
     }
     Catalog dcCatalog = EasyMock.createNiceMock(Catalog.class);
     EasyMock.expect(dcCatalog.getIdentifier()).andReturn("series-xacml").anyTimes();
-    EasyMock.expect(dcCatalog.getURI()).andReturn(urlCatalog2).anyTimes();
+    // The catalog is served by the mocked HTTP client, only http(s) locations are fetched
+    EasyMock.expect(dcCatalog.getURI()).andReturn(URI.create("http://www.example.org/series.xml")).anyTimes();
     EasyMock.replay(dcCatalog);
     MediaPackage mp = EasyMock.createNiceMock(MediaPackage.class);
     EasyMock.expect(mp.getCatalogs((MediaPackageElementFlavor) EasyMock.anyObject()))

@@ -19,6 +19,10 @@ checked as well, and the credentials configured through ``org.opencastproject.do
 re-evaluated for every hop so that a redirect cannot divert them to another host. The catalog passed
 as ``episodeDCCatalogUri`` is now fetched once instead of twice.
 
+The same applies to the series catalogs and the series access control list of a media package passed
+to ``ingest``: Opencast fetches them from the locations given in the media package to create or
+update the series, and these locations are now checked in the same way.
+
 Opencast's own hosts, which are the nodes registered in the service registry and the servers of the
 organizations, stay reachable regardless of these settings, so ingesting elements from another node
 of the same cluster or through the URL of a tenant keeps working. Deployments which ingest media
