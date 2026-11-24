@@ -76,13 +76,15 @@ settings or fail to work properly.
       (`/paella8/ui/watch.html?id=#{id}`, the default) and migrate your Paella configuration to
       `etc/ui-config/<organization>/paella8/`.
 - **Fetching of URLs**
-    - `etc/custom.properties`: The ingest service no longer fetches URLs which resolve to an address that cannot be
-      reached from the internet, so that a URL passed to its endpoints can no longer be used to read from internal
-      services. The blocked networks are configurable through the new option
+    - `etc/custom.properties`: Opencast no longer fetches files from URLs which resolve to an address that cannot be
+      reached from the internet, so that a URL handed in by a user can no longer be used to read from internal
+      services. This applies to the URLs passed to the ingest endpoints and to the locations of the elements of a
+      media package, which the workspace downloads from. The blocked networks are configurable through the new option
       `org.opencastproject.security.fetch.blocked.networks` and cover the loopback, link local, private, unique local,
       carrier grade NAT, multicast and reserved ranges by default. Opencast's own hosts stay reachable, but **if you
-      ingest media from a server on a private network, you have to add that network to
-      `org.opencastproject.security.fetch.exempt.networks` before upgrading**, or those ingests will fail.
+      ingest media from a server on a private network, or if your media packages refer to files on such a server, you
+      have to add that network to `org.opencastproject.security.fetch.exempt.networks` before upgrading**, or
+      fetching those files will fail.
 
 ### New and Changed Options
 

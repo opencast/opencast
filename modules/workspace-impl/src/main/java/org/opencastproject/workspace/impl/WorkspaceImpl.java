@@ -35,14 +35,18 @@ import org.opencastproject.assetmanager.util.AssetStoreDirectory;
 import org.opencastproject.assetmanager.util.DistributionPathUtils;
 import org.opencastproject.cleanup.RecursiveDirectoryCleaner;
 import org.opencastproject.mediapackage.identifier.Id;
+import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClient;
 import org.opencastproject.security.api.TrustedHttpClientException;
+import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.storage.StorageUsage;
 import org.opencastproject.util.FileSupport;
 import org.opencastproject.util.HttpUtil;
 import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.UrlFetchGuard;
+import org.opencastproject.util.UrlFetchPolicy;
 import org.opencastproject.util.UrlSupport;
 import org.opencastproject.util.data.Either;
 import org.opencastproject.workingfilerepository.api.PathMappable;
@@ -55,9 +59,13 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.input.TeeInputStream;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.http.Header;
+import org.apache.http.HttpHost;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.utils.URIBuilder;
+import org.apache.http.conn.DnsResolver;
+import org.apache.http.util.EntityUtils;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -73,6 +81,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
@@ -84,6 +93,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Function;
@@ -120,6 +130,9 @@ public final class WorkspaceImpl implements Workspace {
   /** Configuration key for garbage collection max age. */
   public static final String WORKSPACE_CLEANUP_MAX_AGE_KEY = "org.opencastproject.workspace.cleanup.max.age";
 
+  /** How long the list of Opencast's own hosts is kept before it is determined again, in milliseconds */
+  private static final long OPENCAST_HOSTS_MAX_AGE = 60000L;
+
   /** Unknown file name string */
   private static final String UNKNOWN_FILENAME = "unknown";
 
@@ -151,6 +164,25 @@ public final class WorkspaceImpl implements Workspace {
   /** the download url and directory if locally available */
   private String downloadUrl = null;
   private String downloadPath = null;
+
+  /** Decides which addresses may be contacted when downloading a file */
+  private UrlFetchPolicy fetchPolicy = UrlFetchPolicy.create(UrlFetchPolicy.DEFAULT_BLOCKED_NETWORKS, "");
+
+  /**
+   * Resolves a host name to its addresses. This indirection exists so that tests do not depend on name resolution;
+   * production code always uses the system resolver.
+   */
+  private UrlFetchGuard.HostResolver hostResolver = InetAddress::getAllByName;
+
+  /** The service registry, which knows the nodes of this cluster */
+  private ServiceRegistry serviceRegistry = null;
+
+  /** The organization directory, which knows the servers of the organizations */
+  private OrganizationDirectoryService organizationDirectoryService = null;
+
+  /** Host and port of Opencast's own hosts, and when they have been determined */
+  private volatile Set<String> opencastHosts = Collections.emptySet();
+  private volatile long opencastHostsRefreshed = 0L;
 
   /** The workspce cleaner */
   private WorkspaceCleaner workspaceCleaner = null;
@@ -304,6 +336,9 @@ public final class WorkspaceImpl implements Workspace {
     // Check if we can read published files locally to avoid downloading files via HTTP
     downloadUrl = DistributionPathUtils.getDownloadUrl(cc);
     downloadPath = DistributionPathUtils.getDownloadPath(cc);
+
+    // The addresses files may not be downloaded from
+    fetchPolicy = UrlFetchPolicy.fromConfiguration(cc == null ? null : cc.getBundleContext());
   }
 
   /** Callback from OSGi on service deactivation. */
@@ -492,14 +527,21 @@ public final class WorkspaceImpl implements Workspace {
    * @return the file
    */
   private File downloadIfNecessary(final URI src, final File dst) throws IOException, NotFoundException {
-    HttpGet get = createGetRequest(src, dst, Collections.emptyMap());
+    try {
+      // Only http(s) can be downloaded
+      UrlFetchGuard.requireHttp(src);
+    } catch (IOException e) {
+      throw new NotFoundException(String.format("Could not copy %s to %s", src, dst.getAbsolutePath()), e);
+    }
+
+    Map<String, String> params = Collections.emptyMap();
     while (true) {
       // run the http request and handle its response
       try {
         HttpResponse response = null;
         final Either<String, Optional<File>> result;
         try {
-          response = trustedHttpClient.execute(get);
+          response = fetch(src, dst, params);
           result = handleDownloadResponse(response, src, dst);
         } finally {
           if (response != null) {
@@ -516,7 +558,7 @@ public final class WorkspaceImpl implements Workspace {
         }
         // left: file will be ready later
         for (String token : result.left()) {
-          get = createGetRequest(src, dst, Collections.singletonMap("token", token));
+          params = Collections.singletonMap("token", token);
           sleep(60000);
         }
       } catch (TrustedHttpClientException e) {
@@ -524,6 +566,81 @@ public final class WorkspaceImpl implements Workspace {
         throw new NotFoundException(String.format("Could not copy %s to %s", src, dst.getAbsolutePath()), e);
       }
     }
+  }
+
+  /**
+   * Request a file which is to be downloaded.
+   *
+   * <p>The location of a file usually is that of a media package element. Media packages can be handed in by users,
+   * for example when ingesting, so the location is not necessarily one Opencast came up with and may point anywhere.
+   * It is hence requested only if the fetch policy allows it, which is verified for the target of every redirect as
+   * well. Opencast's own hosts are exempt, since that is where the files normally are.
+   *
+   * @return the response, which is not a redirect but may have any other status
+   * @throws IOException
+   *           if the file may not be downloaded from its location
+   */
+  private HttpResponse fetch(final URI src, final File dst, final Map<String, String> params)
+          throws IOException, TrustedHttpClientException {
+    final UrlFetchGuard guard = new UrlFetchGuard(fetchPolicy, hostResolver, this::isOpencastHost);
+    HttpGet get = createGetRequest(src, dst, params);
+    final Header ifNoneMatch = get.getFirstHeader("If-None-Match");
+
+    // Redirects are followed here instead of by the HTTP client so that the target of every single hop is checked.
+    // Were the client to follow them, one redirect would be enough to reach an address the policy blocks.
+    for (int hop = 0;; hop++) {
+      final URI target = get.getURI();
+      // The client connects to the addresses which have been checked only. Were it to resolve the host again, its
+      // name could point somewhere else by then.
+      final DnsResolver dnsResolver = guard.check(target);
+      final HttpResponse response = trustedHttpClient.executeWithoutRedirects(get, dnsResolver);
+      if (response == null) {
+        throw new IOException("No response while trying to download from " + target);
+      }
+
+      boolean done = false;
+      try {
+        final URI redirect = UrlFetchGuard.getRedirectTarget(target, response);
+        if (redirect == null) {
+          done = true;
+          return response;
+        }
+        if (hop >= UrlFetchGuard.MAX_REDIRECTS) {
+          throw new IOException("Too many redirects while trying to download from " + src);
+        }
+        logger.debug("Following redirect from {} to {}", target, redirect);
+        // Start over with a new request, so that nothing the client added for the previous host is passed on
+        get = new HttpGet(redirect);
+        if (ifNoneMatch != null) {
+          get.setHeader(ifNoneMatch);
+        }
+      } finally {
+        if (!done) {
+          EntityUtils.consumeQuietly(response.getEntity());
+          trustedHttpClient.close(response);
+        }
+      }
+    }
+  }
+
+  /**
+   * Whether the target of a request is one of Opencast's own hosts. Apart from the nodes of the cluster and the
+   * servers of the organizations, these are the working file repository and the download server, which may have
+   * been given a host name of their own.
+   */
+  private boolean isOpencastHost(HttpHost target) {
+    final long now = System.currentTimeMillis();
+    if (now - opencastHostsRefreshed > OPENCAST_HOSTS_MAX_AGE) {
+      final Set<String> hosts = UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizationDirectoryService);
+      if (wfr != null && wfr.getBaseUri() != null) {
+        hosts.add(UrlFetchGuard.getAuthority(wfr.getBaseUri().toString()));
+      }
+      hosts.add(UrlFetchGuard.getAuthority(downloadUrl));
+      hosts.remove("");
+      opencastHosts = hosts;
+      opencastHostsRefreshed = now;
+    }
+    return opencastHosts.contains(UrlFetchGuard.getAuthority(target));
   }
 
   /**
@@ -916,6 +1033,21 @@ public final class WorkspaceImpl implements Workspace {
   @Reference
   public void setSecurityService(SecurityService securityService) {
     this.securityService = securityService;
+  }
+
+  /** Replace the resolver for host names, which is meant for tests only. */
+  void setHostResolver(UrlFetchGuard.HostResolver hostResolver) {
+    this.hostResolver = hostResolver;
+  }
+
+  @Reference
+  public void setServiceRegistry(ServiceRegistry serviceRegistry) {
+    this.serviceRegistry = serviceRegistry;
+  }
+
+  @Reference
+  public void setOrganizationDirectoryService(OrganizationDirectoryService organizationDirectoryService) {
+    this.organizationDirectoryService = organizationDirectoryService;
   }
 
   private static final long TIMEOUT = 2L * 60L * 1000L;

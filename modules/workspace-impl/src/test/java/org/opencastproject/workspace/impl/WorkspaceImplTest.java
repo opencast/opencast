@@ -33,14 +33,19 @@ import org.opencastproject.util.UrlSupport;
 import org.opencastproject.workingfilerepository.api.PathMappable;
 import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
 
+import com.google.common.net.InetAddresses;
+
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
+import org.apache.http.Header;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpResponse;
 import org.apache.http.ProtocolVersion;
 import org.apache.http.StatusLine;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.http.conn.DnsResolver;
+import org.apache.http.message.BasicHeader;
 import org.apache.http.message.BasicStatusLine;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
@@ -54,8 +59,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -69,6 +76,9 @@ public class WorkspaceImplTest {
   private static final String workspaceRoot = "." + File.separator + "target" + File.separator
           + "junit-workspace-rootdir";
   private static final String repoRoot = "." + File.separator + "target" + File.separator + "junit-repo-rootdir";
+
+  /** An address outside of every network the fetch policy blocks by default */
+  private static final String PUBLIC_ADDRESS = "93.184.216.34";
 
   @TempDir
   private File testFolder;
@@ -84,6 +94,9 @@ public class WorkspaceImplTest {
   public void setUp() {
     workspace = new WorkspaceImpl(workspaceRoot, false);
     workspace.activate(null);
+    // Do not depend on name resolution in tests. Unless a test says otherwise, every host resolves to a public
+    // address and hence passes the fetch policy.
+    workspace.setHostResolver(host -> new InetAddress[] { InetAddresses.forString(PUBLIC_ADDRESS) });
   }
 
   @AfterEach
@@ -197,7 +210,7 @@ public class WorkspaceImplTest {
   private Capture<HttpUriRequest> expectFailingDownload() throws Exception {
     Capture<HttpUriRequest> request = EasyMock.newCapture();
     TrustedHttpClient httpClient = EasyMock.createMock(TrustedHttpClient.class);
-    EasyMock.expect(httpClient.execute(EasyMock.capture(request)))
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.capture(request), EasyMock.anyObject()))
             .andThrow(new TrustedHttpClientException(new IOException("no network"))).once();
     EasyMock.replay(httpClient);
     workspace.setTrustedHttpClient(httpClient);
@@ -396,7 +409,8 @@ public class WorkspaceImplTest {
         .anyTimes();
     expect(response.getEntity()).andReturn(httpEntity);
     TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
-    expect(trustedHttpClient.execute(anyObject(HttpUriRequest.class))).andReturn(response).anyTimes();
+    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), anyObject()))
+        .andReturn(response).anyTimes();
     EasyMock.replay(httpEntity, response, trustedHttpClient);
     workspace.setTrustedHttpClient(trustedHttpClient);
 
@@ -463,6 +477,157 @@ public class WorkspaceImplTest {
     workspace.cleanup(1);
     Assertions.assertEquals(0L, workspace.getUsedSpace().get().longValue());
     Assertions.assertFalse(Paths.get(workspaceRoot, "test").toFile().exists());
+  }
+
+  /** Prepare the workspace for downloads, with a working file repository at http://localhost:8080/files. */
+  private void prepareDownloads(TrustedHttpClient trustedHttpClient) throws Exception {
+    WorkingFileRepository repo = EasyMock.createNiceMock(WorkingFileRepository.class);
+    EasyMock.expect(repo.getBaseUri()).andReturn(new URI("http://localhost:8080/files")).anyTimes();
+    Organization organization = EasyMock.createNiceMock(Organization.class);
+    EasyMock.expect(organization.getId()).andReturn("org1").anyTimes();
+    SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
+    EasyMock.expect(securityService.getOrganization()).andReturn(organization).anyTimes();
+    EasyMock.replay(repo, securityService, organization);
+    workspace.setRepository(repo);
+    workspace.setSecurityService(securityService);
+    workspace.setTrustedHttpClient(trustedHttpClient);
+  }
+
+  private CloseableHttpResponse response(int status, String location, String content) throws Exception {
+    HttpEntity entity = EasyMock.createNiceMock(HttpEntity.class);
+    expect(entity.getContent()).andAnswer(() -> IOUtils.toInputStream(content, "UTF-8")).anyTimes();
+    CloseableHttpResponse response = EasyMock.createNiceMock(CloseableHttpResponse.class);
+    expect(response.getStatusLine())
+        .andReturn(new BasicStatusLine(new ProtocolVersion("Http", 1, 1), status, "")).anyTimes();
+    expect(response.getEntity()).andReturn(entity).anyTimes();
+    expect(response.getFirstHeader("Location"))
+        .andReturn(location == null ? null : (Header) new BasicHeader("Location", location)).anyTimes();
+    EasyMock.replay(entity, response);
+    return response;
+  }
+
+  /**
+   * The location of a file may come from a media package a user handed in. It must not be downloaded if it points at
+   * a blocked address, which would be a server side request forgery.
+   */
+  @Test
+  public void testBlockedAddressIsNotDownloaded() throws Exception {
+    // No request may be made
+    final TrustedHttpClient trustedHttpClient = EasyMock.createStrictMock(TrustedHttpClient.class);
+    EasyMock.replay(trustedHttpClient);
+    prepareDownloads(trustedHttpClient);
+
+    for (String address : new String[] { "127.0.0.1", "169.254.169.254", "10.1.2.3", "::1" }) {
+      workspace.setHostResolver(host -> new InetAddress[] { InetAddresses.forString(address) });
+      try {
+        workspace.get(URI.create("http://internal.example.org:9200/index/_doc/secret.json"));
+        Assertions.fail("Downloaded from the blocked address " + address);
+      } catch (IOException e) {
+        Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+      }
+    }
+
+    // Another port of one of Opencast's own hosts is not exempt
+    workspace.setHostResolver(host -> new InetAddress[] { InetAddresses.forString("127.0.0.1") });
+    try {
+      workspace.get(URI.create("http://localhost:9200/index/_doc/secret.json"));
+      Assertions.fail("Downloaded from another port of an Opencast host");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+    }
+    EasyMock.verify(trustedHttpClient);
+  }
+
+  /** Opencast's own hosts are commonly located on a blocked network and must stay reachable. */
+  @Test
+  public void testOpencastHostIsDownloaded() throws Exception {
+    final TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
+    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), anyObject()))
+        .andReturn(response(200, null, "content")).once();
+    EasyMock.replay(trustedHttpClient);
+    prepareDownloads(trustedHttpClient);
+    workspace.setHostResolver(host -> new InetAddress[] { InetAddresses.forString("127.0.0.1") });
+
+    final File file = workspace.get(URI.create("http://localhost:8080/assets/assets/mp/element/0/file.txt"));
+    Assertions.assertEquals("content", FileUtils.readFileToString(file, StandardCharsets.UTF_8));
+    EasyMock.verify(trustedHttpClient);
+  }
+
+  /** The HTTP client must connect to the addresses which have been checked, without resolving the host again. */
+  @Test
+  public void testClientIsBoundToCheckedAddresses() throws Exception {
+    final Capture<DnsResolver> resolver = EasyMock.newCapture();
+    final TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
+    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), EasyMock.capture(resolver)))
+        .andReturn(response(200, null, "content")).once();
+    EasyMock.replay(trustedHttpClient);
+    prepareDownloads(trustedHttpClient);
+
+    workspace.get(URI.create("http://www.example.org/file.txt"));
+
+    // From now on the name resolves to the loopback address, which the client must not get to see
+    workspace.setHostResolver(host -> new InetAddress[] { InetAddresses.forString("127.0.0.1") });
+    Assertions.assertArrayEquals(new InetAddress[] { InetAddresses.forString(PUBLIC_ADDRESS) },
+        resolver.getValue().resolve("www.example.org"));
+    try {
+      resolver.getValue().resolve("internal.example.org");
+      Assertions.fail("Resolved a host which has not been checked");
+    } catch (UnknownHostException e) {
+      // expected
+    }
+  }
+
+  /** Redirects are followed, but only to locations which may be downloaded from as well. */
+  @Test
+  public void testRedirects() throws Exception {
+    workspace.setHostResolver(host -> new InetAddress[] {
+        InetAddresses.forString("internal.example.org".equals(host) ? "127.0.0.1" : PUBLIC_ADDRESS) });
+
+    final Capture<HttpUriRequest> requests = EasyMock.newCapture(org.easymock.CaptureType.ALL);
+    TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
+    expect(trustedHttpClient.executeWithoutRedirects(EasyMock.capture(requests), anyObject()))
+        .andReturn(response(302, "http://cdn.example.org/other.txt", "")).once();
+    expect(trustedHttpClient.executeWithoutRedirects(EasyMock.capture(requests), anyObject()))
+        .andReturn(response(200, null, "content")).once();
+    EasyMock.replay(trustedHttpClient);
+    prepareDownloads(trustedHttpClient);
+
+    final File file = workspace.get(URI.create("http://www.example.org/file.txt"));
+    Assertions.assertEquals("content", FileUtils.readFileToString(file, StandardCharsets.UTF_8));
+    Assertions.assertEquals("http://cdn.example.org/other.txt", requests.getValues().get(1).getURI().toString());
+    EasyMock.verify(trustedHttpClient);
+
+    // A redirect to a blocked address is not followed
+    trustedHttpClient = EasyMock.createStrictMock(TrustedHttpClient.class);
+    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), anyObject()))
+        .andReturn(response(302, "http://internal.example.org:9200/index/_doc/secret.json", "")).once();
+    trustedHttpClient.close(anyObject(HttpResponse.class));
+    EasyMock.expectLastCall().anyTimes();
+    EasyMock.replay(trustedHttpClient);
+    workspace.setTrustedHttpClient(trustedHttpClient);
+    try {
+      workspace.get(URI.create("http://www.example.org/redirected.txt"));
+      Assertions.fail("Followed a redirect to a blocked address");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+    }
+    EasyMock.verify(trustedHttpClient);
+
+    // Neither is a redirect to something which is not fetched over the network
+    trustedHttpClient = EasyMock.createStrictMock(TrustedHttpClient.class);
+    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), anyObject()))
+        .andReturn(response(302, "file:///etc/opencast/custom.properties", "")).once();
+    trustedHttpClient.close(anyObject(HttpResponse.class));
+    EasyMock.expectLastCall().anyTimes();
+    EasyMock.replay(trustedHttpClient);
+    workspace.setTrustedHttpClient(trustedHttpClient);
+    try {
+      workspace.get(URI.create("http://www.example.org/redirected.txt"));
+      Assertions.fail("Followed a redirect to a file URI");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("Refusing to follow redirect"), e.getMessage());
+    }
+    EasyMock.verify(trustedHttpClient);
   }
 
 }
