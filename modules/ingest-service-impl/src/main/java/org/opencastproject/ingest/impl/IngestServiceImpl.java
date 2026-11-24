@@ -140,6 +140,7 @@ import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
@@ -1703,7 +1704,11 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     HttpResponse response = null;
     CloseableHttpClient externalHttpClient = null;
     try {
-      if (uri.toString().startsWith("http")) {
+      // Only http(s) may be fetched. Note that the scheme is compared case insensitively and that opaque URIs
+      // (e.g. "jar:http://host/a.jar!/b.xml") are rejected: both would otherwise slip past this check while
+      // still being resolved by java.net.URL. See the testMode branch below for the only exception.
+      final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+      if (!uri.isOpaque() && ("http".equals(scheme) || "https".equals(scheme))) {
         HttpGet get = new HttpGet(uri);
 
         if (!isBlank(downloadSource) && uri.toString().matches(downloadSource)) {
@@ -1733,11 +1738,11 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           throw new IOException(uri + " returns http " + httpStatusCode);
         }
         in = response.getEntity().getContent();
-        //If it does not start with file, or we're in test mode (ie, to allow arbitrary file:// access)
-      } else if (!uri.toString().startsWith("file") || testMode) {
+        // Reading from the local filesystem is allowed in test mode only (ie, to allow arbitrary file:// access)
+      } else if (testMode && "file".equals(scheme)) {
         in = uri.toURL().openStream();
       } else {
-        throw new IOException("Refusing to fetch files from the local filesystem");
+        throw new IOException("Refusing to fetch content from URI with scheme '" + scheme + "'");
       }
       String fileName = FilenameUtils.getName(uri.getPath());
       if (isBlank(FilenameUtils.getExtension(fileName))) {

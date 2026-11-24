@@ -404,6 +404,56 @@ public class IngestServiceImplTest {
 
   }
 
+  /**
+   * Only http(s) URIs may be fetched. Regression test for GHSA-59g4-hpg3-3gcp, whose original fix compared
+   * `uri.toString().startsWith("file")` and could hence be bypassed by varying the case of the scheme, or by
+   * using any other scheme java.net.URL knows how to resolve.
+   */
+  @Test
+  public void testSchemeRestriction() throws Exception {
+    service.testMode = false;
+
+    final File localFile = new File(getClass().getResource("/av.mov").toURI());
+    final String localPath = localFile.getAbsolutePath();
+
+    final String[] rejected = new String[] {
+        "file://" + localPath,
+        "FILE://" + localPath,
+        "File://" + localPath,
+        "fIlE://" + localPath,
+        "ftp://www.test.com/testfile.mov",
+        "jar:file://" + localPath + "!/testfile.mov",
+        "jar:http://www.test.com/test.jar!/testfile.mov",
+        "http:www.test.com/testfile.mov",
+    };
+
+    for (String uri : rejected) {
+      MediaPackage mediaPackage = service.createMediaPackage();
+      try {
+        service.addTrack(URI.create(uri), null, null, mediaPackage);
+        Assertions.fail("Accepted URI which should have been rejected: " + uri);
+      } catch (IOException e) {
+        Assertions.assertTrue(e.getMessage().contains("Refusing to fetch"),
+            "Unexpected failure for " + uri + ": " + e.getMessage());
+      }
+      Assertions.assertEquals(0, mediaPackage.getTracks().length, "Content was added for rejected URI " + uri);
+    }
+  }
+
+  /**
+   * URI schemes are case insensitive (RFC 3986, section 3.1), so an upper case scheme must be fetched like any
+   * other http URI rather than taking a different code path.
+   */
+  @Test
+  public void testUpperCaseHttpSchemeIsFetchedAsHttp() throws Exception {
+    service.testMode = false;
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    mediaPackage = service.addTrack(URI.create("HTTP://www.test.com/testfile.mov"), null, null, mediaPackage);
+
+    Assertions.assertEquals(1, mediaPackage.getTracks().length);
+  }
+
   @Test
   public void testContentDisposition() throws Exception {
     MediaPackage mediaPackage = null;
