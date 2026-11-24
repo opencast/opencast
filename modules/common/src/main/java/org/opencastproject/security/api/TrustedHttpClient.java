@@ -23,6 +23,7 @@ package org.opencastproject.security.api;
 
 import org.apache.http.HttpResponse;
 import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.http.conn.DnsResolver;
 
 import java.io.IOException;
 
@@ -62,4 +63,22 @@ public interface TrustedHttpClient {
    *          The response to close
    */
   void close(HttpResponse response) throws IOException;
+
+  /**
+   * Executes a GET or HEAD request to a URL which may have been supplied by a user. Other than
+   * {@link #execute(HttpUriRequest)}, this does not follow redirects, and it connects to the addresses returned by
+   * the given resolver only. This allows the caller to decide which addresses may be contacted, without the risk of
+   * the host name resolving to something else by the time the connection is made, and to inspect the target of every
+   * redirect before following it.
+   *
+   * @param httpUriRequest
+   *          The request
+   * @param dnsResolver
+   *          Resolves the host of the request to the addresses to connect to
+   * @return the response, which may be a redirect
+   * @throws IllegalArgumentException
+   *           if the request is neither a GET nor a HEAD request
+   */
+  HttpResponse executeWithoutRedirects(HttpUriRequest httpUriRequest, DnsResolver dnsResolver)
+          throws TrustedHttpClientException;
 }

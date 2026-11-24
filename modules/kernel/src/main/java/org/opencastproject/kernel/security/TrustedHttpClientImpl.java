@@ -55,6 +55,7 @@ import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpHead;
 import org.apache.http.client.methods.HttpRequestBase;
 import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.http.conn.DnsResolver;
 import org.apache.http.impl.auth.DigestScheme;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -374,6 +375,30 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
   @Override
   public HttpResponse execute(HttpUriRequest httpUriRequest, int connectionTimeout, int socketTimeout)
           throws TrustedHttpClientException {
+    return execute(httpUriRequest, connectionTimeout, socketTimeout, null);
+  }
+
+  @Override
+  public HttpResponse executeWithoutRedirects(HttpUriRequest httpUriRequest, DnsResolver dnsResolver)
+          throws TrustedHttpClientException {
+    if (dnsResolver == null) {
+      throw new IllegalArgumentException("A DNS resolver is required");
+    }
+    // Other methods authenticate through additional requests, which would not be bound to the resolver
+    if (!"GET".equalsIgnoreCase(httpUriRequest.getMethod()) && !"HEAD".equalsIgnoreCase(httpUriRequest.getMethod())) {
+      throw new IllegalArgumentException("Only GET and HEAD requests are supported");
+    }
+    return execute(httpUriRequest, DEFAULT_CONNECTION_TIMEOUT, DEFAULT_SOCKET_TIMEOUT, dnsResolver);
+  }
+
+  /**
+   * Executes a request.
+   *
+   * @param dnsResolver
+   *          if given, the request is bound to this resolver and redirects are not followed
+   */
+  private HttpResponse execute(HttpUriRequest httpUriRequest, int connectionTimeout, int socketTimeout,
+          DnsResolver dnsResolver) throws TrustedHttpClientException {
     if (serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
       httpUriRequest.setHeader(CURRENT_JOB_HEADER, Long.toString(serviceRegistry.getCurrentJob().getId()));
     }
@@ -397,6 +422,11 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
     }
 
     final HttpClientBuilder clientBuilder = makeHttpClientBuilder(connectionTimeout, socketTimeout);
+    if (dnsResolver != null) {
+      // Set on the client rather than on the request, so that it also holds for the request a signed URL is
+      // turned into, and so that the timeouts of the client stay in effect.
+      clientBuilder.setDnsResolver(dnsResolver).disableRedirectHandling();
+    }
     if ("GET".equalsIgnoreCase(httpUriRequest.getMethod()) || "HEAD".equalsIgnoreCase(httpUriRequest.getMethod())) {
       final CloseableHttpClient httpClient;
       if (enableDigest) {

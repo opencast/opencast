@@ -1,0 +1,30 @@
+The ingest service no longer fetches URLs which point at addresses that cannot be reached from the
+internet. This affects the URL-valued parameters of its endpoints: ``mediaUri``,
+``episodeDCCatalogUri`` and ``seriesDCCatalogUri`` of ``addMediaPackage`` as well as the ``url``
+parameter of ``addTrack``, ``addPartialTrack``, ``addCatalog`` and ``addAttachment``.
+
+These URLs are supplied by the requesting user and were fetched by Opencast without checking where
+they point, which allowed anyone holding an ingest role to make Opencast read from services on its
+own host or local networks, such as the search index or a cloud metadata service, and to store the
+response as a media package element.
+
+Opencast now resolves the host of such a URL and refuses the request if it resolves to an address in
+one of the blocked networks. The blocked networks are configurable through the new
+``org.opencastproject.security.fetch.blocked.networks`` option in ``etc/custom.properties`` and
+default to the loopback, link local, private, unique local, carrier grade NAT, multicast and
+reserved ranges. A host is refused if any of its addresses is blocked, and Opencast connects to the
+addresses it has checked only, so that a host name cannot point somewhere else by the time the
+connection is made. Redirects are now followed by Opencast itself so that the target of every hop is
+checked as well, and the credentials configured through ``org.opencastproject.download.source`` are
+re-evaluated for every hop so that a redirect cannot divert them to another host. The catalog passed
+as ``episodeDCCatalogUri`` is now fetched once instead of twice.
+
+Opencast's own hosts, which are the nodes registered in the service registry and the servers of the
+organizations, stay reachable regardless of these settings, so ingesting elements from another node
+of the same cluster or through the URL of a tenant keeps working. Deployments which ingest media
+from a server on a private network must add that network to the new
+``org.opencastproject.security.fetch.exempt.networks`` option, or they will no longer be able to
+fetch from it. Setting the list of blocked networks to an empty value restores the previous
+behaviour of fetching from any reachable address.
+
+No database schema or search index changes.
