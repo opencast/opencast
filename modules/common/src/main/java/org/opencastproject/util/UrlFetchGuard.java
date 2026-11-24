@@ -1,0 +1,263 @@
+/*
+ * Licensed to The Apereo Foundation under one or more contributor license
+ * agreements. See the NOTICE file distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ *
+ * The Apereo Foundation licenses this file to you under the Educational
+ * Community License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License
+ * at:
+ *
+ *   http://opensource.org/licenses/ecl2.txt
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.  See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ *
+ */
+
+package org.opencastproject.util;
+
+import org.opencastproject.security.api.Organization;
+import org.opencastproject.security.api.OrganizationDirectoryService;
+import org.opencastproject.serviceregistry.api.HostRegistration;
+import org.opencastproject.serviceregistry.api.ServiceRegistry;
+
+import org.apache.commons.lang3.StringUtils;
+import org.apache.http.Header;
+import org.apache.http.HttpHost;
+import org.apache.http.HttpResponse;
+import org.apache.http.HttpStatus;
+import org.apache.http.client.utils.URIUtils;
+import org.apache.http.conn.DnsResolver;
+import org.apache.http.impl.conn.SystemDefaultDnsResolver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.UnknownHostException;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * Guards the fetching of URLs which may have been supplied by a user, so that they cannot be used to make Opencast
+ * read from its own host or from machines on its local networks (server side request forgery).
+ *
+ * <p>Fetching such a URL safely takes three things, which this class provides the pieces for:
+ * <ol>
+ * <li>Only http and https are fetched, see {@link #requireHttp(URI)}.</li>
+ * <li>The host is resolved and its addresses are checked against a {@link UrlFetchPolicy}. The connection is then
+ * made to the checked addresses only, since the name could resolve to something else when asked again. See
+ * {@link #check(URI)}, whose result is meant to be passed to
+ * {@link org.opencastproject.security.api.TrustedHttpClient#executeWithoutRedirects}.</li>
+ * <li>Redirects are followed by the caller, which repeats the steps above for every hop. See
+ * {@link #getRedirectTarget(URI, HttpResponse)}.</li>
+ * </ol>
+ */
+public final class UrlFetchGuard {
+
+  private static final Logger logger = LoggerFactory.getLogger(UrlFetchGuard.class);
+
+  /** The maximum number of redirects to follow when fetching a URL supplied by a user */
+  public static final int MAX_REDIRECTS = 5;
+
+  /** Resolves a host name to its addresses. */
+  @FunctionalInterface
+  public interface HostResolver {
+    InetAddress[] resolve(String host) throws UnknownHostException;
+  }
+
+  private final UrlFetchPolicy policy;
+  private final HostResolver hostResolver;
+  private final Predicate<HttpHost> exemptHost;
+
+  /**
+   * @param policy
+   *          decides which addresses may be contacted
+   * @param hostResolver
+   *          resolves host names, usually {@code InetAddress::getAllByName}
+   * @param exemptHost
+   *          hosts which are not subject to the policy, usually Opencast's own
+   */
+  public UrlFetchGuard(UrlFetchPolicy policy, HostResolver hostResolver, Predicate<HttpHost> exemptHost) {
+    this.policy = policy;
+    this.hostResolver = hostResolver;
+    this.exemptHost = exemptHost;
+  }
+
+  /**
+   * Verify that a URL only uses a scheme which is fetched over the network. Note that the scheme is compared case
+   * insensitively and that opaque URIs (e.g. "jar:http://host/a.jar!/b.xml") are rejected: both would otherwise slip
+   * past a check while still being resolved by java.net.URL.
+   *
+   * @throws IOException
+   *           if the URL is not an http(s) URL
+   */
+  public static void requireHttp(URI uri) throws IOException {
+    final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+    if (uri.isOpaque() || !("http".equals(scheme) || "https".equals(scheme))) {
+      throw new IOException("Refusing to fetch content from URI with scheme '" + scheme + "'");
+    }
+  }
+
+  /**
+   * Verify that a URL may be fetched, ie that it does not point at an address the fetch policy blocks.
+   *
+   * @return the resolver to use for fetching the URL, which yields the addresses that have been checked and nothing
+   *         else
+   * @throws IOException
+   *           if the host cannot be resolved or any of its addresses is blocked
+   */
+  public DnsResolver check(URI uri) throws IOException {
+    // Determine the host the same way the HTTP client does, so that the host which is checked is the host which is
+    // contacted. This also covers host names java.net.URI does not accept, eg those containing an underscore.
+    final HttpHost target = URIUtils.extractHost(uri);
+    if (target == null || StringUtils.isBlank(target.getHostName())) {
+      throw new IOException("Refusing to fetch " + uri + ": the URL has no host");
+    }
+    final String host = target.getHostName();
+    if (exemptHost.test(target)) {
+      logger.debug("Not checking {} against the fetch policy since its host is exempt", uri);
+      return SystemDefaultDnsResolver.INSTANCE;
+    }
+
+    final InetAddress[] addresses;
+    try {
+      addresses = hostResolver.resolve(host);
+    } catch (UnknownHostException e) {
+      throw new IOException("Refusing to fetch " + uri + ": unable to resolve " + host, e);
+    }
+
+    // A host is rejected if any of its addresses is blocked, so that a name resolving to both an allowed and a
+    // blocked address cannot be used to reach the latter.
+    for (InetAddress address : addresses) {
+      if (!policy.isAllowed(address)) {
+        logger.warn("Refusing to fetch {}: {} resolves to {}, which is in a network blocked by {}",
+            uri, host, address.getHostAddress(), UrlFetchPolicy.BLOCKED_NETWORKS_KEY);
+        throw new IOException("Refusing to fetch " + uri + ": the host resolves to a blocked address");
+      }
+    }
+
+    return name -> {
+      if (!host.equalsIgnoreCase(name)) {
+        throw new UnknownHostException("Refusing to resolve " + name + " while fetching " + uri);
+      }
+      return addresses.clone();
+    };
+  }
+
+  /**
+   * Return the URL a response redirects to, or {@code null} if it is not a redirect.
+   *
+   * @throws IOException
+   *           if the response is a redirect which must not be followed
+   */
+  public static URI getRedirectTarget(URI requested, HttpResponse response) throws IOException {
+    final int status = response.getStatusLine().getStatusCode();
+    // 308 (permanent redirect) has no constant in this version of HttpStatus
+    if (status != HttpStatus.SC_MOVED_PERMANENTLY && status != HttpStatus.SC_MOVED_TEMPORARILY
+        && status != HttpStatus.SC_SEE_OTHER && status != HttpStatus.SC_TEMPORARY_REDIRECT && status != 308) {
+      return null;
+    }
+
+    final Header location = response.getFirstHeader("Location");
+    if (location == null || StringUtils.isBlank(location.getValue())) {
+      throw new IOException(requested + " returns http " + status + " without a location to redirect to");
+    }
+
+    final URI target;
+    try {
+      target = requested.resolve(StringUtils.trim(location.getValue()));
+    } catch (IllegalArgumentException e) {
+      throw new IOException(requested + " redirects to an invalid location: " + location.getValue(), e);
+    }
+
+    final String scheme = target.getScheme() == null ? "" : target.getScheme().toLowerCase(Locale.ROOT);
+    if (target.isOpaque() || !("http".equals(scheme) || "https".equals(scheme))) {
+      throw new IOException("Refusing to follow redirect from " + requested + " to URI with scheme '" + scheme + "'");
+    }
+    return target;
+  }
+
+  /**
+   * Host and port of Opencast's own hosts, which are the nodes registered in the service registry and the servers of
+   * the organizations. These are the hosts the trusted HTTP client regards as Opencast as well. Compare them to
+   * {@link #getAuthority(HttpHost)}.
+   *
+   * @param serviceRegistry
+   *          the service registry, may be {@code null}
+   * @param organizationDirectoryService
+   *          the organization directory, may be {@code null}
+   */
+  public static Set<String> getOpencastAuthorities(ServiceRegistry serviceRegistry,
+          OrganizationDirectoryService organizationDirectoryService) {
+    final Set<String> authorities = new HashSet<>();
+    try {
+      if (serviceRegistry != null) {
+        for (HostRegistration host : serviceRegistry.getHostRegistrations()) {
+          authorities.add(getAuthority(host.getBaseUrl()));
+        }
+      }
+      if (organizationDirectoryService != null) {
+        for (Organization organization : organizationDirectoryService.getOrganizations()) {
+          for (Map.Entry<String, Integer> server : organization.getServers().entrySet()) {
+            // The name of a server is a host name, which the default organization prefixes with a scheme
+            final String name = StringUtils.contains(server.getKey(), "://")
+                ? StringUtils.substringAfter(server.getKey(), "://")
+                : server.getKey();
+            if (server.getValue() != null) {
+              authorities.add(getAuthority(null, name, server.getValue()));
+            }
+          }
+        }
+      }
+    } catch (Exception e) {
+      // Leave out what could not be determined rather than exempting hosts which could not be verified
+      logger.debug("Unable to determine the Opencast hosts", e);
+    }
+    // What is left of something which is not a URL
+    authorities.remove("");
+    return authorities;
+  }
+
+  /** Host and port of the target of a request. */
+  public static String getAuthority(HttpHost target) {
+    return getAuthority(target.getSchemeName(), target.getHostName(), target.getPort());
+  }
+
+  /**
+   * Host and port of a URL, which may also be given as a host name or as host and port without a scheme. Returns the
+   * empty string if this is not a URL.
+   */
+  public static String getAuthority(String url) {
+    if (StringUtils.isBlank(url)) {
+      return "";
+    }
+    final String withScheme = StringUtils.contains(url, "://") ? url : "http://" + StringUtils.trim(url);
+    try {
+      final HttpHost host = URIUtils.extractHost(new URI(withScheme));
+      return host == null ? "" : getAuthority(host);
+    } catch (URISyntaxException e) {
+      logger.debug("{} is not a valid URL", url, e);
+      return "";
+    }
+  }
+
+  /** Host and port of a URL, with the port of the scheme filled in if the URL does not name one. */
+  private static String getAuthority(String scheme, String host, int port) {
+    int effectivePort = port;
+    if (effectivePort < 0) {
+      effectivePort = "https".equalsIgnoreCase(scheme) ? 443 : 80;
+    }
+    return StringUtils.lowerCase(StringUtils.trimToEmpty(host), Locale.ROOT) + ":" + effectivePort;
+  }
+}
