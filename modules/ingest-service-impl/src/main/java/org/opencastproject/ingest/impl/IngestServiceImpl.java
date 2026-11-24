@@ -137,6 +137,7 @@ import org.slf4j.LoggerFactory;
 import org.xml.sax.SAXException;
 
 import java.io.BufferedReader;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -930,15 +931,17 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       logger.warn("Mediapackage {} has more than one series dublincore catalogs. Using catalog {} with ID {}.",
           mediaPackage.getIdentifier(), seriesCatalogs[0].getURI(), seriesCatalogs[0].getIdentifier());
     }
-    // Parse series dublincore
+    // The locations of the elements are taken from the media package, which may have been handed in by a user. They
+    // are hence fetched like any other URL a user supplies.
+    FetchedUrl fetched = null;
     HttpResponse response = null;
     InputStream in = null;
     boolean isUpdated = false;
     boolean isNew = false;
     String seriesId = null;
     try {
-      HttpGet getDc = new HttpGet(seriesCatalogs[0].getURI());
-      response = httpClient.execute(getDc);
+      fetched = fetch(seriesCatalogs[0].getURI(), false);
+      response = fetched.getResponse();
       in = response.getEntity().getContent();
       DublinCoreCatalog dc = dublinCoreService.load(in);
       seriesId = dc.getFirst(DublinCore.PROPERTY_IDENTIFIER);
@@ -973,7 +976,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       logger.error("Error updating series from DublinCoreCatalog.}", e);
     } finally {
       IOUtils.closeQuietly(in);
-      httpClient.close(response);
+      IOUtils.closeQuietly(fetched);
+      fetched = null;
     }
     if (!isUpdated) {
       return isUpdated;
@@ -988,8 +992,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
             catalogType, mediaPackage.getIdentifier(), seriesId);
         byte[] data;
         try {
-          HttpGet getExtendedMetadata = new HttpGet(seriesElement.getURI());
-          response = httpClient.execute(getExtendedMetadata);
+          fetched = fetch(seriesElement.getURI(), false);
+          response = fetched.getResponse();
           in = response.getEntity().getContent();
           data = IOUtils.toByteArray(in, (int) response.getEntity().getContentLength());
         } catch (Exception e) {
@@ -997,7 +1001,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
               + seriesId + ".", e);
         } finally {
           IOUtils.closeQuietly(in);
-          httpClient.close(response);
+          IOUtils.closeQuietly(fetched);
+          fetched = null;
         }
         try {
           seriesService.updateSeriesElement(seriesId, catalogType, data);
@@ -1018,8 +1023,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
         }
         AccessControlList seriesAcl = null;
         try {
-          HttpGet getXacml = new HttpGet(seriesXacmls[0].getURI());
-          response = httpClient.execute(getXacml);
+          fetched = fetch(seriesXacmls[0].getURI(), false);
+          response = fetched.getResponse();
           in = response.getEntity().getContent();
           seriesAcl = XACMLUtils.parseXacml(in);
         } catch (XACMLParsingException ex) {
@@ -1031,7 +1036,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           throw e;
         } finally {
           IOUtils.closeQuietly(in);
-          httpClient.close(response);
+          IOUtils.closeQuietly(fetched);
+          fetched = null;
         }
         try {
           seriesService.updateAccessControl(seriesId, seriesAcl);
@@ -1757,97 +1763,35 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
    */
   protected URI addContentToRepo(MediaPackage mp, String elementId, URI uri) throws IOException {
     InputStream in = null;
-    HttpResponse response = null;
-    CloseableHttpClient externalHttpClient = null;
+    FetchedUrl fetched = null;
     try {
-      // Only http(s) may be fetched. Note that the scheme is compared case insensitively and that opaque URIs
-      // (e.g. "jar:http://host/a.jar!/b.xml") are rejected: both would otherwise slip past this check while
-      // still being resolved by java.net.URL. See the testMode branch below for the only exception.
-      final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-      if (!uri.isOpaque() && ("http".equals(scheme) || "https".equals(scheme))) {
-        // Redirects are followed here instead of by the HTTP client so that the target of every single hop is
-        // checked against the fetch policy. Were the client to follow them, one redirect would be enough to reach
-        // an address the policy blocks.
-        try {
-          URI target = uri;
-          for (int hop = 0;; hop++) {
-            // The clients connect to the addresses which have been checked only. Were they to resolve the host
-            // again, its name could point somewhere else by then.
-            final DnsResolver dnsResolver = checkFetchAllowed(target);
-
-            HttpGet get = new HttpGet(target);
-
-            // Note that the download credentials are re-evaluated for every hop, so that a redirect cannot divert
-            // them to a host which does not match the configured source.
-            if (!isBlank(downloadSource) && target.toString().matches(downloadSource)) {
-              // NB: We're creating a new client here with *different* auth than the system auth creds
-              externalHttpClient = getAuthedHttpClient(dnsResolver);
-              get.setHeader("X-Requested-Auth", downloadAuthMethod);
-              if ("Basic".equals(downloadAuthMethod) && downloadAuthForceBasic) {
-                String auth = downloadUser + ":" + downloadPassword;
-                byte[] encodedAuth = Base64.getEncoder().encode(auth.getBytes(StandardCharsets.ISO_8859_1));
-                String authHeader = "Basic " + new String(encodedAuth);
-                get.setHeader(HttpHeaders.AUTHORIZATION, authHeader);
-              }
-              response = externalHttpClient.execute(get);
-            } else {
-              // httpClient checks internally to see if it should be sending the default auth, or not.
-              response = httpClient.executeWithoutRedirects(get, dnsResolver);
-            }
-
-            if (null == response) {
-              // If you get here then chances are you're using a mock httpClient which does not have appropriate
-              // mocking to respond to the URL you are feeding it.  Try adding that URL to the mock and see if that
-              // works.
-              throw new IOException("Null response object from the http client, refer to code for explanation");
-            }
-
-            final URI redirect = getRedirectTarget(target, response);
-            if (redirect == null) {
-              break;
-            }
-            if (hop >= MAX_FETCH_REDIRECTS) {
-              throw new IOException("Too many redirects while fetching " + uri);
-            }
-            logger.debug("Following redirect from {} to {}", target, redirect);
-            EntityUtils.consumeQuietly(response.getEntity());
-            httpClient.close(response);
-            response = null;
-            if (externalHttpClient != null) {
-              externalHttpClient.close();
-              externalHttpClient = null;
-            }
-            target = redirect;
-          }
-        } catch (MediaFetchException e) {
-          throw e;
-        } catch (IOException e) {
-          // The URL may not be fetched, or fetching it failed. Either way that is a problem of the request.
-          throw new MediaFetchException(uri, e);
-        }
-
-        int httpStatusCode = response.getStatusLine().getStatusCode();
-        if (httpStatusCode != 200) {
-          throw new MediaFetchException(uri, "Server responded with HTTP status " + httpStatusCode, null);
-        }
-        try {
-          in = response.getEntity().getContent();
-        } catch (IOException e) {
-          throw new MediaFetchException(uri, e);
-        }
-        // Reading from the local filesystem is allowed in test mode only (ie, to allow arbitrary file:// access)
-      } else if (testMode && "file".equals(scheme)) {
+      // Reading from the local filesystem is allowed in test mode only (ie, to allow arbitrary file:// access)
+      if (testMode && "file".equalsIgnoreCase(uri.getScheme())) {
         try {
           in = uri.toURL().openStream();
         } catch (IOException e) {
           throw new MediaFetchException(uri, e);
         }
       } else {
-        throw new MediaFetchException(uri, "Refusing to fetch content from URI with scheme '" + scheme + "'", null);
+        try {
+          fetched = fetch(uri, true);
+        } catch (IOException e) {
+          // The URL may not be fetched, or fetching it failed. Either way that is a problem of the request.
+          throw new MediaFetchException(uri, e);
+        }
+        int httpStatusCode = fetched.getResponse().getStatusLine().getStatusCode();
+        if (httpStatusCode != 200) {
+          throw new MediaFetchException(uri, "Server responded with HTTP status " + httpStatusCode, null);
+        }
+        try {
+          in = fetched.getResponse().getEntity().getContent();
+        } catch (IOException e) {
+          throw new MediaFetchException(uri, e);
+        }
       }
       String fileName = FilenameUtils.getName(uri.getPath());
       if (isBlank(FilenameUtils.getExtension(fileName))) {
-        fileName = getContentDispositionFileName(response);
+        fileName = getContentDispositionFileName(fetched == null ? null : fetched.getResponse());
       }
 
       if (isBlank(FilenameUtils.getExtension(fileName))) {
@@ -1866,10 +1810,125 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       if (in != null) {
         in.close();
       }
-      if (externalHttpClient != null) {
-        externalHttpClient.close();
+      if (fetched != null) {
+        fetched.close();
       }
-      httpClient.close(response);
+    }
+  }
+
+  /** The response to fetching a URL, which has to be closed once it has been read. */
+  protected final class FetchedUrl implements Closeable {
+
+    private final HttpResponse response;
+    private final CloseableHttpClient externalHttpClient;
+
+    private FetchedUrl(HttpResponse response, CloseableHttpClient externalHttpClient) {
+      this.response = response;
+      this.externalHttpClient = externalHttpClient;
+    }
+
+    public HttpResponse getResponse() {
+      return response;
+    }
+
+    @Override
+    public void close() throws IOException {
+      try {
+        if (externalHttpClient != null) {
+          externalHttpClient.close();
+        }
+      } finally {
+        httpClient.close(response);
+      }
+    }
+  }
+
+  /**
+   * Fetch a URL which has been supplied by a user, be it as a parameter of a request or as the location of an
+   * element of a media package the user handed in. The URL is fetched only if the fetch policy allows it, which is
+   * verified for the target of every redirect as well.
+   *
+   * @param uri
+   *          the URL to fetch
+   * @param useDownloadCredentials
+   *          whether to authenticate with the configured download credentials if the URL matches the download source
+   * @return the response, which is not a redirect but may have any other status
+   * @throws IOException
+   *           if the URL may not be fetched or fetching it fails
+   */
+  protected FetchedUrl fetch(URI uri, boolean useDownloadCredentials) throws IOException {
+    // Only http(s) may be fetched. Note that the scheme is compared case insensitively and that opaque URIs
+    // (e.g. "jar:http://host/a.jar!/b.xml") are rejected: both would otherwise slip past this check while
+    // still being resolved by java.net.URL.
+    final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+    if (uri.isOpaque() || !("http".equals(scheme) || "https".equals(scheme))) {
+      throw new IOException("Refusing to fetch content from URI with scheme '" + scheme + "'");
+    }
+
+    HttpResponse response = null;
+    CloseableHttpClient externalHttpClient = null;
+    boolean success = false;
+    try {
+      // Redirects are followed here instead of by the HTTP client so that the target of every single hop is
+      // checked against the fetch policy. Were the client to follow them, one redirect would be enough to reach
+      // an address the policy blocks.
+      URI target = uri;
+      for (int hop = 0;; hop++) {
+        // The clients connect to the addresses which have been checked only. Were they to resolve the host
+        // again, its name could point somewhere else by then.
+        final DnsResolver dnsResolver = checkFetchAllowed(target);
+
+        HttpGet get = new HttpGet(target);
+
+        // Note that the download credentials are re-evaluated for every hop, so that a redirect cannot divert
+        // them to a host which does not match the configured source.
+        if (useDownloadCredentials && !isBlank(downloadSource) && target.toString().matches(downloadSource)) {
+          // NB: We're creating a new client here with *different* auth than the system auth creds
+          externalHttpClient = getAuthedHttpClient(dnsResolver);
+          get.setHeader("X-Requested-Auth", downloadAuthMethod);
+          if ("Basic".equals(downloadAuthMethod) && downloadAuthForceBasic) {
+            String auth = downloadUser + ":" + downloadPassword;
+            byte[] encodedAuth = Base64.getEncoder().encode(auth.getBytes(StandardCharsets.ISO_8859_1));
+            String authHeader = "Basic " + new String(encodedAuth);
+            get.setHeader(HttpHeaders.AUTHORIZATION, authHeader);
+          }
+          response = externalHttpClient.execute(get);
+        } else {
+          // httpClient checks internally to see if it should be sending the default auth, or not.
+          response = httpClient.executeWithoutRedirects(get, dnsResolver);
+        }
+
+        if (null == response) {
+          // If you get here then chances are you're using a mock httpClient which does not have appropriate
+          // mocking to respond to the URL you are feeding it.  Try adding that URL to the mock and see if that works.
+          throw new IOException("Null response object from the http client, refer to code for explanation");
+        }
+
+        final URI redirect = getRedirectTarget(target, response);
+        if (redirect == null) {
+          success = true;
+          return new FetchedUrl(response, externalHttpClient);
+        }
+        if (hop >= MAX_FETCH_REDIRECTS) {
+          throw new IOException("Too many redirects while fetching " + uri);
+        }
+        logger.debug("Following redirect from {} to {}", target, redirect);
+        EntityUtils.consumeQuietly(response.getEntity());
+        httpClient.close(response);
+        response = null;
+        if (externalHttpClient != null) {
+          externalHttpClient.close();
+          externalHttpClient = null;
+        }
+        target = redirect;
+      }
+    } finally {
+      if (!success) {
+        if (externalHttpClient != null) {
+          externalHttpClient.close();
+        }
+        httpClient.close(response);
+      }
     }
   }
 
