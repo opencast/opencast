@@ -41,6 +41,13 @@ The most important changes are:
   [[Admin Interface #1561](https://github.com/opencast/admin-interface/issues/1561)]
   [[#7541](https://github.com/opencast/opencast/pull/7541)]
 - The editor thumbnail view has been improved. [[Editor #1663](https://github.com/opencast/editor/pull/1663)]
+- The ingest service no longer fetches URLs which resolve to an address that cannot be reached from the internet, so
+  that a URL passed to its endpoints can no longer be used to read from internal services. The blocked networks are
+  configurable through the new option `org.opencastproject.security.fetch.blocked.networks` in `etc/custom.properties`
+  and cover the loopback, link local, private, unique local, carrier grade NAT, multicast and reserved ranges by
+  default. Opencast's own hosts stay reachable, but **if you ingest media from a server on a private network, you have
+  to add that network to `org.opencastproject.security.fetch.exempt.networks` before upgrading**, or those ingests
+  will fail.
 
 ## Database Upgrade
 

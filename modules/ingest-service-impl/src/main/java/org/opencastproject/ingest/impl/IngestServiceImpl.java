@@ -63,6 +63,7 @@ import org.opencastproject.scheduler.api.SchedulerException;
 import org.opencastproject.scheduler.api.SchedulerService;
 import org.opencastproject.security.api.AccessControlEntry;
 import org.opencastproject.security.api.AccessControlList;
+import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.Permissions;
 import org.opencastproject.security.api.SecurityService;
@@ -73,6 +74,7 @@ import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.security.util.SecurityUtil;
 import org.opencastproject.series.api.SeriesException;
 import org.opencastproject.series.api.SeriesService;
+import org.opencastproject.serviceregistry.api.HostRegistration;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.smil.api.util.SmilUtil;
@@ -83,6 +85,7 @@ import org.opencastproject.util.LoadUtil;
 import org.opencastproject.util.MimeTypes;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.util.ProgressInputStream;
+import org.opencastproject.util.UrlFetchPolicy;
 import org.opencastproject.util.XmlSafeParser;
 import org.opencastproject.util.XmlUtil;
 import org.opencastproject.util.data.functions.Misc;
@@ -105,15 +108,21 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.cxf.jaxrs.ext.multipart.ContentDisposition;
 import org.apache.http.Header;
 import org.apache.http.HttpHeaders;
+import org.apache.http.HttpHost;
 import org.apache.http.HttpResponse;
+import org.apache.http.HttpStatus;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.client.config.AuthSchemes;
 import org.apache.http.client.methods.HttpGet;
+import org.apache.http.client.utils.URIUtils;
+import org.apache.http.conn.DnsResolver;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
+import org.apache.http.impl.conn.SystemDefaultDnsResolver;
+import org.apache.http.util.EntityUtils;
 import org.osgi.service.cm.ManagedService;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
@@ -130,7 +139,10 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -216,6 +228,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   /** The key to look for in the service configuration file to override the {@link DEFAULT_INGEST_ZIP_JOB_LOAD} */
   public static final String ZIP_JOB_LOAD_KEY = "job.load.ingest.zip";
 
+  /** The maximum number of redirects followed when fetching a URL supplied by a user */
+  public static final int MAX_FETCH_REDIRECTS = 5;
+
   /** The source to download from  */
   public static final String DOWNLOAD_SOURCE = "org.opencastproject.download.source";
 
@@ -272,6 +287,18 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
 
   /** The approximate load placed on the system by ingesting a zip file */
   private float ingestZipJobLoad = DEFAULT_INGEST_ZIP_JOB_LOAD;
+
+  /**
+   * Decides which addresses may be contacted when fetching a URL supplied by a user. This is not specific to the
+   * ingest service and hence part of the global configuration.
+   */
+  protected UrlFetchPolicy fetchPolicy = UrlFetchPolicy.create(UrlFetchPolicy.DEFAULT_BLOCKED_NETWORKS, "");
+
+  /**
+   * Resolves a host name to its addresses. This indirection exists so that tests do not depend on name resolution;
+   * production code always uses the system resolver.
+   */
+  protected HostResolver hostResolver = InetAddress::getAllByName;
 
   /** The user for download from external sources */
   private static String downloadUser = DOWNLOAD_USER;
@@ -365,6 +392,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     if (defaultWorkflowDefinionId == null) {
       defaultWorkflowDefinionId = "schedule-and-upload";
     }
+    fetchPolicy = UrlFetchPolicy.fromConfiguration(cc.getBundleContext());
   }
 
   /**
@@ -1709,28 +1737,57 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       // still being resolved by java.net.URL. See the testMode branch below for the only exception.
       final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
       if (!uri.isOpaque() && ("http".equals(scheme) || "https".equals(scheme))) {
-        HttpGet get = new HttpGet(uri);
+        // Redirects are followed here instead of by the HTTP client so that the target of every single hop is
+        // checked against the fetch policy. Were the client to follow them, one redirect would be enough to reach
+        // an address the policy blocks.
+        URI target = uri;
+        for (int hop = 0;; hop++) {
+          // The clients connect to the addresses which have been checked only. Were they to resolve the host
+          // again, its name could point somewhere else by then.
+          final DnsResolver dnsResolver = checkFetchAllowed(target);
 
-        if (!isBlank(downloadSource) && uri.toString().matches(downloadSource)) {
-          // NB: We're creating a new client here with *different* auth than the system auth creds
-          externalHttpClient = getAuthedHttpClient();
-          get.setHeader("X-Requested-Auth", downloadAuthMethod);
-          if ("Basic".equals(downloadAuthMethod) && downloadAuthForceBasic) {
-            String auth = downloadUser + ":" + downloadPassword;
-            byte[] encodedAuth = Base64.getEncoder().encode(auth.getBytes(StandardCharsets.ISO_8859_1));
-            String authHeader = "Basic " + new String(encodedAuth);
-            get.setHeader(HttpHeaders.AUTHORIZATION, authHeader);
+          HttpGet get = new HttpGet(target);
+
+          // Note that the download credentials are re-evaluated for every hop, so that a redirect cannot divert
+          // them to a host which does not match the configured source.
+          if (!isBlank(downloadSource) && target.toString().matches(downloadSource)) {
+            // NB: We're creating a new client here with *different* auth than the system auth creds
+            externalHttpClient = getAuthedHttpClient(dnsResolver);
+            get.setHeader("X-Requested-Auth", downloadAuthMethod);
+            if ("Basic".equals(downloadAuthMethod) && downloadAuthForceBasic) {
+              String auth = downloadUser + ":" + downloadPassword;
+              byte[] encodedAuth = Base64.getEncoder().encode(auth.getBytes(StandardCharsets.ISO_8859_1));
+              String authHeader = "Basic " + new String(encodedAuth);
+              get.setHeader(HttpHeaders.AUTHORIZATION, authHeader);
+            }
+            response = externalHttpClient.execute(get);
+          } else {
+            // httpClient checks internally to see if it should be sending the default auth, or not.
+            response = httpClient.executeWithoutRedirects(get, dnsResolver);
           }
-          response = externalHttpClient.execute(get);
-        } else {
-          // httpClient checks internally to see if it should be sending the default auth, or not.
-          response = httpClient.execute(get);
-        }
 
-        if (null == response) {
-          // If you get here then chances are you're using a mock httpClient which does not have appropriate
-          // mocking to respond to the URL you are feeding it.  Try adding that URL to the mock and see if that works.
-          throw new IOException("Null response object from the http client, refer to code for explanation");
+          if (null == response) {
+            // If you get here then chances are you're using a mock httpClient which does not have appropriate
+            // mocking to respond to the URL you are feeding it.  Try adding that URL to the mock and see if that works.
+            throw new IOException("Null response object from the http client, refer to code for explanation");
+          }
+
+          final URI redirect = getRedirectTarget(target, response);
+          if (redirect == null) {
+            break;
+          }
+          if (hop >= MAX_FETCH_REDIRECTS) {
+            throw new IOException("Too many redirects while fetching " + uri);
+          }
+          logger.debug("Following redirect from {} to {}", target, redirect);
+          EntityUtils.consumeQuietly(response.getEntity());
+          httpClient.close(response);
+          response = null;
+          if (externalHttpClient != null) {
+            externalHttpClient.close();
+            externalHttpClient = null;
+          }
+          target = redirect;
         }
 
         int httpStatusCode = response.getStatusLine().getStatusCode();
@@ -1764,12 +1821,156 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     }
   }
 
+  /** Resolves a host name to its addresses. */
+  @FunctionalInterface
+  protected interface HostResolver {
+    InetAddress[] resolve(String host) throws UnknownHostException;
+  }
+
+  /**
+   * Verify that a URL supplied by a user may be fetched, ie that it does not point at an address the fetch policy
+   * blocks. Opencast's own hosts are exempt: they are configured by an administrator, they are commonly located on a
+   * private network, and fetching media package elements from them is a normal part of operating a cluster.
+   *
+   * @return the resolver to use for fetching the URL, which yields the addresses that have been checked and nothing
+   *         else
+   * @throws IOException
+   *           if the host cannot be resolved or any of its addresses is blocked
+   */
+  private DnsResolver checkFetchAllowed(URI uri) throws IOException {
+    // Determine the host the same way the HTTP client does, so that the host which is checked is the host which is
+    // contacted. This also covers host names java.net.URI does not accept, eg those containing an underscore.
+    final HttpHost target = URIUtils.extractHost(uri);
+    if (target == null || isBlank(target.getHostName())) {
+      throw new IOException("Refusing to fetch " + uri + ": the URL has no host");
+    }
+    final String host = target.getHostName();
+    if (isOpencastHost(target)) {
+      logger.debug("Not checking {} against the fetch policy since it is an Opencast host", uri);
+      return SystemDefaultDnsResolver.INSTANCE;
+    }
+
+    final InetAddress[] addresses;
+    try {
+      addresses = hostResolver.resolve(host);
+    } catch (UnknownHostException e) {
+      throw new IOException("Refusing to fetch " + uri + ": unable to resolve " + host, e);
+    }
+
+    // A host is rejected if any of its addresses is blocked, so that a name resolving to both an allowed and a
+    // blocked address cannot be used to reach the latter.
+    for (InetAddress address : addresses) {
+      if (!fetchPolicy.isAllowed(address)) {
+        logger.warn("Refusing to fetch {}: {} resolves to {}, which is in a network blocked by {}",
+            uri, host, address.getHostAddress(), UrlFetchPolicy.BLOCKED_NETWORKS_KEY);
+        throw new IOException("Refusing to fetch " + uri + ": the host resolves to a blocked address");
+      }
+    }
+
+    return name -> {
+      if (!host.equalsIgnoreCase(name)) {
+        throw new UnknownHostException("Refusing to resolve " + name + " while fetching " + uri);
+      }
+      return addresses.clone();
+    };
+  }
+
+  /**
+   * Whether the URL points at one of Opencast's own hosts, which are the nodes registered in the service registry
+   * and the servers of the organizations. These are the hosts the trusted HTTP client regards as Opencast as well.
+   */
+  private boolean isOpencastHost(HttpHost target) {
+    final String authority = getAuthority(target.getSchemeName(), target.getHostName(), target.getPort());
+    try {
+      for (HostRegistration host : serviceRegistry.getHostRegistrations()) {
+        if (authority.equals(getAuthority(host.getBaseUrl()))) {
+          return true;
+        }
+      }
+      for (Organization organization : organizationDirectoryService.getOrganizations()) {
+        for (Entry<String, Integer> server : organization.getServers().entrySet()) {
+          // The name of a server is a host name, which the default organization prefixes with a scheme
+          final String name = StringUtils.contains(server.getKey(), "://")
+              ? StringUtils.substringAfter(server.getKey(), "://")
+              : server.getKey();
+          if (server.getValue() != null && authority.equals(getAuthority(null, name, server.getValue()))) {
+            return true;
+          }
+        }
+      }
+    } catch (Exception e) {
+      // Fall through to the policy check rather than exempting a host we could not verify
+      logger.debug("Unable to determine whether {} is an Opencast host", target, e);
+    }
+    return false;
+  }
+
+  /**
+   * Host and port of a registered host, which may be given as a full URL, as a host name, or as host and port
+   * without a scheme.
+   */
+  private static String getAuthority(String url) {
+    final String withScheme = StringUtils.contains(url, "://") ? url : "http://" + StringUtils.trimToEmpty(url);
+    try {
+      final URI uri = new URI(withScheme);
+      return getAuthority(uri.getScheme(), uri.getHost(), uri.getPort());
+    } catch (URISyntaxException e) {
+      logger.debug("Registered host {} is not a valid URL", url, e);
+      return "";
+    }
+  }
+
+  /** Host and port of a URL, with the port of the scheme filled in if the URL does not name one. */
+  private static String getAuthority(String scheme, String host, int port) {
+    int effectivePort = port;
+    if (effectivePort < 0) {
+      effectivePort = "https".equalsIgnoreCase(scheme) ? 443 : 80;
+    }
+    return StringUtils.lowerCase(StringUtils.trimToEmpty(host), Locale.ROOT) + ":" + effectivePort;
+  }
+
+  /**
+   * Return the URL a response redirects to, or {@code null} if it is not a redirect.
+   *
+   * @throws IOException
+   *           if the response is a redirect Opencast will not follow
+   */
+  private URI getRedirectTarget(URI requested, HttpResponse response) throws IOException {
+    final int status = response.getStatusLine().getStatusCode();
+    // 308 (permanent redirect) has no constant in this version of HttpStatus
+    if (status != HttpStatus.SC_MOVED_PERMANENTLY && status != HttpStatus.SC_MOVED_TEMPORARILY
+        && status != HttpStatus.SC_SEE_OTHER && status != HttpStatus.SC_TEMPORARY_REDIRECT && status != 308) {
+      return null;
+    }
+
+    final Header location = response.getFirstHeader("Location");
+    if (location == null || isBlank(location.getValue())) {
+      throw new IOException(requested + " returns http " + status + " without a location to redirect to");
+    }
+
+    final URI target;
+    try {
+      target = requested.resolve(StringUtils.trim(location.getValue()));
+    } catch (IllegalArgumentException e) {
+      throw new IOException(requested + " redirects to an invalid location: " + location.getValue(), e);
+    }
+
+    final String scheme = target.getScheme() == null ? "" : target.getScheme().toLowerCase(Locale.ROOT);
+    if (target.isOpaque() || !("http".equals(scheme) || "https".equals(scheme))) {
+      throw new IOException("Refusing to follow redirect from " + requested + " to URI with scheme '" + scheme + "'");
+    }
+    return target;
+  }
+
   private String getContentDispositionFileName(HttpResponse response) {
     if (response == null) {
       return null;
     }
 
     Header header = response.getFirstHeader("Content-Disposition");
+    if (header == null || isBlank(header.getValue())) {
+      return null;
+    }
     ContentDisposition contentDisposition = new ContentDisposition(header.getValue());
     return contentDisposition.getParameter("filename");
   }
@@ -1915,8 +2116,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     return organizationDirectoryService;
   }
 
-  protected CloseableHttpClient getAuthedHttpClient() {
-    HttpClientBuilder cb = HttpClientBuilder.create();
+  protected CloseableHttpClient getAuthedHttpClient(DnsResolver dnsResolver) {
+    // Redirects are followed by the caller, which checks the target of every hop
+    HttpClientBuilder cb = HttpClientBuilder.create().setDnsResolver(dnsResolver).disableRedirectHandling();
     CredentialsProvider provider = new BasicCredentialsProvider();
     String schema = AuthSchemes.DIGEST;
     if ("Basic".equals(downloadAuthMethod)) {

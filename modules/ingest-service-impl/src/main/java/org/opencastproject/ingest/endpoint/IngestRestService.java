@@ -30,6 +30,7 @@ import org.opencastproject.ingest.api.IngestException;
 import org.opencastproject.ingest.api.IngestService;
 import org.opencastproject.ingest.impl.IngestServiceImpl;
 import org.opencastproject.job.api.JobProducer;
+import org.opencastproject.mediapackage.Catalog;
 import org.opencastproject.mediapackage.EName;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageBuilderFactory;
@@ -98,7 +99,9 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -993,8 +996,18 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
             } else if ("episodeDCCatalogUri".equals(fieldName)) {
               try {
                 URI dcUrl = new URI(value);
+                final Set<String> knownCatalogs = Arrays.stream(mp.getCatalogs())
+                    .map(Catalog::getIdentifier)
+                    .collect(Collectors.toSet());
                 ingestService.addCatalog(dcUrl, MediaPackageElements.EPISODE, null, mp);
-                updateMediaPackageID(mp, dcUrl);
+                // Read the identifier from the copy which has just been stored rather than fetching the URL a second
+                // time: the ingest service checked what it fetched, while a second request could be answered
+                // differently, eg with a redirect to an internal address.
+                for (Catalog catalog : mp.getCatalogs()) {
+                  if (!knownCatalogs.contains(catalog.getIdentifier())) {
+                    updateMediaPackageID(mp, catalog.getURI());
+                  }
+                }
                 episodeDCCatalogNumber += 1;
               } catch (java.net.URISyntaxException e) {
                 return badRequest(String.format("Invalid URI %s for episodeDCCatalogUri", value), e);
@@ -1161,23 +1174,20 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
    * @param mp
    *          MediaPackage to modify
    * @param uri
-   *          URI to get the episode DublinCore catalog from
+   *          URI of the episode DublinCore catalog in the working file repository. This must not be a URI supplied by
+   *          a user, since it is fetched without any further checks.
    */
   private void updateMediaPackageID(MediaPackage mp, URI uri) throws IOException {
     InputStream in = null;
     HttpResponse response = null;
     try {
-      if (uri.toString().startsWith("http")) {
-        HttpGet get = new HttpGet(uri);
-        response = httpClient.execute(get);
-        int httpStatusCode = response.getStatusLine().getStatusCode();
-        if (httpStatusCode != 200) {
-          throw new IOException(uri + " returns http " + httpStatusCode);
-        }
-        in = response.getEntity().getContent();
-      } else {
-        in = uri.toURL().openStream();
+      HttpGet get = new HttpGet(uri);
+      response = httpClient.execute(get);
+      int httpStatusCode = response.getStatusLine().getStatusCode();
+      if (httpStatusCode != 200) {
+        throw new IOException(uri + " returns http " + httpStatusCode);
       }
+      in = response.getEntity().getContent();
       updateMediaPackageID(mp, in);
       in.close();
     } finally {
