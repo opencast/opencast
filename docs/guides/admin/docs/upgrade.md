@@ -34,3 +34,9 @@ Opencast 22.
       `etc/org.opencastproject.dictionary.regexp.DictionaryServiceImpl.cfg`, move it to `filter.pattern` in
       `etc/org.opencastproject.textanalyzer.impl.TextAnalyzerServiceImpl.cfg`. The old configuration file is no longer
       used and can be removed.
+- **Live schedule**
+    - The option to keep the live publication of an event when the capture agent reports a capture error has moved
+      from `etc/org.opencastproject.liveschedule.message.SchedulerUpdateHandler.cfg` to
+      `etc/org.opencastproject.liveschedule.impl.LiveScheduleServiceImpl.cfg` and has been renamed from
+      `live.deleteOnCapureError` to `live.deleteOnCaptureError`. If you had set it to `false`, set the new option
+      instead. The old file is no longer used and can be removed.
