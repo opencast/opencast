@@ -33,6 +33,8 @@ import org.opencastproject.assetmanager.util.Workflows;
 import org.opencastproject.authorization.xacml.manager.api.AclService;
 import org.opencastproject.authorization.xacml.manager.api.AclServiceFactory;
 import org.opencastproject.capture.CaptureParameters;
+import org.opencastproject.capture.admin.api.Agent;
+import org.opencastproject.capture.admin.api.AgentVersion;
 import org.opencastproject.capture.admin.api.CaptureAgentStateService;
 import org.opencastproject.event.comment.EventComment;
 import org.opencastproject.event.comment.EventCommentException;
@@ -955,15 +957,15 @@ public class IndexServiceImpl implements IndexService {
     long duration = 0L;
     Properties caProperties = new Properties();
     RRule<ZonedDateTime> rRule = null;
+    Agent agent = null;
     if (type.equals(SourceType.SCHEDULE_SINGLE) || type.equals(SourceType.SCHEDULE_MULTIPLE)) {
-      Properties configuration;
       try {
         captureAgentId = sourceMetadata.getProperty("device");
-        configuration = captureAgentStateService.getAgentConfiguration(sourceMetadata.getProperty("device"));
-        caProperties.putAll(configuration);
-      } catch (Exception e) {
-        logger.warn("Unable to parse device {}: because:", sourceMetadata.get("device"), e);
-        throw new IllegalArgumentException("Unable to parse device");
+        agent = captureAgentStateService.getAgent(captureAgentId);
+        caProperties.putAll(agent.getConfiguration());
+      } catch (NotFoundException e) {
+        logger.warn("Agent {} not registered", captureAgentId);
+        throw new IllegalArgumentException("Agent " + captureAgentId + " not registered");
       }
 
       String durationString = sourceMetadata.getProperty("duration");
@@ -972,7 +974,7 @@ public class IndexServiceImpl implements IndexService {
       }
 
       // Create timezone based on CA's reported TZ.
-      String agentTimeZone = configuration.getProperty("capture.device.timezone");
+      String agentTimeZone = agent.getConfiguration().getProperty("capture.device.timezone");
       if (StringUtils.isNotBlank(agentTimeZone)) {
         tz = TimeZone.getTimeZone(agentTimeZone);
         dc.set(DublinCores.OC_PROPERTY_AGENT_TIMEZONE, tz.getID());
@@ -991,32 +993,73 @@ public class IndexServiceImpl implements IndexService {
       dc.set(DublinCore.PROPERTY_TEMPORAL, period);
 
       // Extended API fields
+
+      // Set the CA's capture inputs based on the user's input.
       String inputs = sourceMetadata.getProperty("inputs");
       if (inputs != null) {
-        //FIXME: if configurations this should be all inputs
         caProperties.put(CaptureParameters.CAPTURE_DEVICE_NAMES, inputs);
       }
 
-      //FIXME: Need the local, stream, and canstartpaused keys
+      if (agent.getVersion().equals(AgentVersion.VERSION_2)) {
+        // Get the scheduler's local and streaming flags.  Make hopefully sane assumptions if they're missing
+        boolean localCapture = Boolean.parseBoolean(sourceMetadata.getProperty(
+            CaptureParameters.CAPTURE_LOCAL_ENABLE, "false"));
+        boolean localStartPaused = Boolean.parseBoolean(sourceMetadata.getProperty(
+            CaptureParameters.CAPTURE_LOCAL_AUTOSTART, "true"));
+        if (!agent.canCaptureLocal() && localCapture) {
+          throw new IllegalArgumentException("Capture device does not support local capture");
+        } else if (!agent.canStartLocalPaused() && localStartPaused) {
+          throw new IllegalArgumentException("Capture device does not support paused local start capture");
+        } else if (!localCapture && localStartPaused) {
+          throw new IllegalArgumentException("Local capture specified to start paused, but local capture is disabled");
+        }
+        caProperties.put(CaptureParameters.CAPTURE_LOCAL_ENABLE, Boolean.toString(localCapture));
+        if (localCapture) {
+          // Only include this if local capture is enabled
+          caProperties.put(CaptureParameters.CAPTURE_LOCAL_AUTOSTART, Boolean.toString(localStartPaused));
+        }
 
-      String stream = sourceMetadata.getProperty("stream");
-      if (null != stream) {
-        caProperties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, stream);
+        boolean streamCapture = Boolean.parseBoolean(sourceMetadata.getProperty(
+            CaptureParameters.CAPTURE_STREAM_ENABLE, "false"));
+        boolean streamStartPaused = Boolean.parseBoolean(sourceMetadata.getProperty(
+            CaptureParameters.CAPTURE_STREAM_AUTOSTART, "true"));
+        if (!agent.canStream() && streamCapture) {
+          throw new IllegalArgumentException("Capture device does not support streaming");
+        } else if (!agent.canStartStreamPaused() && streamStartPaused) {
+          throw new IllegalArgumentException("Capture device does not support paused stream start capture");
+        } else if (!streamCapture && streamStartPaused) {
+          throw new IllegalArgumentException("Streaming capture specified to start paused, but streaming is disabled");
+        }
+        caProperties.put(CaptureParameters.CAPTURE_STREAM_ENABLE, Boolean.toString(streamCapture));
+        if (streamCapture) {
+          // Only include this if streaming is enabled
+          caProperties.put(CaptureParameters.CAPTURE_STREAM_AUTOSTART, Boolean.toString(streamStartPaused));
+        }
+
+        String stream = sourceMetadata.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION);
+        if (null != stream) {
+          caProperties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, stream);
+        }
+
+        String position = sourceMetadata.getProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS);
+        if (null != position) {
+          caProperties.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS, position);
+        }
+
+        String content = sourceMetadata.getProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT);
+        if (null != content) {
+          caProperties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, content);
+
+          // If there is a content configuration specified, we override the user's input and select *all* inputs.
+          // This is a fallback for cases where a 1.x agent gets subbed into for a 2.x agent.
+          // This is obviously not optimal, but it's the least-bad option.
+          caProperties.put(CaptureParameters.CAPTURE_DEVICE_NAMES, String.join(",", agent.getInputs()));
+        }
+
+        sourceMetadata.stringPropertyNames().stream()
+            .filter(key -> key.startsWith(CaptureParameters.CAPTURE_EXTENSION_PREFIX))
+            .forEach(key -> caProperties.put(key, sourceMetadata.getProperty(key)));
       }
-
-      String position = sourceMetadata.getProperty("position");
-      if (null != position) {
-        caProperties.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS, position);
-      }
-
-      String content = sourceMetadata.getProperty("content");
-      if (null != content) {
-        caProperties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, content);
-      }
-
-      sourceMetadata.stringPropertyNames().stream()
-          .filter(key -> key.startsWith(CaptureParameters.CAPTURE_EXTENSION_PREFIX))
-          .forEach(key -> caProperties.put(key, sourceMetadata.getProperty(key)));
     }
 
     if (type.equals(SourceType.SCHEDULE_MULTIPLE)) {

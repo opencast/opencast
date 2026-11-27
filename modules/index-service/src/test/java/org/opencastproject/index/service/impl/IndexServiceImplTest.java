@@ -27,6 +27,9 @@ import static org.junit.Assert.fail;
 
 import org.opencastproject.assetmanager.api.AssetManager;
 import org.opencastproject.assetmanager.api.Property;
+import org.opencastproject.capture.CaptureParameters;
+import org.opencastproject.capture.admin.api.Agent;
+import org.opencastproject.capture.admin.api.AgentVersion;
 import org.opencastproject.capture.admin.api.CaptureAgentStateService;
 import org.opencastproject.index.service.catalog.adapter.events.CommonEventCatalogUIAdapter;
 import org.opencastproject.index.service.catalog.adapter.series.CommonSeriesCatalogUIAdapter;
@@ -109,6 +112,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -124,6 +128,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 public class IndexServiceImplTest {
 
@@ -154,12 +160,64 @@ public class IndexServiceImplTest {
   }
 
   private CaptureAgentStateService setupCaptureAgentStateService() throws NotFoundException {
+    Properties agent1Properties = new Properties();
+    agent1Properties.put("capture.device.timezone", "Europe/Zurich");
+    agent1Properties.put(CaptureParameters.AGENT_VERSION, "1");
+    Agent agent1 = EasyMock.createMock(Agent.class);
+    EasyMock.expect(agent1.getConfiguration()).andReturn(agent1Properties).anyTimes();
+    EasyMock.expect(agent1.getVersion()).andReturn(
+        AgentVersion.fromVersion(agent1Properties.getProperty(CaptureParameters.AGENT_VERSION))).anyTimes();
+    EasyMock.replay(agent1);
+
+    Properties agent2Properties = new Properties();
+    agent2Properties.put("capture.device.timezone", "Europe/Zurich");
+    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_NAMES, "alpha,beta");
+    agent2Properties.put(CaptureParameters.AGENT_VERSION, "2");
+    agent2Properties.put(CaptureParameters.CAPTURE_LOCAL_CAPABLE, "true");
+    agent2Properties.put(CaptureParameters.CAPTURE_LOCAL_CANSTARTPAUSED, "true");
+    agent2Properties.put(CaptureParameters.CAPTURE_STREAM_CAPABLE, "true");
+    agent2Properties.put(CaptureParameters.CAPTURE_STREAM_CANSTARTPAUSED, "true");
+    agent2Properties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "a, b, c");
+    agent2Properties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT, "b");
+    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "d, e, f");
+    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "e");
+    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, "g, h, i");
+    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT, "h");
+
+    //I'm honestly not sure if this mock is cleaner than just standing the impl up...
+    Agent agent2 = EasyMock.createNiceMock(Agent.class);
+    EasyMock.expect(agent2.getConfiguration()).andReturn(agent2Properties).anyTimes();
+    EasyMock.expect(agent2.getInputs()).andReturn(
+        Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_NAMES))).anyTimes();
+    EasyMock.expect(agent2.canCaptureLocal()).andReturn(
+        Boolean.valueOf(agent2Properties.getProperty(CaptureParameters.CAPTURE_LOCAL_CAPABLE))).anyTimes();
+    EasyMock.expect(agent2.canStartLocalPaused()).andReturn(
+        Boolean.valueOf(agent2Properties.getProperty(CaptureParameters.CAPTURE_LOCAL_CANSTARTPAUSED))).anyTimes();
+    EasyMock.expect(agent2.canStream()).andReturn(
+        Boolean.valueOf(agent2Properties.getProperty(CaptureParameters.CAPTURE_STREAM_CAPABLE))).anyTimes();
+    EasyMock.expect(agent2.canStartStreamPaused()).andReturn(
+        Boolean.valueOf(agent2Properties.getProperty(CaptureParameters.CAPTURE_STREAM_CANSTARTPAUSED))).anyTimes();
+    EasyMock.expect(agent2.streamConfigurations()).andReturn(
+        Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION).split(","))).anyTimes();
+    EasyMock.expect(agent2.defaultStreamConfiguration()).andReturn(
+        agent2Properties.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT)).anyTimes();
+    EasyMock.expect(agent2.devicePositions()).andReturn(
+        Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS).split(","))).anyTimes();
+    EasyMock.expect(agent2.defaultDevicePosition()).andReturn(
+        agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT)).anyTimes();
+    EasyMock.expect(agent2.contentConfigurations()).andReturn(
+        Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT).split(","))).anyTimes();
+    EasyMock.expect(agent2.defaultContentConfiguration()).andReturn(
+        agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT)).anyTimes();
+    EasyMock.expect(agent2.getVersion()).andReturn(
+        AgentVersion.fromVersion(agent2Properties.getProperty(CaptureParameters.AGENT_VERSION))).anyTimes();
+    EasyMock.replay(agent2);
+
     // Setup capture agent state service
     CaptureAgentStateService captureAgentStateService = EasyMock.createNiceMock(CaptureAgentStateService.class);
-    Properties agentProperties = new Properties();
-    agentProperties.put("capture.device.timezone", "Europe/Zurich");
-    EasyMock.expect(captureAgentStateService.getAgentConfiguration(EasyMock.anyString())).andReturn(agentProperties)
-            .anyTimes();
+    EasyMock.expect(captureAgentStateService.getAgent("pyca-2.x")).andReturn(agent2).anyTimes();
+    EasyMock.expect(captureAgentStateService.getAgent("agent1")).andReturn(agent1).anyTimes();
+    EasyMock.expect(captureAgentStateService.getAgent("not registered")).andThrow(new NotFoundException()).anyTimes();
     EasyMock.replay(captureAgentStateService);
     return captureAgentStateService;
   }
@@ -1324,5 +1382,275 @@ public class IndexServiceImplTest {
     }
 
     EasyMock.verify(assetManager);
+  }
+
+  @Test
+  public void testCA2xValidConfig() throws Exception {
+    String expectedTitle = "Test Event Creation";
+    String username = "akm220";
+    String org = "mh_default_org";
+    String[] creators = new String[] {};
+    Id mpId = new IdImpl("mp-id");
+    String testResourceLocation = "/events/create-event-2x-valid-config.json";
+    JSONObject metadataJson = (JSONObject) parser
+        .parse(IOUtils.toString(IndexServiceImplTest.class.getResourceAsStream(testResourceLocation)));
+    Capture<Catalog> result = EasyMock.newCapture();
+    Capture<String> mediapackageIdResult = EasyMock.newCapture();
+    Capture<String> catalogIdResult = EasyMock.newCapture();
+    Capture<String> filenameResult = EasyMock.newCapture();
+    Capture<InputStream> catalogResult = EasyMock.newCapture();
+    Capture<String> mediapackageTitleResult = EasyMock.newCapture();
+    Capture<Date> mediapackageScheduleTime = EasyMock.newCapture();
+    Capture<Date> schedulerStartTime = EasyMock.newCapture();
+    Capture<Date> schedulerEndTime = EasyMock.newCapture();
+    Capture<String> captureAgentId = EasyMock.newCapture();
+    Capture<Set<String>> presenterUsernames = EasyMock.newCapture();
+    Capture<MediaPackage> mediapackageCapture = EasyMock.newCapture();
+    Capture<Map<String, String>> workflowConfigurationCapture = EasyMock.newCapture();
+    Capture<Map<String, String>> caPropertiesCapture = EasyMock.newCapture();
+    Capture<Optional<String>> schedulingSourceCapture = EasyMock.newCapture();
+
+    SecurityService securityService = setupSecurityService(username, org);
+
+    Workspace workspace = EasyMock.createMock(Workspace.class);
+    EasyMock.expect(workspace.put(EasyMock.capture(mediapackageIdResult), EasyMock.capture(catalogIdResult),
+        EasyMock.capture(filenameResult), EasyMock.capture(catalogResult))).andReturn(new URI("catalog.xml"));
+    EasyMock.replay(workspace);
+
+    // Create Common Event Catalog UI Adapter
+    CommonEventCatalogUIAdapter commonEventCatalogUIAdapter = setupCommonCatalogUIAdapter(workspace).getA();
+
+    // Setup mediapackage.
+    MediaPackage mediapackage = EasyMock.createMock(MediaPackage.class);
+    mediapackage.add(EasyMock.capture(result));
+    EasyMock.expectLastCall();
+    EasyMock.expect(mediapackage.getCatalogs(EasyMock.anyObject(MediaPackageElementFlavor.class)))
+        .andReturn(new Catalog[] {});
+    EasyMock.expect(mediapackage.getIdentifier()).andReturn(mpId).anyTimes();
+    EasyMock.expect(mediapackage.getCreators()).andReturn(creators);
+    mediapackage.addCreator("");
+    EasyMock.expectLastCall();
+    mediapackage.setDate(EasyMock.capture(mediapackageScheduleTime));
+    EasyMock.expectLastCall();
+    mediapackage.setTitle(EasyMock.capture(mediapackageTitleResult));
+    EasyMock.expectLastCall();
+    EasyMock.expect(mediapackage.getElements()).andReturn(new MediaPackageElement[] {}).anyTimes();
+    EasyMock.expect(mediapackage.getCatalogs(EasyMock.anyObject(MediaPackageElementFlavor.class)))
+        .andReturn(new Catalog[] {}).anyTimes();
+    EasyMock.expect(mediapackage.getSeries()).andReturn(null).anyTimes();
+    mediapackage.setSeries(EasyMock.anyString());
+    mediapackage.setSeriesTitle(EasyMock.anyString());
+    EasyMock.expectLastCall();
+    EasyMock.replay(mediapackage);
+
+    IngestService ingestService = setupIngestService(mediapackage, Capture.<InputStream> newInstance());
+
+    // Setup Authorization Service
+    Tuple<MediaPackage, Attachment> returnValue = new Tuple<MediaPackage, Attachment>(mediapackage, null);
+    AuthorizationService authorizationService = EasyMock.createMock(AuthorizationService.class);
+    EasyMock.expect(authorizationService.setAcl(EasyMock.anyObject(MediaPackage.class),
+        EasyMock.anyObject(AclScope.class), EasyMock.anyObject(AccessControlList.class))).andReturn(returnValue);
+    EasyMock.replay(authorizationService);
+
+    AssetManager assetManager = EasyMock.createMock(AssetManager.class);
+    EasyMock.expect(
+            assetManager.takeSnapshot(EasyMock.eq(AssetManager.DEFAULT_OWNER), EasyMock.anyObject(MediaPackage.class)))
+        .andReturn(null);
+    EasyMock.expect(assetManager.setProperty(EasyMock.anyObject(Property.class))).andReturn(true).anyTimes();
+    EasyMock.replay(assetManager);
+
+    // Setup scheduler service
+    SchedulerService schedulerService = EasyMock.createNiceMock(SchedulerService.class);
+    schedulerService.addEvent(
+        EasyMock.capture(schedulerStartTime),
+        EasyMock.capture(schedulerEndTime),
+        EasyMock.capture(captureAgentId),
+        EasyMock.capture(presenterUsernames),
+        EasyMock.capture(mediapackageCapture),
+        EasyMock.capture(workflowConfigurationCapture),
+        EasyMock.capture(caPropertiesCapture),
+        EasyMock.capture(schedulingSourceCapture));
+    EasyMock.expectLastCall();
+    EasyMock.replay(schedulerService);
+
+    // Run Test
+    IndexServiceImpl indexServiceImpl = new IndexServiceImpl();
+    indexServiceImpl.setAuthorizationService(setupAuthorizationService(mediapackage));
+    indexServiceImpl.setCaptureAgentStateService(setupCaptureAgentStateService());
+    indexServiceImpl.setSchedulerService(schedulerService);
+    indexServiceImpl.setIngestService(ingestService);
+    indexServiceImpl.addCatalogUIAdapter(commonEventCatalogUIAdapter);
+    indexServiceImpl.setUserDirectoryService(noUsersUserDirectoryService);
+    indexServiceImpl.setSecurityService(securityService);
+    indexServiceImpl.setWorkspace(workspace);
+    indexServiceImpl.setAssetManager(assetManager);
+    indexServiceImpl.createEvent(metadataJson, mediapackage);
+
+    assertTrue("The catalog must be added to the mediapackage", result.hasCaptured());
+    assertEquals("The catalog should have been added to the correct mediapackage", mpId.toString(),
+        mediapackageIdResult.getValue());
+    assertTrue("The catalog should have a new id", catalogIdResult.hasCaptured());
+    assertTrue("The catalog should have a new filename", filenameResult.hasCaptured());
+    assertTrue("The catalog should have been added to the input stream", catalogResult.hasCaptured());
+    assertTrue("The mediapackage should have had its title updated", catalogResult.hasCaptured());
+    assertEquals("The mediapackage title should have been updated.", expectedTitle, mediapackageTitleResult.getValue());
+    assertTrue("The catalog should have been created", catalogResult.hasCaptured());
+
+    assertEquals("The scheduled start date must be 2026-12-13T21:00:00.000Z", schedulerStartTime.getValue(),
+        Date.from(Instant.parse("2027-12-13T21:00:00.000Z")));
+    assertEquals("The scheduled start date must be 2026-12-13T21:55:00.000Z", schedulerEndTime.getValue(),
+        Date.from(Instant.parse("2027-12-13T21:55:00.000Z")));
+    assertEquals("The capture must be scheduled against the right CA", "pyca-2.x", captureAgentId.getValue());
+    assertEquals("The presenter names must match", Set.of(), presenterUsernames.getValue());
+    assertEquals("The mediapackage must be equal (ie, the mock)", mediapackage, mediapackageCapture.getValue());
+    assertEquals("The workflow configuration must have the data",
+        Map.of("archiveOp", "true", "publishEngage", "true", "publishHarvesting", "true"),
+        workflowConfigurationCapture.getValue());
+    Properties expectedConfig = new Properties();
+    expectedConfig.put(CaptureParameters.CAPTURE_DEVICE_NAMES, "alpha,beta");
+    expectedConfig.put(CaptureParameters.AGENT_VERSION, "2");
+    expectedConfig.put(CaptureParameters.CAPTURE_LOCAL_ENABLE, "true");
+    expectedConfig.put(CaptureParameters.CAPTURE_LOCAL_AUTOSTART, "true");
+    expectedConfig.put(CaptureParameters.CAPTURE_STREAM_ENABLE, "true");
+    expectedConfig.put(CaptureParameters.CAPTURE_STREAM_AUTOSTART, "true");
+    expectedConfig.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "b");
+    expectedConfig.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "e");
+    expectedConfig.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, "i");
+    assertTrue("Capture agent config must contain these keys: "
+            + String.join(",",
+                expectedConfig.stringPropertyNames().stream()
+                    .filter(Predicate.not(caPropertiesCapture.getValue()::containsKey))
+                    .collect(Collectors.toSet())),
+        caPropertiesCapture.getValue().keySet().containsAll(expectedConfig.stringPropertyNames()));
+    assertTrue("Capture agent config must contain these parameters",
+        caPropertiesCapture.getValue().entrySet().containsAll(expectedConfig.entrySet()));
+  }
+
+  /* Used to create an mediapackage for cases where scheduling should not be successful, hence the lack of captures */
+  private MediaPackage prepCA2xMediapackage(Id mpId, String[] creators) {
+    // Setup mediapackage.
+    MediaPackage mediapackage = EasyMock.createMock(MediaPackage.class);
+    mediapackage.add(EasyMock.anyObject(Catalog.class));
+    EasyMock.expectLastCall();
+    EasyMock.expect(mediapackage.getCatalogs(EasyMock.anyObject(MediaPackageElementFlavor.class)))
+        .andReturn(new Catalog[] {});
+    EasyMock.expect(mediapackage.getIdentifier()).andReturn(mpId).anyTimes();
+    EasyMock.expect(mediapackage.getCreators()).andReturn(creators);
+    mediapackage.addCreator("");
+    EasyMock.expectLastCall();
+    mediapackage.setDate(EasyMock.anyObject(Date.class));
+    EasyMock.expectLastCall();
+    mediapackage.setTitle(EasyMock.anyString());
+    EasyMock.expectLastCall();
+    EasyMock.expect(mediapackage.getElements()).andReturn(new MediaPackageElement[] {}).anyTimes();
+    EasyMock.expect(mediapackage.getCatalogs(EasyMock.anyObject(MediaPackageElementFlavor.class)))
+        .andReturn(new Catalog[] {}).anyTimes();
+    EasyMock.expect(mediapackage.getSeries()).andReturn(null).anyTimes();
+    mediapackage.setSeries(EasyMock.anyString());
+    mediapackage.setSeriesTitle(EasyMock.anyString());
+    EasyMock.expectLastCall();
+    EasyMock.replay(mediapackage);
+
+    return mediapackage;
+  }
+
+  /* Used to create an index service for cases where scheduling should not be successful, hence the lack of captures */
+  private IndexServiceImpl prepCA2xTest(MediaPackage mediapackage) throws Exception {
+    String username = "akm220";
+    String org = "mh_default_org";
+
+    SecurityService securityService = setupSecurityService(username, org);
+
+    Workspace workspace = EasyMock.createMock(Workspace.class);
+    EasyMock.expect(workspace.put(EasyMock.anyString(), EasyMock.anyString(),
+        EasyMock.anyString(), EasyMock.anyObject(InputStream.class))).andReturn(new URI("catalog.xml"));
+    EasyMock.replay(workspace);
+
+    // Create Common Event Catalog UI Adapter
+    CommonEventCatalogUIAdapter commonEventCatalogUIAdapter = setupCommonCatalogUIAdapter(workspace).getA();
+
+    IngestService ingestService = setupIngestService(mediapackage, Capture.<InputStream> newInstance());
+
+    // Setup Authorization Service
+    Tuple<MediaPackage, Attachment> returnValue = new Tuple<MediaPackage, Attachment>(mediapackage, null);
+    AuthorizationService authorizationService = EasyMock.createMock(AuthorizationService.class);
+    EasyMock.expect(authorizationService.setAcl(EasyMock.anyObject(MediaPackage.class),
+        EasyMock.anyObject(AclScope.class), EasyMock.anyObject(AccessControlList.class))).andReturn(returnValue);
+    EasyMock.replay(authorizationService);
+
+    AssetManager assetManager = EasyMock.createMock(AssetManager.class);
+    EasyMock.expect(
+            assetManager.takeSnapshot(EasyMock.eq(AssetManager.DEFAULT_OWNER), EasyMock.anyObject(MediaPackage.class)))
+        .andReturn(null);
+    EasyMock.expect(assetManager.setProperty(EasyMock.anyObject(Property.class))).andReturn(true).anyTimes();
+    EasyMock.replay(assetManager);
+
+    // Setup scheduler service
+    SchedulerService schedulerService = EasyMock.createNiceMock(SchedulerService.class);
+    schedulerService.addEvent(
+        EasyMock.anyObject(Date.class),
+        EasyMock.anyObject(Date.class),
+        EasyMock.anyString(),
+        EasyMock.anyObject(Set.class),
+        EasyMock.eq(mediapackage),
+        EasyMock.anyObject(Map.class),
+        EasyMock.anyObject(Map.class),
+        EasyMock.anyObject(Optional.class));
+    EasyMock.expectLastCall();
+    EasyMock.replay(schedulerService);
+
+    // Run Test
+    IndexServiceImpl indexServiceImpl = new IndexServiceImpl();
+    indexServiceImpl.setAuthorizationService(setupAuthorizationService(mediapackage));
+    indexServiceImpl.setCaptureAgentStateService(setupCaptureAgentStateService());
+    indexServiceImpl.setSchedulerService(schedulerService);
+    indexServiceImpl.setIngestService(ingestService);
+    indexServiceImpl.addCatalogUIAdapter(commonEventCatalogUIAdapter);
+    indexServiceImpl.setUserDirectoryService(noUsersUserDirectoryService);
+    indexServiceImpl.setSecurityService(securityService);
+    indexServiceImpl.setWorkspace(workspace);
+    indexServiceImpl.setAssetManager(assetManager);
+
+    return indexServiceImpl;
+  }
+
+  @Test
+  public void testCA2xInvalidConfigs() throws Exception {
+    String testResourceLocation = "/events/create-event-2x-valid-config.json";
+    String[] creators = new String[] {};
+    Id mpId = new IdImpl("mp-id");
+
+    MediaPackage mediapackage = prepCA2xMediapackage(mpId, creators);
+    IndexServiceImpl indexServiceImpl = prepCA2xTest(mediapackage);
+    try {
+      JSONObject metadataJson = (JSONObject) parser.parse(
+          IOUtils.toString(IndexServiceImplTest.class.getResourceAsStream(testResourceLocation)));
+      JSONObject source = (JSONObject) metadataJson.get("source");
+      JSONObject metadata = (JSONObject) source.get("metadata");
+      metadata.put("device", "not registered");
+
+      indexServiceImpl.createEvent(metadataJson, mediapackage);
+      fail("An exception should have been thrown, the event is scheduled against an agent that does not exist");
+    } catch (IllegalArgumentException e) {
+      // Expected
+    }
+
+    // Test turning off local or streaming but leaving paused start on
+    for (String field : Set.of(CaptureParameters.CAPTURE_LOCAL_ENABLE, CaptureParameters.CAPTURE_STREAM_ENABLE)) {
+      mediapackage = prepCA2xMediapackage(mpId, creators);
+      indexServiceImpl = prepCA2xTest(mediapackage);
+      try {
+        JSONObject metadataJson = (JSONObject) parser.parse(
+            IOUtils.toString(IndexServiceImplTest.class.getResourceAsStream(testResourceLocation)));
+        JSONObject source = (JSONObject) metadataJson.get("source");
+        JSONObject metadata = (JSONObject) source.get("metadata");
+        metadata.put(field, "false");
+
+        indexServiceImpl.createEvent(metadataJson, mediapackage);
+        fail("An exception should have been thrown, the event configuration is invalid");
+      } catch (IllegalArgumentException e) {
+        // Expected
+      }
+    }
   }
 }
