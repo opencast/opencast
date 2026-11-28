@@ -18,7 +18,7 @@ Installation from Repository
 There are package repositories available for multiple operating systems. It provides packages containing pre-configured and
 pre-built Opencast installations.
 
-* [Red Hat 8/9 based](rpm-el.md)
+* [Red Hat 9/10 based](rpm-el.md)
     * [RedHat Enterprise Linux](rpm-el.md)
     * [CentOS Stream](rpm-el.md)
     * …

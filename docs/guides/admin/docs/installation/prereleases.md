@@ -10,23 +10,24 @@ anything other than a testing system.  Do not feed the only copy of your recordi
 packages may break their host operating system, and may eat your dog.  Do not feed these packages after midnight.
 </div>
 
-<!--
-Redhat Based Distributions
---------------------------
+Red Hat Based Distributions
+---------------------------
 
-Add a repository configuration containing the following to `/etc/yum.repos.d/opencast-unstable.repo`.  Note that the `el`
-version must match your distribution's version!
+Prerelease RPMs are published to the testing repository of the official Opencast RPM repository.  First, install the
+repository package for the upcoming version:
 
-    [opencast-unstable-noarch]
-    name = Opencast el 8 Repository - noarch
-    baseurl  = http://ci.opencast.org/rpms/unstable/el/8/oc-{{ opencast_major_version() }}/noarch
-    enabled  = 1
-    gpgcheck = 1
-    gpgkey = http://ci.opencast.org/keys/public-signing-key.gpg
+```sh
+dnf install -y "https://pkg.opencast.org/rpms/release/el/$(rpm -E %rhel)/oc-{{ opencast_major_version() }}/noarch/opencast-repository-{{ opencast_major_version() }}-1.el$(rpm -E %rhel).noarch.rpm"
+```
 
-Note: This repo still requires the normal Opencast repository for dependencies (notably ffmpeg).  Configuration for
-these packages should follow the [standard instructions](../configuration/basic.md)
--->
+This installs the testing repository as well, but it is disabled by default.  Enable it with:
+
+```sh
+dnf config-manager --set-enabled opencast-testing opencast-testing-noarch
+```
+
+The testing repository is an additional repository and still requires the stable repository to be active.  Apart from
+that, installation and configuration follow the [standard instructions](rpm-el.md).
 
 Debian Based Distributions
 --------------------------

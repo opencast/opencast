@@ -1,0 +1,3 @@
+Opencast no longer provides RPM packages for Enterprise Linux 8 (RHEL, Rocky Linux, AlmaLinux, … 8). Packages for
+Opencast 22 are available for Enterprise Linux 9 and 10 only. If you are still running Enterprise Linux 8, upgrade your
+operating system before upgrading Opencast.
