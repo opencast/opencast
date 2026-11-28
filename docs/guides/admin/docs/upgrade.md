@@ -6,6 +6,12 @@ In case you need to upgrade older versions of Opencast, please refer to the docu
 
 TODO
 
+## Dropped Support for Enterprise Linux 8
+
+There are no Opencast 22 RPM packages for Enterprise Linux 8 (RHEL, Rocky Linux, AlmaLinux, … 8). If you run Opencast
+from RPM packages on Enterprise Linux 8, upgrade your operating system to Enterprise Linux 9 or 10 before upgrading to
+Opencast 22.
+
 ## Configuration Changes
 
 - The External API (API version 1.13.0 and newer) now returns at most 100 events from `/api/events` if the request does

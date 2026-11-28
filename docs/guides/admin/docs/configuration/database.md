@@ -40,7 +40,7 @@ Step 2: Set up the Database
 ---------------------------
 
 This step is not Opencast-specific and may be different depending on your scenario and system.
-The following is an example of database setup using MariaDB, followed by an example for PostgreSQL, and is assuming CentOS 8 as Linux distribution.
+The following is an example of database setup using MariaDB, followed by an example for PostgreSQL, and is assuming a Red Hat based Linux distribution like Rocky Linux 9 or 10.
 Look at your distribution's documentation for setting up a database.
 
 ### MariaDB

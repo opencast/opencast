@@ -12,8 +12,10 @@ This repository provides preconfigured Opencast installations and all necessary 
 Currently Supported
 -------------------
 
-We frequently test on Rocky Linux 8, CentOS Stream 9/10 and infrequently test on Red Hat Enterprise Linux 8/9/10,
+We frequently test on Rocky Linux 9/10, CentOS Stream 9/10 and infrequently test on Red Hat Enterprise Linux 9/10,
 trying to ensure that installations on those systems work without problems.
+Enterprise Linux 8 is no longer supported.
+Opencast 21 is the last version with packages for it.
 Since Rocky Linux and AlmaLinux OS are intended to be fully compatible to RHEL,
 those distributions should work as well.
 
@@ -38,7 +40,6 @@ You can check if the repositories were successfully enabled using:
 ```
 dnf repolist enabled
   epel
-  epel-modular
   opencast
   opencast-noarch
   opencast-testing
