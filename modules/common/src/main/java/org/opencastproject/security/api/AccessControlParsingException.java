@@ -35,4 +35,18 @@ public class AccessControlParsingException extends Exception {
   public AccessControlParsingException(Throwable cause) {
     super(cause);
   }
+
+  /**
+   * Constructs a new exception with a message describing what is wrong with the access control list.
+   */
+  public AccessControlParsingException(String message) {
+    super(message);
+  }
+
+  /**
+   * Constructs a new exception with a message describing what is wrong with the access control list and its cause.
+   */
+  public AccessControlParsingException(String message, Throwable cause) {
+    super(message, cause);
+  }
 }
