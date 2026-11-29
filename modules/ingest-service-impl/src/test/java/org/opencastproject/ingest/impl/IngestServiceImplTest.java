@@ -30,6 +30,7 @@ import org.opencastproject.job.api.Job.Status;
 import org.opencastproject.job.api.JobImpl;
 import org.opencastproject.mediapackage.Attachment;
 import org.opencastproject.mediapackage.Catalog;
+import org.opencastproject.mediapackage.CatalogImpl;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageElement;
 import org.opencastproject.mediapackage.MediaPackageElementFlavor;
@@ -837,6 +838,7 @@ public class IngestServiceImplTest {
     service.setDublinCoreService(dublinCoreService);
 
     final WorkingFileRepository repository = EasyMock.createMock(WorkingFileRepository.class);
+    EasyMock.expect(repository.getBaseUri()).andReturn(URI.create("http://localhost:8080/files")).anyTimes();
     EasyMock.expect(repository.getURI("mp", "series-catalog", "series.xml")).andReturn(stored).anyTimes();
     EasyMock.expect(repository.get("mp", "series-catalog"))
         .andReturn(new FileInputStream(new File(urlCatalog2))).once();
@@ -863,6 +865,7 @@ public class IngestServiceImplTest {
     EasyMock.expect(seriesCatalog.getURI()).andReturn(otherMediaPackage).anyTimes();
     EasyMock.replay(seriesCatalog);
     EasyMock.reset(repository);
+    EasyMock.expect(repository.getBaseUri()).andReturn(URI.create("http://localhost:8080/files")).anyTimes();
     EasyMock.expect(repository.getURI("mp", "series-catalog", "series.xml")).andReturn(stored).anyTimes();
     EasyMock.replay(repository);
     EasyMock.reset(httpClient);
@@ -878,6 +881,70 @@ public class IngestServiceImplTest {
 
     Assertions.assertTrue(service.updateSeries(mp));
     EasyMock.verify(repository, httpClient, seriesService);
+  }
+
+  /** A media package with a single catalog at the given location. */
+  private MediaPackage mediaPackageWithCatalogAt(String location) throws Exception {
+    final MediaPackage mediaPackage = service.createMediaPackage("mp");
+    final Catalog catalog = CatalogImpl.fromURI(URI.create(location));
+    catalog.setIdentifier("element");
+    catalog.setFlavor(MediaPackageElements.EPISODE);
+    mediaPackage.add(catalog);
+    return mediaPackage;
+  }
+
+  /**
+   * The workspace reads Opencast's own files directly if the location of an element points there, and the cleanup of
+   * a workflow deletes them. A media package handed in by a user must hence not name the location of any of Opencast's
+   * own files other than its own.
+   */
+  @Test
+  public void testElementLocationsOfOtherMediaPackagesAreRefused() throws Exception {
+    final WorkingFileRepository repository = EasyMock.createNiceMock(WorkingFileRepository.class);
+    EasyMock.expect(repository.getBaseUri()).andReturn(URI.create("http://files.example.org/files")).anyTimes();
+    EasyMock.expect(repository.getURI("mp", "element", "file.xml"))
+        .andReturn(URI.create("http://files.example.org/files/mediapackage/mp/element/file.xml")).anyTimes();
+    EasyMock.replay(repository);
+    service.setWorkingFileRepository(repository);
+
+    // Its own location in the working file repository, and locations elsewhere
+    for (String location : new String[] {
+        "http://files.example.org/files/mediapackage/mp/element/file.xml",
+        "http://www.example.org/files/mediapackage/other/element/file.xml",
+        "https://www.example.org/catalog.xml",
+    }) {
+      service.checkElementLocations(mediaPackageWithCatalogAt(location));
+    }
+
+    for (String location : new String[] {
+        // Files of another media package or element
+        "http://files.example.org/files/mediapackage/other/element/file.xml",
+        "http://files.example.org/files/mediapackage/mp/other/file.xml",
+        "http://files.example.org/files/mediapackage/mp/element/../../other/element/file.xml",
+        "http://files.example.org/files/collection/inbox/file.xml",
+        // Any other endpoint of one of Opencast's own hosts, the node registered in the service registry included
+        "http://files.example.org/admin-ng/users/users.json",
+        "http://localhost/admin-ng/users/users.json",
+        "http://LOCALHOST:80/files/mediapackage/other/element/file.xml",
+        // The workspace maps these to the files of the asset manager whatever the host
+        "http://www.example.org/assets/assets/other/element/0/file.xml",
+        "http://www.example.org/assets%2Fassets/other/element/0/file.xml",
+    }) {
+      try {
+        service.checkElementLocations(mediaPackageWithCatalogAt(location));
+        Assertions.fail("Accepted an element located at " + location);
+      } catch (IllegalArgumentException e) {
+        Assertions.assertTrue(e.getMessage().contains("element"), e.getMessage());
+      }
+    }
+
+    // Refused before anything is done with the media package
+    try {
+      service.ingest(mediaPackageWithCatalogAt("http://files.example.org/files/mediapackage/other/element/file.xml"));
+      Assertions.fail("Ingested a media package with an element of another media package");
+    } catch (IllegalArgumentException e) {
+      // expected
+    }
   }
 
   private CloseableHttpResponse redirectResponse(String location) {
@@ -1011,6 +1078,11 @@ public class IngestServiceImplTest {
   @Test
   public void testSmilCreation() throws Exception {
     service.setWorkingFileRepository(new WorkingFileRepositoryImpl() {
+      @Override
+      public URI getBaseUri() {
+        return URI.create("http://localhost:8080/files");
+      }
+
       @Override
       public URI put(String mediaPackageID, String mediaPackageElementID, String filename, InputStream in)
               throws IOException {

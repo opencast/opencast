@@ -109,6 +109,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.cxf.jaxrs.ext.multipart.ContentDisposition;
 import org.apache.http.Header;
 import org.apache.http.HttpHeaders;
+import org.apache.http.HttpHost;
 import org.apache.http.HttpResponse;
 import org.apache.http.HttpStatus;
 import org.apache.http.auth.AuthScope;
@@ -116,6 +117,7 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.client.config.AuthSchemes;
 import org.apache.http.client.methods.HttpGet;
+import org.apache.http.client.utils.URIUtils;
 import org.apache.http.conn.DnsResolver;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -298,8 +300,16 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   protected UrlFetchGuard.HostResolver hostResolver = InetAddress::getAllByName;
 
   /** Opencast's own hosts, which are exempt from the fetch policy */
-  private final OpencastHosts opencastHosts = new OpencastHosts(
-      () -> UrlFetchGuard.getOpencastAuthorities(this.serviceRegistry, this.organizationDirectoryService));
+  private final OpencastHosts opencastHosts = new OpencastHosts(this::getOpencastAuthorities);
+
+  /** The configuration key of the URL of the download server */
+  private static final String DOWNLOAD_URL_KEY = "org.opencastproject.download.url";
+
+  /** The path below which the workspace maps the locations of elements to the files of the asset manager */
+  private static final String ASSET_MANAGER_FILES_PATH = "/assets/assets/";
+
+  /** The URL of the download server, which serves the files Opencast has published */
+  private String downloadUrl = null;
 
   /** The user for download from external sources */
   private static String downloadUser = DOWNLOAD_USER;
@@ -394,6 +404,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       defaultWorkflowDefinionId = "schedule-and-upload";
     }
     fetchPolicy = UrlFetchPolicy.fromConfiguration(cc.getBundleContext());
+    downloadUrl = StringUtils.trimToNull(cc.getBundleContext().getProperty(DOWNLOAD_URL_KEY));
   }
 
   /**
@@ -1073,6 +1084,57 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   }
 
   /**
+   * Refuse a media package handed in by a user if one of its elements is located at any of Opencast's own files other
+   * than its own.
+   *
+   * <p>The workspace reads files from the working file repository, the asset manager and the download server directly
+   * if their location points there, and the cleanup of a workflow deletes the files of the working file repository
+   * the elements of the media package point at. A media package which names the location of a file of another media
+   * package could hence be used to read and delete that file, without permission to access it. The ingest endpoints
+   * give every element they store a location of its own in the working file repository, so no element handed in by a
+   * user needs any other location on one of Opencast's own hosts.
+   *
+   * <p>Elements located anywhere else are left alone. They are downloaded as any other URL a user supplies.
+   *
+   * @throws IllegalArgumentException
+   *           if an element is located at one of Opencast's own hosts other than its own location in the working file
+   *           repository, or below the path the workspace maps to the files of the asset manager
+   */
+  void checkElementLocations(MediaPackage mediaPackage) {
+    for (MediaPackageElement element : mediaPackage.getElements()) {
+      final URI uri = element.getURI();
+      if (uri == null || isInWorkingFileRepository(mediaPackage, element, uri)) {
+        continue;
+      }
+      final HttpHost host = uri.isAbsolute() ? URIUtils.extractHost(uri) : null;
+      // The workspace maps the files of the asset manager by their path alone, whatever the host
+      final boolean assetManagerFile = StringUtils.startsWith(uri.getPath(), ASSET_MANAGER_FILES_PATH)
+          || StringUtils.startsWith(uri.getRawPath(), ASSET_MANAGER_FILES_PATH);
+      if (assetManagerFile || host != null && opencastHosts.test(host)) {
+        logger.warn("Refusing media package {}: element {} is located at {}, which is not its own location",
+            mediaPackage.getIdentifier(), element.getIdentifier(), uri);
+        throw new IllegalArgumentException(String.format(
+            "Element %s is located at %s, which is a location of Opencast other than its own",
+            element.getIdentifier(), uri));
+      }
+    }
+  }
+
+  /**
+   * Host and port of Opencast's own hosts. Apart from the nodes of the cluster and the servers of the organizations,
+   * these are the working file repository and the download server, which may have been given a host name of their
+   * own.
+   */
+  private Set<String> getOpencastAuthorities() {
+    final Set<String> hosts = UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizationDirectoryService);
+    if (workingFileRepository != null && workingFileRepository.getBaseUri() != null) {
+      hosts.add(UrlFetchGuard.getAuthority(workingFileRepository.getBaseUri().toString()));
+    }
+    hosts.add(UrlFetchGuard.getAuthority(downloadUrl));
+    return hosts;
+  }
+
+  /**
    * Whether the location of an element is the one the working file repository gives the element, ie where the ingest
    * service has stored it.
    */
@@ -1298,6 +1360,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   @Override
   public WorkflowInstance ingest(MediaPackage mp, String workflowDefinitionId, Map<String, String> properties,
           Long workflowInstanceId) throws IngestException, NotFoundException, UnauthorizedException {
+    // The media package has been handed in by a user, before anything is merged into it
+    checkElementLocations(mp);
+
     // Check for legacy media package id
     mp = checkForLegacyMediaPackageId(mp, properties);
 
@@ -1361,6 +1426,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   @Override
   public void schedule(MediaPackage mediaPackage, String workflowDefinitionID, Map<String, String> properties)
           throws IllegalStateException, IngestException, NotFoundException, UnauthorizedException, SchedulerException {
+    checkElementLocations(mediaPackage);
     MediaPackageElement[] mediaPackageElements = mediaPackage.getElementsByFlavor(MediaPackageElements.EPISODE);
     if (mediaPackageElements.length != 1) {
       logger.debug("There can be only one (and exactly one) episode dublin core catalog: https://youtu.be/_J3VeogFUOs");
