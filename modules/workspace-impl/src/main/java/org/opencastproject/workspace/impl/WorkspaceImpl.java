@@ -39,7 +39,9 @@ import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClient;
 import org.opencastproject.security.api.TrustedHttpClientException;
+import org.opencastproject.serviceregistry.api.ServiceRegistration;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
+import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.storage.StorageUsage;
 import org.opencastproject.util.FileSupport;
 import org.opencastproject.util.HttpUtil;
@@ -61,9 +63,11 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.input.TeeInputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.Header;
+import org.apache.http.HttpHost;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.utils.URIBuilder;
+import org.apache.http.client.utils.URIUtils;
 import org.apache.http.conn.DnsResolver;
 import org.apache.http.util.EntityUtils;
 import org.osgi.service.component.ComponentContext;
@@ -89,6 +93,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -129,6 +134,12 @@ public final class WorkspaceImpl implements Workspace {
   public static final String WORKSPACE_CLEANUP_PERIOD_KEY = "org.opencastproject.workspace.cleanup.period";
   /** Configuration key for garbage collection max age. */
   public static final String WORKSPACE_CLEANUP_MAX_AGE_KEY = "org.opencastproject.workspace.cleanup.max.age";
+
+  /** The service type of the asset manager, whose files are located below {@link #ASSET_MANAGER_FILES_PATH} */
+  private static final String ASSET_MANAGER_SERVICE_TYPE = "org.opencastproject.assetmanager";
+
+  /** The path of the files of the asset manager, relative to the path of the service */
+  private static final String ASSET_MANAGER_FILES_PATH = "/assets/";
 
   /** Unknown file name string */
   private static final String UNKNOWN_FILENAME = "unknown";
@@ -179,6 +190,14 @@ public final class WorkspaceImpl implements Workspace {
 
   /** Opencast's own hosts, which are exempt from the fetch policy */
   private final OpencastHosts opencastHosts = new OpencastHosts(this::getOpencastAuthorities);
+
+  /**
+   * Locations Opencast serves its own files from, given as host and port followed by the path, and when they have
+   * been determined. Downloads from these are authenticated.
+   */
+  private volatile Set<String> opencastFileLocations = Collections.emptySet();
+  private volatile long opencastFileLocationsRefreshed = 0L;
+  private volatile boolean opencastFileLocationsLoaded = false;
 
   /** The workspce cleaner */
   private WorkspaceCleaner workspaceCleaner = null;
@@ -572,6 +591,10 @@ public final class WorkspaceImpl implements Workspace {
    * It is hence requested only if the fetch policy allows it, which is verified for the target of every redirect as
    * well. Opencast's own hosts are exempt, since that is where the files normally are.
    *
+   * <p>A request authenticates as Opencast only if it is for one of Opencast's own files, see
+   * {@link #isOpencastFile(URI)}, and only as long as it has not been redirected there from anywhere else. Otherwise, a
+   * location pointing at one of Opencast's own hosts would be requested with the permissions of the system account.
+   *
    * @return the response, which is not a redirect but may have any other status
    * @throws IOException
    *           if the file may not be downloaded from its location
@@ -584,12 +607,16 @@ public final class WorkspaceImpl implements Workspace {
 
     // Redirects are followed here instead of by the HTTP client so that the target of every single hop is checked.
     // Were the client to follow them, one redirect would be enough to reach an address the policy blocks.
+    boolean authenticate = true;
     for (int hop = 0;; hop++) {
       final URI target = get.getURI();
       // The client connects to the addresses which have been checked only. Were it to resolve the host again, its
       // name could point somewhere else by then.
       final DnsResolver dnsResolver = guard.check(target);
-      final HttpResponse response = trustedHttpClient.executeWithoutRedirects(get, dnsResolver, true);
+      // Once a hop has not been authenticated, none of the following ones are: a location anywhere else must not be
+      // able to redirect to one of Opencast's own files and have it requested with the system account.
+      authenticate = authenticate && isOpencastFile(target);
+      final HttpResponse response = trustedHttpClient.executeWithoutRedirects(get, dnsResolver, authenticate);
       if (response == null) {
         throw new IOException("No response while trying to download from " + target);
       }
@@ -616,6 +643,89 @@ public final class WorkspaceImpl implements Workspace {
           trustedHttpClient.close(response);
         }
       }
+    }
+  }
+
+  /**
+   * Whether a URL is one of Opencast's own files, ie whether it is located below the working file repository, the
+   * asset manager or the download server of one of Opencast's own hosts. These are the locations the workspace
+   * downloads from in normal operation, and the only ones which need the credentials of the system account. Their path
+   * must be plain (see {@link UrlFetchGuard#hasPlainPath(URI)}), so that it cannot be read differently by the server.
+   */
+  boolean isOpencastFile(URI uri) {
+    if (!UrlFetchGuard.hasPlainPath(uri)) {
+      return false;
+    }
+    final HttpHost target = URIUtils.extractHost(uri);
+    if (target == null || !opencastHosts.test(target)) {
+      return false;
+    }
+    final String location = UrlFetchGuard.getAuthority(target) + uri.getRawPath();
+    for (String fileLocation : getOpencastFileLocations()) {
+      if (location.startsWith(fileLocation)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The locations Opencast serves its own files from, remembered for a while. */
+  private Set<String> getOpencastFileLocations() {
+    final long now = System.currentTimeMillis();
+    if (!opencastFileLocationsLoaded || now - opencastFileLocationsRefreshed > OpencastHosts.MAX_AGE) {
+      final Set<String> locations = new HashSet<>();
+      if (wfr != null && wfr.getBaseUri() != null) {
+        locations.add(toFileLocation(wfr.getBaseUri().toString(), ""));
+      }
+      locations.add(toFileLocation(downloadUrl, ""));
+      if (serviceRegistry != null) {
+        // The working file repositories of the other nodes, and the files of the asset manager
+        addFileLocations(locations, WorkingFileRepository.SERVICE_TYPE, "");
+        addFileLocations(locations, ASSET_MANAGER_SERVICE_TYPE, ASSET_MANAGER_FILES_PATH);
+      }
+      locations.remove(null);
+      opencastFileLocations = locations;
+      opencastFileLocationsRefreshed = now;
+      opencastFileLocationsLoaded = true;
+    }
+    return opencastFileLocations;
+  }
+
+  private void addFileLocations(Set<String> locations, String serviceType, String subPath) {
+    try {
+      final List<ServiceRegistration> registrations = serviceRegistry.getServiceRegistrationsByType(serviceType);
+      if (registrations == null) {
+        return;
+      }
+      for (ServiceRegistration registration : registrations) {
+        locations.add(toFileLocation(UrlSupport.concat(registration.getHost(), registration.getPath()), subPath));
+      }
+    } catch (ServiceRegistryException e) {
+      // Leave them out rather than authenticating requests to locations which could not be verified
+      logger.warn("Unable to determine the locations of the {} services", serviceType, e);
+    }
+  }
+
+  /**
+   * Host, port and path of the location of files below a base URL, ending with a slash. Returns {@code null} if the
+   * base URL is not a URL.
+   */
+  private static String toFileLocation(String baseUrl, String subPath) {
+    if (StringUtils.isBlank(baseUrl)) {
+      return null;
+    }
+    try {
+      final URI base = new URI(StringUtils.trim(baseUrl));
+      final HttpHost host = URIUtils.extractHost(base);
+      if (host == null) {
+        return null;
+      }
+      String path = StringUtils.defaultString(base.getRawPath());
+      path = StringUtils.removeEnd(path, "/") + StringUtils.prependIfMissing(subPath, "/");
+      return UrlFetchGuard.getAuthority(host) + StringUtils.appendIfMissing(path, "/");
+    } catch (URISyntaxException e) {
+      logger.debug("{} is not a valid URL", baseUrl, e);
+      return null;
     }
   }
 

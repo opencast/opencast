@@ -156,6 +156,34 @@ public final class UrlFetchGuard {
   }
 
   /**
+   * Whether the path of a URL means the same to every server, so that it can be compared as a string. This is not the
+   * case if it contains dot segments, empty segments, path parameters, backslashes or encoded characters which
+   * servers commonly decode before matching the path, such as an encoded slash or dot. A server may then match the
+   * path against something other than what has been compared, eg {@code /files/../admin-ng/users/users.json} against
+   * {@code /admin-ng/users/users.json}.
+   */
+  public static boolean hasPlainPath(URI uri) {
+    final String path = uri.getRawPath();
+    if (StringUtils.isEmpty(path) || !path.startsWith("/")) {
+      return false;
+    }
+    if (StringUtils.containsAny(path, ';', '\\') || path.contains("//")) {
+      return false;
+    }
+    final String lower = path.toLowerCase(Locale.ROOT);
+    if (lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") || lower.contains("%25")
+        || lower.contains("%3b") || lower.contains("%00")) {
+      return false;
+    }
+    for (String segment : path.substring(1).split("/", -1)) {
+      if (".".equals(segment) || "..".equals(segment)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Return the URL a response redirects to, or {@code null} if it is not a redirect.
    *
    * @throws IOException

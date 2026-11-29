@@ -22,6 +22,7 @@
 package org.opencastproject.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -124,6 +125,33 @@ public class UrlFetchGuardTest {
       } catch (IOException e) {
         assertTrue(e.getMessage().startsWith("Refusing to fetch"), e.getMessage());
       }
+    }
+  }
+
+  @Test
+  public void testPlainPath() {
+    assertTrue(UrlFetchGuard.hasPlainPath(URI.create("http://localhost:8080/files/mediapackage/mp/el/file.mp4")));
+    assertTrue(UrlFetchGuard.hasPlainPath(URI.create("http://localhost:8080/files/mediapackage/mp/el/a%20b.mp4")));
+    assertTrue(UrlFetchGuard.hasPlainPath(URI.create("http://localhost:8080/files/file.mp4?token=abc")));
+    assertTrue(UrlFetchGuard.hasPlainPath(URI.create("http://localhost:8080/files/file..mp4")));
+
+    for (String url : new String[] {
+        "http://localhost:8080",
+        "http://localhost:8080/files/../admin-ng/users/users.json",
+        "http://localhost:8080/files/./mediapackage/mp",
+        "http://localhost:8080/files/mediapackage/..",
+        "http://localhost:8080/files/%2e%2e/admin-ng/users/users.json",
+        "http://localhost:8080/files/%2E%2E/admin-ng/users/users.json",
+        "http://localhost:8080/files/..%2fadmin-ng/users/users.json",
+        "http://localhost:8080/files/%252e%252e/admin-ng",
+        "http://localhost:8080/files/..;/admin-ng/users/users.json",
+        "http://localhost:8080/files;x=y/mediapackage/mp",
+        "http://localhost:8080/files//admin-ng",
+        "http://localhost:8080/files/%5c..%5cadmin-ng",
+        "http://localhost:8080/files/a%3bb",
+        "http://localhost:8080/files/a%00b",
+    }) {
+      assertFalse(UrlFetchGuard.hasPlainPath(URI.create(url)), url);
     }
   }
 }
