@@ -552,6 +552,11 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     ZipArchiveInputStream zis = null;
     SourceInputStream upload = new SourceInputStream(zipStream);
     Set<String> collectionFilenames = new HashSet<>();
+    // Elements this ingest moved to a new media package location. They are removed again if the ingest fails before
+    // the media package is handed over for processing. Elements which already existed are never removed.
+    String mediaPackageId = null;
+    List<String> movedElementIds = new ArrayList<>();
+    boolean ingestStarted = false;
     try {
       // We don't need anybody to do the dispatching for us. Therefore we need to make sure that the job is never in
       // QUEUED state but set it to INSTANTIATED in the beginning and then manually switch it to RUNNING.
@@ -626,7 +631,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
         mp.setIdentifier(IdImpl.fromUUID());
       }
 
-      String mediaPackageId = mp.getIdentifier().toString();
+      mediaPackageId = mp.getIdentifier().toString();
 
       logger.info("Ingesting mediapackage {} is named '{}'", mediaPackageId, mp.getTitle());
 
@@ -644,13 +649,19 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           throw new MediaPackageException("Unable to map element name '" + element.getURI() + "' to workspace uri");
         }
         logger.info("Ingested mediapackage element {}/{} located at {}", mediaPackageId, element.getIdentifier(), uri);
+        boolean existedBefore = elementExists(mediaPackageId, element.getIdentifier());
         URI dest = workingFileRepository.moveTo(wfrCollectionId, FilenameUtils.getName(uri.toString()), mediaPackageId,
                 element.getIdentifier(), FilenameUtils.getName(element.getURI().toString()));
+        if (!existedBefore) {
+          movedElementIds.add(element.getIdentifier());
+        }
         element.setURI(dest);
       }
 
-      // Now that all elements are in place, start with ingest
+      // Now that all elements are in place, start with ingest. From here on, the files belong to the ingest, even if
+      // it fails.
       logger.info("Initiating processing of ingested mediapackage {}", mediaPackageId);
+      ingestStarted = true;
       WorkflowInstance workflowInstance = ingest(mp, workflowDefinitionId, workflowConfig, workflowInstanceId);
       logger.info("Ingest of mediapackage {} done", mediaPackageId);
       job.setStatus(Job.Status.FINISHED);
@@ -673,11 +684,36 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       }
       throw new IngestException(e);
     } finally {
+      // Runs first, so that a failure while cleaning up the collection can neither skip it nor be skipped by it
+      if (!ingestStarted) {
+        for (String elementId : movedElementIds) {
+          try {
+            workingFileRepository.delete(mediaPackageId, elementId);
+          } catch (Exception e) {
+            logger.warn("Unable to delete element {} of rejected media package {}", elementId, mediaPackageId, e);
+          }
+        }
+      }
       IOUtils.closeQuietly(zis);
       finallyUpdateJob(job);
       for (String filename : collectionFilenames) {
         workingFileRepository.deleteFromCollection(Long.toString(job.getId()), filename, true);
       }
+    }
+  }
+
+  /**
+   * Checks whether the working file repository already holds an element. If that cannot be determined, the element is
+   * assumed to exist, so that it is never removed by mistake.
+   */
+  private boolean elementExists(String mediaPackageId, String elementId) {
+    try (InputStream in = workingFileRepository.get(mediaPackageId, elementId)) {
+      return true;
+    } catch (NotFoundException e) {
+      return false;
+    } catch (Exception e) {
+      logger.debug("Unable to determine whether element {} of media package {} exists", elementId, mediaPackageId, e);
+      return true;
     }
   }
 
