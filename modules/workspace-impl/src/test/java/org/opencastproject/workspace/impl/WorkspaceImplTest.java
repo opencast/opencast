@@ -27,6 +27,8 @@ import static org.easymock.EasyMock.expect;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClient;
+import org.opencastproject.serviceregistry.api.ServiceRegistration;
+import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.util.UrlSupport;
 import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
@@ -46,6 +48,7 @@ import org.apache.http.conn.DnsResolver;
 import org.apache.http.message.BasicHeader;
 import org.apache.http.message.BasicStatusLine;
 import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -63,6 +66,7 @@ import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
+import java.util.List;
 
 import javax.servlet.http.HttpServletResponse;
 
@@ -505,4 +509,102 @@ public class WorkspaceImplTest {
     EasyMock.verify(trustedHttpClient);
   }
 
+  /** Registers the asset manager of this node, so that its files count as Opencast's own files. */
+  private void registerAssetManager() throws Exception {
+    final ServiceRegistration assetManager = EasyMock.createNiceMock(ServiceRegistration.class);
+    expect(assetManager.getHost()).andReturn("http://localhost:8080").anyTimes();
+    expect(assetManager.getPath()).andReturn("/assets").anyTimes();
+    final ServiceRegistry serviceRegistry = EasyMock.createNiceMock(ServiceRegistry.class);
+    expect(serviceRegistry.getHostRegistrations()).andReturn(List.of()).anyTimes();
+    expect(serviceRegistry.getServiceRegistrationsByType("org.opencastproject.assetmanager"))
+        .andReturn(List.of(assetManager)).anyTimes();
+    expect(serviceRegistry.getServiceRegistrationsByType(EasyMock.anyString())).andReturn(List.of()).anyTimes();
+    EasyMock.replay(assetManager, serviceRegistry);
+    workspace.setServiceRegistry(serviceRegistry);
+  }
+
+  /** Downloads the given location and returns whether each request was allowed to authenticate. */
+  private List<Boolean> authentications(String location, CloseableHttpResponse... responses) throws Exception {
+    final Capture<Boolean> authenticate = EasyMock.newCapture(CaptureType.ALL);
+    final TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
+    for (CloseableHttpResponse response : responses) {
+      expect(trustedHttpClient.executeWithoutRedirects(
+              anyObject(HttpUriRequest.class), anyObject(), EasyMock.captureBoolean(authenticate)))
+          .andReturn(response).once();
+    }
+    EasyMock.replay(trustedHttpClient);
+    workspace.setTrustedHttpClient(trustedHttpClient);
+    try {
+      workspace.get(URI.create(location));
+    } catch (NotFoundException e) {
+      // Not of interest here
+    }
+    EasyMock.verify(trustedHttpClient);
+    return authenticate.getValues();
+  }
+
+  /**
+   * Requests authenticate as Opencast only for Opencast's own files. A location which points at any other endpoint of
+   * one of Opencast's own hosts must not be requested with the credentials of the system account, and neither must
+   * one of Opencast's own files which a location elsewhere redirects to.
+   */
+  @Test
+  public void testOnlyOpencastFilesAreAuthenticated() throws Exception {
+    prepareDownloads(EasyMock.createNiceMock(TrustedHttpClient.class));
+    registerAssetManager();
+    workspace.setHostResolver(host -> new InetAddress[] {
+        InetAddresses.forString("localhost".equals(host) ? "127.0.0.1" : PUBLIC_ADDRESS) });
+
+    // Opencast's own files
+    Assertions.assertEquals(List.of(true), authentications("http://localhost:8080/files/mediapackage/mp/el/a.txt",
+        response(200, null, "content")));
+    Assertions.assertEquals(List.of(true), authentications("http://localhost:8080/assets/assets/mp/el/0/b.txt",
+        response(200, null, "content")));
+
+    // Anything else on Opencast's own hosts
+    Assertions.assertEquals(List.of(false), authentications("http://localhost:8080/admin-ng/users/users.json",
+        response(200, null, "content")));
+    Assertions.assertEquals(List.of(false), authentications("http://localhost:8080/assets/episode/mp",
+        response(200, null, "content")));
+
+    // Locations elsewhere, and whatever they redirect to
+    Assertions.assertEquals(List.of(false), authentications("http://www.example.org/c.txt",
+        response(200, null, "content")));
+    Assertions.assertEquals(List.of(false, false), authentications("http://www.example.org/d.txt",
+        response(302, "http://localhost:8080/files/mediapackage/mp/el/d.txt", ""), response(200, null, "content")));
+
+    // Redirects between Opencast's own files stay authenticated, but not once they leave them
+    Assertions.assertEquals(List.of(true, true), authentications("http://localhost:8080/files/mediapackage/mp/el/e.txt",
+        response(302, "http://localhost:8080/files/mediapackage/mp/el2/e.txt", ""), response(200, null, "content")));
+    Assertions.assertEquals(List.of(true, false, false),
+        authentications("http://localhost:8080/files/mediapackage/mp/el/f.txt",
+            response(302, "http://www.example.org/f.txt", ""),
+            response(302, "http://localhost:8080/files/mediapackage/mp/el/f.txt", ""),
+            response(200, null, "content")));
+  }
+
+  /** Only plain paths below the locations of Opencast's own files count as such. */
+  @Test
+  public void testOpencastFiles() throws Exception {
+    prepareDownloads(EasyMock.createNiceMock(TrustedHttpClient.class));
+    registerAssetManager();
+
+    Assertions.assertTrue(workspace.isOpencastFile(URI.create("http://localhost:8080/files/mediapackage/mp/el/a.txt")));
+    Assertions.assertTrue(workspace.isOpencastFile(URI.create("http://LOCALHOST:8080/files/collection/c/a.txt")));
+    Assertions.assertTrue(workspace.isOpencastFile(URI.create("http://localhost:8080/assets/assets/mp/el/0/a.txt")));
+
+    for (String location : new String[] {
+        "http://localhost:8080/files",
+        "http://localhost:8080/filesystem/a.txt",
+        "http://localhost:8080/files/../admin-ng/users/users.json",
+        "http://localhost:8080/files/%2e%2e/admin-ng/users/users.json",
+        "http://localhost:8080/files/..;/admin-ng/users/users.json",
+        "http://localhost:8080/assets/episode/mp",
+        "http://localhost:8081/files/mediapackage/mp/el/a.txt",
+        "https://localhost/files/mediapackage/mp/el/a.txt",
+        "http://www.example.org/files/mediapackage/mp/el/a.txt",
+    }) {
+      Assertions.assertFalse(workspace.isOpencastFile(URI.create(location)), location);
+    }
+  }
 }
