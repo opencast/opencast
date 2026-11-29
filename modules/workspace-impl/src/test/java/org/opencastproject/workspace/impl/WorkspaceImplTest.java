@@ -210,7 +210,8 @@ public class WorkspaceImplTest {
   private Capture<HttpUriRequest> expectFailingDownload() throws Exception {
     Capture<HttpUriRequest> request = EasyMock.newCapture();
     TrustedHttpClient httpClient = EasyMock.createMock(TrustedHttpClient.class);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.capture(request), EasyMock.anyObject()))
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.capture(request), EasyMock.anyObject(),
+            EasyMock.anyBoolean()))
             .andThrow(new TrustedHttpClientException(new IOException("no network"))).once();
     EasyMock.replay(httpClient);
     workspace.setTrustedHttpClient(httpClient);
@@ -409,7 +410,8 @@ public class WorkspaceImplTest {
         .anyTimes();
     expect(response.getEntity()).andReturn(httpEntity);
     TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
-    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), anyObject()))
+    expect(trustedHttpClient.executeWithoutRedirects(
+            anyObject(HttpUriRequest.class), anyObject(), EasyMock.anyBoolean()))
         .andReturn(response).anyTimes();
     EasyMock.replay(httpEntity, response, trustedHttpClient);
     workspace.setTrustedHttpClient(trustedHttpClient);
@@ -542,7 +544,8 @@ public class WorkspaceImplTest {
   @Test
   public void testOpencastHostIsDownloaded() throws Exception {
     final TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
-    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), anyObject()))
+    expect(trustedHttpClient.executeWithoutRedirects(
+            anyObject(HttpUriRequest.class), anyObject(), EasyMock.anyBoolean()))
         .andReturn(response(200, null, "content")).once();
     EasyMock.replay(trustedHttpClient);
     prepareDownloads(trustedHttpClient);
@@ -558,7 +561,8 @@ public class WorkspaceImplTest {
   public void testClientIsBoundToCheckedAddresses() throws Exception {
     final Capture<DnsResolver> resolver = EasyMock.newCapture();
     final TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
-    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), EasyMock.capture(resolver)))
+    expect(trustedHttpClient.executeWithoutRedirects(
+            anyObject(HttpUriRequest.class), EasyMock.capture(resolver), EasyMock.anyBoolean()))
         .andReturn(response(200, null, "content")).once();
     EasyMock.replay(trustedHttpClient);
     prepareDownloads(trustedHttpClient);
@@ -585,9 +589,9 @@ public class WorkspaceImplTest {
 
     final Capture<HttpUriRequest> requests = EasyMock.newCapture(org.easymock.CaptureType.ALL);
     TrustedHttpClient trustedHttpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
-    expect(trustedHttpClient.executeWithoutRedirects(EasyMock.capture(requests), anyObject()))
+    expect(trustedHttpClient.executeWithoutRedirects(EasyMock.capture(requests), anyObject(), EasyMock.anyBoolean()))
         .andReturn(response(302, "http://cdn.example.org/other.txt", "")).once();
-    expect(trustedHttpClient.executeWithoutRedirects(EasyMock.capture(requests), anyObject()))
+    expect(trustedHttpClient.executeWithoutRedirects(EasyMock.capture(requests), anyObject(), EasyMock.anyBoolean()))
         .andReturn(response(200, null, "content")).once();
     EasyMock.replay(trustedHttpClient);
     prepareDownloads(trustedHttpClient);
@@ -599,7 +603,8 @@ public class WorkspaceImplTest {
 
     // A redirect to a blocked address is not followed
     trustedHttpClient = EasyMock.createStrictMock(TrustedHttpClient.class);
-    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), anyObject()))
+    expect(trustedHttpClient.executeWithoutRedirects(
+            anyObject(HttpUriRequest.class), anyObject(), EasyMock.anyBoolean()))
         .andReturn(response(302, "http://internal.example.org:9200/index/_doc/secret.json", "")).once();
     trustedHttpClient.close(anyObject(HttpResponse.class));
     EasyMock.expectLastCall().anyTimes();
@@ -615,7 +620,8 @@ public class WorkspaceImplTest {
 
     // Neither is a redirect to something which is not fetched over the network
     trustedHttpClient = EasyMock.createStrictMock(TrustedHttpClient.class);
-    expect(trustedHttpClient.executeWithoutRedirects(anyObject(HttpUriRequest.class), anyObject()))
+    expect(trustedHttpClient.executeWithoutRedirects(
+            anyObject(HttpUriRequest.class), anyObject(), EasyMock.anyBoolean()))
         .andReturn(response(302, "file:///etc/opencast/custom.properties", "")).once();
     trustedHttpClient.close(anyObject(HttpResponse.class));
     EasyMock.expectLastCall().anyTimes();

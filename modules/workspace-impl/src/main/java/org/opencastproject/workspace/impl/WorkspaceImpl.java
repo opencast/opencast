@@ -589,7 +589,7 @@ public final class WorkspaceImpl implements Workspace {
       // The client connects to the addresses which have been checked only. Were it to resolve the host again, its
       // name could point somewhere else by then.
       final DnsResolver dnsResolver = guard.check(target);
-      final HttpResponse response = trustedHttpClient.executeWithoutRedirects(get, dnsResolver);
+      final HttpResponse response = trustedHttpClient.executeWithoutRedirects(get, dnsResolver, true);
       if (response == null) {
         throw new IOException("No response while trying to download from " + target);
       }

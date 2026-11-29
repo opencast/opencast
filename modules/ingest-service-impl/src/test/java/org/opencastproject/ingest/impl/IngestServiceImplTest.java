@@ -298,7 +298,8 @@ public class IngestServiceImplTest {
 
     httpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
     EasyMock.expect(httpClient.execute((HttpGet) EasyMock.anyObject())).andReturn(httpResponse).anyTimes();
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
         .andReturn(httpResponse).anyTimes();
     EasyMock.replay(httpClient);
 
@@ -576,7 +577,8 @@ public class IngestServiceImplTest {
         InetAddresses.forString("www.example.org".equals(host) ? PUBLIC_ADDRESS : "127.0.0.1") };
 
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
         .andReturn(redirectResponse("http://internal.example.org:9200/index/_doc/secret.json")).once();
     httpClient.close(EasyMock.anyObject(HttpResponse.class));
     EasyMock.expectLastCall().anyTimes();
@@ -597,7 +599,8 @@ public class IngestServiceImplTest {
   @Test
   public void testRedirectToOtherSchemeIsNotFollowed() throws Exception {
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
         .andReturn(redirectResponse("file:///etc/opencast/custom.properties")).once();
     httpClient.close(EasyMock.anyObject(HttpResponse.class));
     EasyMock.expectLastCall().anyTimes();
@@ -621,7 +624,8 @@ public class IngestServiceImplTest {
   public void testClientIsBoundToCheckedAddresses() throws Exception {
     final Capture<DnsResolver> resolver = EasyMock.newCapture();
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.capture(resolver)))
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.capture(resolver), EasyMock.anyBoolean()))
         .andReturn(httpResponse).once();
     EasyMock.replay(httpClient);
 
@@ -711,7 +715,8 @@ public class IngestServiceImplTest {
     EasyMock.replay(statusLine, response);
 
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
         .andReturn(response).once();
     EasyMock.replay(httpClient);
 
@@ -773,7 +778,8 @@ public class IngestServiceImplTest {
     EasyMock.expect(seriesCatalog.getURI()).andReturn(URI.create("http://www.example.org/series.xml")).anyTimes();
     EasyMock.replay(seriesCatalog);
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
         .andReturn(httpResponse).once();
     EasyMock.replay(httpClient);
     seriesService = EasyMock.createStrictMock(SeriesService.class);
@@ -851,7 +857,8 @@ public class IngestServiceImplTest {
     EasyMock.expect(repository.getURI("mp", "series-catalog", "series.xml")).andReturn(stored).anyTimes();
     EasyMock.replay(repository);
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
         .andReturn(httpResponse).once();
     EasyMock.replay(httpClient);
     seriesService = EasyMock.createStrictMock(SeriesService.class);
@@ -926,7 +933,8 @@ public class IngestServiceImplTest {
         customClient.close();
         EasyMock.expectLastCall().once();
       } else {
-        EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+        EasyMock.expect(httpClient.executeWithoutRedirects(
+                EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
             .andReturn(httpResponse).once();
         httpClient.close(EasyMock.anyObject(HttpResponse.class));
         EasyMock.expectLastCall().once();
@@ -1316,7 +1324,8 @@ public class IngestServiceImplTest {
   @Test
   public void testUnreachableMediaUriIsDataFailure() throws Exception {
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(HttpGet.class), EasyMock.anyObject()))
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(HttpGet.class), EasyMock.anyObject(),
+            EasyMock.anyBoolean()))
             .andThrow(new TrustedHttpClientException(new NoRouteToHostException("No route to host"))).anyTimes();
     EasyMock.replay(httpClient);
 
@@ -1417,8 +1426,8 @@ public class IngestServiceImplTest {
     EasyMock.replay(statusLine, entity, response);
 
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(HttpGet.class), EasyMock.anyObject()))
-            .andReturn(response).anyTimes();
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(HttpGet.class), EasyMock.anyObject(),
+            EasyMock.anyBoolean())).andReturn(response).anyTimes();
     EasyMock.replay(httpClient);
   }
 

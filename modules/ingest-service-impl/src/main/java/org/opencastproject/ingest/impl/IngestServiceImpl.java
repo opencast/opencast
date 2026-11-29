@@ -1930,7 +1930,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           response = externalHttpClient.execute(get);
         } else {
           // httpClient checks internally to see if it should be sending the default auth, or not.
-          response = httpClient.executeWithoutRedirects(get, dnsResolver);
+          response = httpClient.executeWithoutRedirects(get, dnsResolver, true);
         }
 
         if (null == response) {
