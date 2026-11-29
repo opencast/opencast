@@ -5,14 +5,17 @@ An operation can have a retry-strategy specified to define what will happen if t
 |Strategy | Description|
 |---------|------------|
 |**none**| This is the default. No action taken. If the operation fails, the behavior will depend on the fail-on-error parameter. If fail-on-error="true", the workflow will fail. If fail-on-error="false", the next operation will be executed.|
-|**retry**| If the operation fails, it will be re-tried until the number of attempts reaches max-attempts, which defaults to 2.|
+|**retry**| If the operation fails, it will be re-tried until the number of attempts reaches max-attempts.|
 |**hold**|If the operation fails, the workflow will be paused, until the user takes an action. The user can choose to *Retry* the operation or *Abort* it. The user can retry the operation many times, until the number of attempts reaches max-attempts. If the user aborts the operation, the behavior will depend on the fail-on-error parameter as described above.|
 
 ## max-attempts
 
-`max-attempts` limits how often an operation is attempted. It only takes effect together with a
-`retry-strategy` of `retry` or `hold`: with the default strategy `none` a failed operation is never
-retried, so setting `max-attempts` on its own has no effect and is logged as a warning.
+`max-attempts` limits how often an operation is attempted. It defaults to `1`.
+
+`retry-strategy` and `max-attempts` belong together. Set either both, with a `retry-strategy` of `retry` or
+`hold` and `max-attempts` of `2` or more, or neither. A workflow definition with an operation that sets only one
+of them, for example `max-attempts: 3` without a `retry-strategy`, or `retry-strategy: retry` without
+`max-attempts`, is rejected. Opencast logs an error and does not install that workflow.
 
 **Example 1**: No retry
 
