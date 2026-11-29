@@ -38,6 +38,7 @@ import org.opencastproject.mediapackage.MediaPackageElements;
 import org.opencastproject.mediapackage.MediaPackageParser;
 import org.opencastproject.mediapackage.Publication;
 import org.opencastproject.mediapackage.Track;
+import org.opencastproject.mediapackage.identifier.IdImpl;
 import org.opencastproject.mediapackage.track.AudioStreamImpl;
 import org.opencastproject.mediapackage.track.TrackImpl;
 import org.opencastproject.mediapackage.track.VideoStreamImpl;
@@ -789,6 +790,78 @@ public class IngestServiceImplTest {
     }
     // Only the series catalog has been requested, and nothing was stored for the series
     EasyMock.verify(httpClient, seriesService);
+  }
+
+  /**
+   * Series elements which the ingest service has stored are read from the working file repository directly, since
+   * fetching them over HTTP would require the credentials of the system account. A location which merely looks like
+   * one of the working file repository, eg that of another media package, is fetched like any other URL a user
+   * supplies.
+   */
+  @Test
+  public void testSeriesElementsAreReadFromWorkingFileRepository() throws Exception {
+    final URI stored = URI.create("http://localhost:8080/files/mediapackage/mp/series-catalog/series.xml");
+    final URI otherMediaPackage
+        = URI.create("http://localhost:8080/files/mediapackage/other/series-catalog/series.xml");
+
+    final Catalog seriesCatalog = EasyMock.createNiceMock(Catalog.class);
+    EasyMock.expect(seriesCatalog.getIdentifier()).andReturn("series-catalog").anyTimes();
+    final MediaPackage mp = EasyMock.createNiceMock(MediaPackage.class);
+    EasyMock.expect(mp.getIdentifier()).andReturn(new IdImpl("mp")).anyTimes();
+    EasyMock.expect(mp.getCatalogs((MediaPackageElementFlavor) EasyMock.anyObject()))
+        .andReturn(new Catalog[] { seriesCatalog }).anyTimes();
+    EasyMock.expect(mp.getElementsByFlavor(EasyMock.anyObject())).andReturn(new MediaPackageElement[0]).anyTimes();
+    EasyMock.expect(mp.getAttachments((MediaPackageElementFlavor) EasyMock.anyObject()))
+        .andReturn(new Attachment[0]).anyTimes();
+    EasyMock.replay(mp);
+
+    final DublinCoreCatalog series = DublinCores.read(new FileInputStream(new File(urlCatalog2)));
+    final DublinCoreCatalogService dublinCoreService = EasyMock.createNiceMock(DublinCoreCatalogService.class);
+    EasyMock.expect(dublinCoreService.load(EasyMock.anyObject())).andReturn(series).anyTimes();
+    EasyMock.replay(dublinCoreService);
+    service.setDublinCoreService(dublinCoreService);
+
+    final WorkingFileRepository repository = EasyMock.createMock(WorkingFileRepository.class);
+    EasyMock.expect(repository.getURI("mp", "series-catalog", "series.xml")).andReturn(stored).anyTimes();
+    EasyMock.expect(repository.get("mp", "series-catalog"))
+        .andReturn(new FileInputStream(new File(urlCatalog2))).once();
+    EasyMock.replay(repository);
+    service.setWorkingFileRepository(repository);
+
+    // Stored by the ingest service: read from the working file repository, nothing is requested over HTTP
+    EasyMock.expect(seriesCatalog.getURI()).andReturn(stored).anyTimes();
+    EasyMock.replay(seriesCatalog);
+    EasyMock.reset(httpClient);
+    EasyMock.replay(httpClient);
+    seriesService = EasyMock.createStrictMock(SeriesService.class);
+    EasyMock.expect(seriesService.getSeries((String) EasyMock.anyObject())).andThrow(new NotFoundException()).once();
+    EasyMock.expect(seriesService.updateSeries(series)).andReturn(series).once();
+    EasyMock.replay(seriesService);
+    service.setSeriesService(seriesService);
+
+    Assertions.assertTrue(service.updateSeries(mp));
+    EasyMock.verify(repository, httpClient, seriesService);
+
+    // The location of another media package is not read from the working file repository but fetched
+    EasyMock.reset(seriesCatalog);
+    EasyMock.expect(seriesCatalog.getIdentifier()).andReturn("series-catalog").anyTimes();
+    EasyMock.expect(seriesCatalog.getURI()).andReturn(otherMediaPackage).anyTimes();
+    EasyMock.replay(seriesCatalog);
+    EasyMock.reset(repository);
+    EasyMock.expect(repository.getURI("mp", "series-catalog", "series.xml")).andReturn(stored).anyTimes();
+    EasyMock.replay(repository);
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject()))
+        .andReturn(httpResponse).once();
+    EasyMock.replay(httpClient);
+    seriesService = EasyMock.createStrictMock(SeriesService.class);
+    EasyMock.expect(seriesService.getSeries((String) EasyMock.anyObject())).andThrow(new NotFoundException()).once();
+    EasyMock.expect(seriesService.updateSeries(series)).andReturn(series).once();
+    EasyMock.replay(seriesService);
+    service.setSeriesService(seriesService);
+
+    Assertions.assertTrue(service.updateSeries(mp));
+    EasyMock.verify(repository, httpClient, seriesService);
   }
 
   private CloseableHttpResponse redirectResponse(String location) {
