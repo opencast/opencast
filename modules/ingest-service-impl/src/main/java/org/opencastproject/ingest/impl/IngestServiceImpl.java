@@ -1880,8 +1880,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           }
           response = externalHttpClient.execute(get);
         } else {
-          // httpClient checks internally to see if it should be sending the default auth, or not.
-          response = httpClient.executeWithoutRedirects(get, dnsResolver, true);
+          // The URL has been supplied by a user, so the request must not authenticate as Opencast. Otherwise, a URL
+          // pointing at one of Opencast's own hosts would be requested with the permissions of the system account.
+          response = httpClient.executeWithoutRedirects(get, dnsResolver, false);
         }
 
         if (null == response) {
