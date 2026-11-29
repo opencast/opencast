@@ -1196,8 +1196,8 @@ public class AssetManagerImpl extends AbstractIndexProducer implements AssetMana
   /*
    * Security handling
    */
-  /** Check authorization based on the given predicate. */
-  private boolean isAuthorized(final String mediaPackageId, final String action) {
+  @Override
+  public boolean isAuthorized(final String mediaPackageId, final String action) {
     switch (isAdmin()) {
       case GLOBAL:
         // grant general access
