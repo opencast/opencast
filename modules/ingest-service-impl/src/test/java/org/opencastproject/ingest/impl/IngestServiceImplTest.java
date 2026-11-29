@@ -88,6 +88,7 @@ import org.apache.http.client.methods.HttpGet;
 import org.apache.http.conn.DnsResolver;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
 import org.junit.jupiter.api.AfterEach;
@@ -563,10 +564,18 @@ public class IngestServiceImplTest {
 
     service.hostResolver = host -> new InetAddress[] { InetAddresses.forString("127.0.0.1") };
 
+    // The URL has been supplied by a user, so it must not be requested with the credentials of the system account
+    final Capture<Boolean> authenticate = Capture.newInstance(CaptureType.ALL);
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject(),
+        EasyMock.captureBoolean(authenticate))).andReturn(httpResponse).anyTimes();
+    EasyMock.replay(httpClient);
+
     MediaPackage mediaPackage = service.createMediaPackage();
     mediaPackage = service.addTrack(URI.create("http://localhost/files/testfile.mov"), null, null, mediaPackage);
 
     Assertions.assertEquals(1, mediaPackage.getTracks().length);
+    Assertions.assertEquals(List.of(false), authenticate.getValues());
   }
 
   /** A blocked network can be reached through a redirect unless every hop is checked. */

@@ -24,9 +24,13 @@ to ``ingest``: Opencast fetches them from the locations given in the media packa
 update the series, and these locations are now checked in the same way.
 
 Opencast's own hosts, which are the nodes registered in the service registry and the servers of the
-organizations, stay reachable regardless of these settings, so ingesting elements from another node
-of the same cluster or through the URL of a tenant keeps working. Deployments which ingest media
-from a server on a private network must add that network to the new
+organizations, stay reachable regardless of these settings. A URL passed to the ingest endpoints is
+however fetched without the credentials of Opencast, like any other HTTP client would fetch it. A
+URL pointing at one of Opencast's own hosts hence works only for files which can be read there
+without logging in, such as published files which are not protected by stream security. Files of
+the working file repository or the asset manager can no longer be ingested by passing their URL.
+
+Deployments which ingest media from a server on a private network must add that network to the new
 ``org.opencastproject.security.fetch.exempt.networks`` option, or they will no longer be able to
 fetch from it. Setting the list of blocked networks to an empty value restores the previous
 behaviour of fetching from any reachable address.
