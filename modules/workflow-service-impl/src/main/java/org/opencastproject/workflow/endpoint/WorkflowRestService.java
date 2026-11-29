@@ -60,6 +60,7 @@ import org.opencastproject.workflow.api.WorkflowDefinitionSet;
 import org.opencastproject.workflow.api.WorkflowException;
 import org.opencastproject.workflow.api.WorkflowInstance;
 import org.opencastproject.workflow.api.WorkflowInstance.WorkflowState;
+import org.opencastproject.workflow.api.WorkflowOperationDefinition;
 import org.opencastproject.workflow.api.WorkflowOperationHandler;
 import org.opencastproject.workflow.api.WorkflowParsingException;
 import org.opencastproject.workflow.api.WorkflowService;
@@ -550,8 +551,9 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
       // Not an ID. Let's try if it's an XML definition
       try {
         workflowDefinition = XmlWorkflowParser.parseWorkflowDefinition(workflowDefinitionXmlOrId);
-      } catch (WorkflowParsingException wpe) {
-        throw new WebApplicationException(wpe, Status.BAD_REQUEST);
+        workflowDefinition.getOperations().forEach(WorkflowOperationDefinition::checkRetryConfiguration);
+      } catch (WorkflowParsingException | IllegalArgumentException ex) {
+        throw new WebApplicationException(ex, Status.BAD_REQUEST);
       }
     }
 
