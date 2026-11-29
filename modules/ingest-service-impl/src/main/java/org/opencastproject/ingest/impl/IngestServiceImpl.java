@@ -82,6 +82,7 @@ import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.LoadUtil;
 import org.opencastproject.util.MimeTypes;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.OpencastHosts;
 import org.opencastproject.util.ProgressInputStream;
 import org.opencastproject.util.UrlFetchGuard;
 import org.opencastproject.util.UrlFetchPolicy;
@@ -108,7 +109,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.cxf.jaxrs.ext.multipart.ContentDisposition;
 import org.apache.http.Header;
 import org.apache.http.HttpHeaders;
-import org.apache.http.HttpHost;
 import org.apache.http.HttpResponse;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
@@ -294,6 +294,10 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
    * production code always uses the system resolver.
    */
   protected UrlFetchGuard.HostResolver hostResolver = InetAddress::getAllByName;
+
+  /** Opencast's own hosts, which are exempt from the fetch policy */
+  private final OpencastHosts opencastHosts = new OpencastHosts(
+      () -> UrlFetchGuard.getOpencastAuthorities(this.serviceRegistry, this.organizationDirectoryService));
 
   /** The user for download from external sources */
   private static String downloadUser = DOWNLOAD_USER;
@@ -1931,13 +1935,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
    *           if the host cannot be resolved or any of its addresses is blocked
    */
   private DnsResolver checkFetchAllowed(URI uri) throws IOException {
-    return new UrlFetchGuard(fetchPolicy, hostResolver, this::isOpencastHost).check(uri);
-  }
-
-  /** Whether the target of a request is one of Opencast's own hosts. */
-  private boolean isOpencastHost(HttpHost target) {
-    return UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizationDirectoryService)
-        .contains(UrlFetchGuard.getAuthority(target));
+    return new UrlFetchGuard(fetchPolicy, hostResolver, opencastHosts).check(uri);
   }
 
   private String getContentDispositionFileName(HttpResponse response) {

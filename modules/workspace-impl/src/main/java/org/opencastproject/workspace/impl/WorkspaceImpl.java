@@ -45,6 +45,7 @@ import org.opencastproject.util.FileSupport;
 import org.opencastproject.util.HttpUtil;
 import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.OpencastHosts;
 import org.opencastproject.util.UrlFetchGuard;
 import org.opencastproject.util.UrlFetchPolicy;
 import org.opencastproject.util.UrlSupport;
@@ -60,7 +61,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.input.TeeInputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.Header;
-import org.apache.http.HttpHost;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.utils.URIBuilder;
@@ -130,9 +130,6 @@ public final class WorkspaceImpl implements Workspace {
   /** Configuration key for garbage collection max age. */
   public static final String WORKSPACE_CLEANUP_MAX_AGE_KEY = "org.opencastproject.workspace.cleanup.max.age";
 
-  /** How long the list of Opencast's own hosts is kept before it is determined again, in milliseconds */
-  private static final long OPENCAST_HOSTS_MAX_AGE = 60000L;
-
   /** Unknown file name string */
   private static final String UNKNOWN_FILENAME = "unknown";
 
@@ -180,9 +177,8 @@ public final class WorkspaceImpl implements Workspace {
   /** The organization directory, which knows the servers of the organizations */
   private OrganizationDirectoryService organizationDirectoryService = null;
 
-  /** Host and port of Opencast's own hosts, and when they have been determined */
-  private volatile Set<String> opencastHosts = Collections.emptySet();
-  private volatile long opencastHostsRefreshed = 0L;
+  /** Opencast's own hosts, which are exempt from the fetch policy */
+  private final OpencastHosts opencastHosts = new OpencastHosts(this::getOpencastAuthorities);
 
   /** The workspce cleaner */
   private WorkspaceCleaner workspaceCleaner = null;
@@ -582,7 +578,7 @@ public final class WorkspaceImpl implements Workspace {
    */
   private HttpResponse fetch(final URI src, final File dst, final Map<String, String> params)
           throws IOException, TrustedHttpClientException {
-    final UrlFetchGuard guard = new UrlFetchGuard(fetchPolicy, hostResolver, this::isOpencastHost);
+    final UrlFetchGuard guard = new UrlFetchGuard(fetchPolicy, hostResolver, opencastHosts);
     HttpGet get = createGetRequest(src, dst, params);
     final Header ifNoneMatch = get.getFirstHeader("If-None-Match");
 
@@ -624,23 +620,17 @@ public final class WorkspaceImpl implements Workspace {
   }
 
   /**
-   * Whether the target of a request is one of Opencast's own hosts. Apart from the nodes of the cluster and the
-   * servers of the organizations, these are the working file repository and the download server, which may have
-   * been given a host name of their own.
+   * Host and port of Opencast's own hosts. Apart from the nodes of the cluster and the servers of the organizations,
+   * these are the working file repository and the download server, which may have been given a host name of their
+   * own.
    */
-  private boolean isOpencastHost(HttpHost target) {
-    final long now = System.currentTimeMillis();
-    if (now - opencastHostsRefreshed > OPENCAST_HOSTS_MAX_AGE) {
-      final Set<String> hosts = UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizationDirectoryService);
-      if (wfr != null && wfr.getBaseUri() != null) {
-        hosts.add(UrlFetchGuard.getAuthority(wfr.getBaseUri().toString()));
-      }
-      hosts.add(UrlFetchGuard.getAuthority(downloadUrl));
-      hosts.remove("");
-      opencastHosts = hosts;
-      opencastHostsRefreshed = now;
+  private Set<String> getOpencastAuthorities() {
+    final Set<String> hosts = UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizationDirectoryService);
+    if (wfr != null && wfr.getBaseUri() != null) {
+      hosts.add(UrlFetchGuard.getAuthority(wfr.getBaseUri().toString()));
     }
-    return opencastHosts.contains(UrlFetchGuard.getAuthority(target));
+    hosts.add(UrlFetchGuard.getAuthority(downloadUrl));
+    return hosts;
   }
 
   /**
