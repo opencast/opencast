@@ -32,10 +32,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.job.api.Job;
+import org.opencastproject.kernel.rest.CurrentJobFilter;
 import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.JaxbUser;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
+import org.opencastproject.security.api.SecurityConstants;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClientException;
 import org.opencastproject.security.urlsigning.exception.UrlSigningException;
@@ -55,6 +57,7 @@ import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpHead;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.http.conn.DnsResolver;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.message.BasicHttpResponse;
@@ -691,7 +694,7 @@ public class TrustedHttpClientImplTest {
       final HttpResponse response = client.executeWithoutRedirects(new HttpGet(url), host -> {
         resolved.setValue(host);
         return new InetAddress[] { InetAddress.getLoopbackAddress() };
-      });
+      }, true);
       try {
         assertEquals(302, response.getStatusLine().getStatusCode());
         assertEquals("/target", response.getFirstHeader("Location").getValue());
@@ -703,11 +706,71 @@ public class TrustedHttpClientImplTest {
       EasyMock.verify(urlSigningService);
 
       try {
-        client.executeWithoutRedirects(new HttpPost(url), host -> new InetAddress[0]);
+        client.executeWithoutRedirects(new HttpPost(url), host -> new InetAddress[0], true);
         Assertions.fail("Accepted a request which is neither GET nor HEAD");
       } catch (IllegalArgumentException e) {
         // expected
       }
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  /**
+   * A request which may not authenticate must not carry anything which identifies it as coming from Opencast, even if
+   * it goes to one of Opencast's own hosts: no credentials, no user, organization or job, and no signature.
+   */
+  @Test
+  public void testExecuteWithoutAuthentication() throws Exception {
+    final Map<String, String> received = new HashMap<>();
+    final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext("/", exchange -> {
+      synchronized (received) {
+        received.clear();
+        exchange.getRequestHeaders().forEach((name, values) -> received.put(name.toLowerCase(), values.get(0)));
+        received.put("query", String.valueOf(exchange.getRequestURI().getQuery()));
+      }
+      exchange.sendResponseHeaders(200, -1);
+      exchange.close();
+    });
+    server.start();
+    try {
+      // localhost is one of Opencast's own hosts, so an authenticated request carries the internal headers
+      final String url = "http://localhost:" + server.getAddress().getPort() + "/file";
+      final DnsResolver loopback = host -> new InetAddress[] { InetAddress.getLoopbackAddress() };
+
+      UrlSigningService urlSigningService = EasyMock.createMock(UrlSigningService.class);
+      EasyMock.expect(urlSigningService.accepts(url)).andReturn(true).once();
+      EasyMock.expect(urlSigningService.sign(url, TrustedHttpClientImpl.DEFAULT_URL_SIGNING_EXPIRES_DURATION, null,
+          null)).andReturn(url + "?signature=thesignature&keyId=theKeyId&policy=thePolicy").once();
+      EasyMock.replay(urlSigningService);
+      client.setUrlSigningService(urlSigningService);
+
+      client.close(client.executeWithoutRedirects(new HttpGet(url), loopback, true));
+      synchronized (received) {
+        assertEquals(DelegatingAuthenticationEntryPoint.DIGEST_AUTH,
+            received.get(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER.toLowerCase()));
+        assertTrue(received.containsKey(SecurityConstants.ORGANIZATION_HEADER.toLowerCase()));
+        assertTrue(received.containsKey(CurrentJobFilter.CURRENT_JOB_HEADER.toLowerCase()));
+        assertTrue(received.get("query").contains("signature="));
+      }
+      EasyMock.verify(urlSigningService);
+
+      // Not consulted at all if the request may not authenticate
+      urlSigningService = EasyMock.createMock(UrlSigningService.class);
+      EasyMock.replay(urlSigningService);
+      client.setUrlSigningService(urlSigningService);
+
+      client.close(client.executeWithoutRedirects(new HttpGet(url), loopback, false));
+      synchronized (received) {
+        assertFalse(received.containsKey(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER.toLowerCase()));
+        assertFalse(received.containsKey(SecurityConstants.ORGANIZATION_HEADER.toLowerCase()));
+        assertFalse(received.containsKey(SecurityConstants.USER_HEADER.toLowerCase()));
+        assertFalse(received.containsKey(CurrentJobFilter.CURRENT_JOB_HEADER.toLowerCase()));
+        assertFalse(received.containsKey("authorization"));
+        assertEquals("null", received.get("query"));
+      }
+      EasyMock.verify(urlSigningService);
     } finally {
       server.stop(0);
     }

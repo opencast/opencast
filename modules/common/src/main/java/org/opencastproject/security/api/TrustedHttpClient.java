@@ -71,14 +71,23 @@ public interface TrustedHttpClient {
    * the host name resolving to something else by the time the connection is made, and to inspect the target of every
    * redirect before following it.
    *
+   * <p>The caller also decides whether the request may authenticate. If so, it is treated like any other request of
+   * this client: a request to one of Opencast's own hosts carries the credentials of the system account and the
+   * current user, and the URL is signed if URL signing is configured for it. Since this effectively lends the
+   * permissions of the system account to whoever supplied the URL, it must only be allowed for URLs which Opencast
+   * itself gave out. Otherwise the request carries nothing which identifies it as coming from Opencast, like that of
+   * any other HTTP client.
+   *
    * @param httpUriRequest
    *          The request
    * @param dnsResolver
    *          Resolves the host of the request to the addresses to connect to
+   * @param authenticate
+   *          Whether the request may authenticate as described above
    * @return the response, which may be a redirect
    * @throws IllegalArgumentException
    *           if the request is neither a GET nor a HEAD request
    */
-  HttpResponse executeWithoutRedirects(HttpUriRequest httpUriRequest, DnsResolver dnsResolver)
+  HttpResponse executeWithoutRedirects(HttpUriRequest httpUriRequest, DnsResolver dnsResolver, boolean authenticate)
           throws TrustedHttpClientException;
 }
