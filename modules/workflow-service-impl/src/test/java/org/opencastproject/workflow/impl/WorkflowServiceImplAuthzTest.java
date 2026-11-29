@@ -23,6 +23,7 @@ package org.opencastproject.workflow.impl;
 
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createNiceMock;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
 import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
@@ -159,6 +160,8 @@ public class WorkflowServiceImplAuthzTest {
               .anyTimes();
       EasyMock.expect(assetManager.getMediaPackage(EasyMock.anyString())).andReturn(Optional.empty()).anyTimes();
       EasyMock.expect(assetManager.snapshotExists(EasyMock.anyString())).andReturn(true).anyTimes();
+      EasyMock.expect(assetManager.isAuthorized(EasyMock.anyString(), EasyMock.anyString())).andReturn(true)
+          .anyTimes();
       EasyMock.replay(assetManager);
       service.setAssetManager(assetManager);
     }
@@ -318,6 +321,44 @@ public class WorkflowServiceImplAuthzTest {
     } catch (Exception e) {
       // expected
     }
+  }
+
+  /**
+   * The identifier of a media package can be chosen by whoever hands it in. A workflow must not be started on the media
+   * package of an existing event by someone who may not modify that event, while a new media package needs no
+   * permission at all.
+   */
+  @Test
+  public void testStartRequiresWriteAccessToExistingMediaPackage() throws Exception {
+    final MediaPackage existing = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew();
+    final MediaPackage fresh = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew();
+    final String existingId = existing.getIdentifier().toString();
+    final String freshId = fresh.getIdentifier().toString();
+
+    final AssetManager assetManager = createNiceMock(AssetManager.class);
+    EasyMock.expect(assetManager.selectProperties(EasyMock.anyString(), EasyMock.anyString()))
+        .andReturn(Collections.emptyList()).anyTimes();
+    EasyMock.expect(assetManager.getMediaPackage(EasyMock.anyString())).andReturn(Optional.empty()).anyTimes();
+    EasyMock.expect(assetManager.snapshotExists(existingId)).andReturn(true).anyTimes();
+    EasyMock.expect(assetManager.snapshotExists(freshId)).andReturn(false).anyTimes();
+    EasyMock.expect(assetManager.isAuthorized(existingId, Permissions.Action.WRITE.toString()))
+        .andReturn(false).anyTimes();
+    EasyMock.replay(assetManager);
+    service.setAssetManager(assetManager);
+
+    final WorkflowDefinitionImpl def = new WorkflowDefinitionImpl();
+    def.add(new WorkflowOperationDefinitionImpl("op1", "op1", null, true));
+    userResponder.setResponse(instructor1);
+
+    try {
+      service.start(def, existing);
+      fail("Started a workflow on a media package the user may not modify");
+    } catch (UnauthorizedException e) {
+      // expected
+    }
+
+    final WorkflowInstance workflow = service.start(def, fresh);
+    assertEquals(freshId, workflow.getMediaPackage().getIdentifier().toString());
   }
 
   @Test

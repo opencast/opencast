@@ -138,6 +138,21 @@ public interface AssetManager {
   boolean snapshotExists(String mediaPackageId, String organization);
 
   /**
+   * Check whether the current user may perform an action on a media package, eg read or write it. Global admins may
+   * perform any action on any media package. Organization admins and capture agents may perform any action on the
+   * media packages of their own organization. Everyone else needs a media package of their own organization whose
+   * access control list grants them the action.
+   *
+   * @param mediaPackageId
+   *          The media package identifier
+   * @param action
+   *          The action, eg {@code read} or {@code write}
+   * @return If the current user may perform the action. This is never the case for a media package which does not
+   *         exist in the organization of the current user, unless the user is a global admin.
+   */
+  boolean isAuthorized(String mediaPackageId, String action);
+
+  /**
    * Returns a list of {@link Snapshot} filtered by mediapackage IDs
    *
    * @param mpId
