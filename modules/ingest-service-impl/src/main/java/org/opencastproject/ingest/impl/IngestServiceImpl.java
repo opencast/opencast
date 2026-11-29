@@ -109,6 +109,7 @@ import org.apache.cxf.jaxrs.ext.multipart.ContentDisposition;
 import org.apache.http.Header;
 import org.apache.http.HttpHeaders;
 import org.apache.http.HttpResponse;
+import org.apache.http.HttpStatus;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
@@ -133,6 +134,7 @@ import org.xml.sax.SAXException;
 
 import java.io.BufferedReader;
 import java.io.Closeable;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -923,18 +925,10 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       logger.warn("Mediapackage {} has more than one series dublincore catalogs. Using catalog {} with ID {}.",
           mediaPackage.getIdentifier(), seriesCatalogs[0].getURI(), seriesCatalogs[0].getIdentifier());
     }
-    // The locations of the elements are taken from the media package, which may have been handed in by a user. They
-    // are hence fetched like any other URL a user supplies.
-    FetchedUrl fetched = null;
-    HttpResponse response = null;
-    InputStream in = null;
     boolean isUpdated = false;
     boolean isNew = false;
     String seriesId = null;
-    try {
-      fetched = fetch(seriesCatalogs[0].getURI(), false);
-      response = fetched.getResponse();
-      in = response.getEntity().getContent();
+    try (InputStream in = openElement(mediaPackage, seriesCatalogs[0])) {
       DublinCoreCatalog dc = dublinCoreService.load(in);
       seriesId = dc.getFirst(DublinCore.PROPERTY_IDENTIFIER);
       if (seriesId == null) {
@@ -963,13 +957,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           throw new IngestException(e);
         }
       }
-      in.close();
     } catch (IOException e) {
       logger.error("Error updating series from DublinCoreCatalog.}", e);
-    } finally {
-      IOUtils.closeQuietly(in);
-      IOUtils.closeQuietly(fetched);
-      fetched = null;
     }
     if (!isUpdated) {
       return isUpdated;
@@ -983,18 +972,11 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
         logger.info("Apply series {} metadata catalog from mediapackage {} to newly created series {}.",
             catalogType, mediaPackage.getIdentifier(), seriesId);
         byte[] data;
-        try {
-          fetched = fetch(seriesElement.getURI(), false);
-          response = fetched.getResponse();
-          in = response.getEntity().getContent();
-          data = IOUtils.readFully(in, (int) response.getEntity().getContentLength());
+        try (InputStream in = openElement(mediaPackage, seriesElement)) {
+          data = IOUtils.toByteArray(in);
         } catch (Exception e) {
           throw new IngestException("Unable to read series " + catalogType + " metadata catalog for series "
               + seriesId + ".", e);
-        } finally {
-          IOUtils.closeQuietly(in);
-          IOUtils.closeQuietly(fetched);
-          fetched = null;
         }
         try {
           seriesService.updateSeriesElement(seriesId, catalogType, data);
@@ -1014,10 +996,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
               mediaPackage.getIdentifier(), seriesXacmls[0].getURI());
         }
         AccessControlList seriesAcl = null;
-        try {
-          fetched = fetch(seriesXacmls[0].getURI(), false);
-          response = fetched.getResponse();
-          in = response.getEntity().getContent();
+        try (InputStream in = openElement(mediaPackage, seriesXacmls[0])) {
           seriesAcl = XACMLUtils.parseXacml(in);
         } catch (XACMLParsingException ex) {
           throw new IngestException("Unable to parse series xacml from mediapackage "
@@ -1026,10 +1005,6 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           logger.error("Error updating series {} ACL from mediapackage {}.",
               seriesId, mediaPackage.getIdentifier(), e);
           throw e;
-        } finally {
-          IOUtils.closeQuietly(in);
-          IOUtils.closeQuietly(fetched);
-          fetched = null;
         }
         try {
           seriesService.updateAccessControl(seriesId, seriesAcl);
@@ -1039,6 +1014,74 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       }
     }
     return isUpdated;
+  }
+
+  /**
+   * Open the content of an element of a media package which may have been handed in by a user.
+   *
+   * <p>Elements which have been added through the ingest endpoints are stored in the working file repository, and
+   * their location is the one the working file repository gave them. These are read from the working file repository
+   * directly rather than over HTTP, which would require the credentials of the system account. The location of any
+   * other element is under the control of the user and is hence fetched like any other URL a user supplies.
+   *
+   * @throws IOException
+   *           if the element cannot be read
+   */
+  private InputStream openElement(MediaPackage mediaPackage, MediaPackageElement element) throws IOException {
+    final URI uri = element.getURI();
+    if (uri == null) {
+      throw new IOException("Element " + element.getIdentifier() + " has no location");
+    }
+    if (isInWorkingFileRepository(mediaPackage, element, uri)) {
+      try {
+        return workingFileRepository.get(mediaPackage.getIdentifier().toString(), element.getIdentifier());
+      } catch (NotFoundException e) {
+        throw new IOException("Element " + element.getIdentifier() + " is missing from the working file repository",
+            e);
+      }
+    }
+
+    final FetchedUrl fetched = fetch(uri, false);
+    boolean success = false;
+    try {
+      final int status = fetched.getResponse().getStatusLine().getStatusCode();
+      if (status != HttpStatus.SC_OK) {
+        throw new IOException(uri + " returns http " + status);
+      }
+      final InputStream content = fetched.getResponse().getEntity().getContent();
+      success = true;
+      return new FilterInputStream(content) {
+        @Override
+        public void close() throws IOException {
+          try {
+            super.close();
+          } finally {
+            fetched.close();
+          }
+        }
+      };
+    } finally {
+      if (!success) {
+        fetched.close();
+      }
+    }
+  }
+
+  /**
+   * Whether the location of an element is the one the working file repository gives the element, ie where the ingest
+   * service has stored it.
+   */
+  private boolean isInWorkingFileRepository(MediaPackage mediaPackage, MediaPackageElement element, URI uri) {
+    if (mediaPackage.getIdentifier() == null || element.getIdentifier() == null) {
+      return false;
+    }
+    try {
+      final URI stored = workingFileRepository.getURI(mediaPackage.getIdentifier().toString(),
+          element.getIdentifier(), FilenameUtils.getName(uri.getPath()));
+      return uri.equals(stored);
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
   }
 
   /**

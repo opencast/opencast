@@ -52,7 +52,6 @@ import org.opencastproject.scheduler.api.SchedulerException;
 import org.opencastproject.security.api.AccessControlList;
 import org.opencastproject.security.api.AccessControlParser;
 import org.opencastproject.security.api.AccessControlParsingException;
-import org.opencastproject.security.api.TrustedHttpClient;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.util.NotFoundException;
@@ -63,6 +62,7 @@ import org.opencastproject.util.doc.rest.RestService;
 import org.opencastproject.workflow.api.JaxbWorkflowInstance;
 import org.opencastproject.workflow.api.WorkflowInstance;
 import org.opencastproject.workflow.api.XmlWorkflowParser;
+import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
@@ -75,8 +75,6 @@ import org.apache.commons.fileupload.util.Streams;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
-import org.apache.http.HttpResponse;
-import org.apache.http.client.methods.HttpGet;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -168,8 +166,8 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
   /** The default workflow definition */
   private String defaultWorkflowDefinitionId = null;
 
-  /** The http client */
-  private TrustedHttpClient httpClient;
+  /** The working file repository, which holds the elements the ingest service has stored */
+  private WorkingFileRepository workingFileRepository;
 
   /** Dublin Core Terms: http://purl.org/dc/terms/ */
   private static final List<String> dcterms = Arrays.asList("abstract", "accessRights", "accrualMethod",
@@ -1005,7 +1003,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
                 // differently, eg with a redirect to an internal address.
                 for (Catalog catalog : mp.getCatalogs()) {
                   if (!knownCatalogs.contains(catalog.getIdentifier())) {
-                    updateMediaPackageID(mp, catalog.getURI());
+                    updateMediaPackageID(mp, catalog);
                   }
                 }
                 episodeDCCatalogNumber += 1;
@@ -1173,26 +1171,12 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
    *
    * @param mp
    *          MediaPackage to modify
-   * @param uri
-   *          URI of the episode DublinCore catalog in the working file repository. This must not be a URI supplied by
-   *          a user, since it is fetched without any further checks.
+   * @param catalog
+   *          the episode DublinCore catalog, which the ingest service has just stored in the working file repository
    */
-  private void updateMediaPackageID(MediaPackage mp, URI uri) throws IOException {
-    InputStream in = null;
-    HttpResponse response = null;
-    try {
-      HttpGet get = new HttpGet(uri);
-      response = httpClient.execute(get);
-      int httpStatusCode = response.getStatusLine().getStatusCode();
-      if (httpStatusCode != 200) {
-        throw new IOException(uri + " returns http " + httpStatusCode);
-      }
-      in = response.getEntity().getContent();
+  private void updateMediaPackageID(MediaPackage mp, Catalog catalog) throws IOException, NotFoundException {
+    try (InputStream in = workingFileRepository.get(mp.getIdentifier().toString(), catalog.getIdentifier())) {
       updateMediaPackageID(mp, in);
-      in.close();
-    } finally {
-      IOUtils.closeQuietly(in);
-      httpClient.close(response);
     }
   }
 
@@ -1718,14 +1702,14 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
   }
 
   /**
-   * Sets the trusted http client
+   * OSGi Declarative Services callback to set the reference to the working file repository.
    *
-   * @param httpClient
-   *          the http client
+   * @param workingFileRepository
+   *          the working file repository
    */
   @Reference
-  public void setHttpClient(TrustedHttpClient httpClient) {
-    this.httpClient = httpClient;
+  public void setWorkingFileRepository(WorkingFileRepository workingFileRepository) {
+    this.workingFileRepository = workingFileRepository;
   }
 
 }
