@@ -66,13 +66,13 @@ import javax.ws.rs.core.Response;
     property = {
         "service.description=Basic Statistics Aggregation REST Endpoint",
         "opencast.service.type=org.opencastproject.basicstatisticsaggregation",
-        "opencast.service.path=/basicstatistics-aggregation",
+        "opencast.service.path=/basic-statistics-aggregation",
         "opencast.service.jobproducer=false"
     },
     immediate = true,
     service = BasicStatisticsAggregationRestEndpoint.class
 )
-@Path("/basicstatistics-aggregation")
+@Path("/basic-statistics-aggregation")
 @RestService(
     name = "BasicStatisticsAggregationEndpoint",
     title = "Basic Statistics Aggregation Endpoint",
