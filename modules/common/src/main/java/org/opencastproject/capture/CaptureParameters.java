@@ -53,7 +53,13 @@ public interface CaptureParameters {
   /** The key for the capture agent's hardware information */
   String VENDOR_HARDWARE = "vendor.hardware";
 
-  /** A binary flag indicating whether the device can capture locally */
+  /**
+   * A binary flag indicating whether the device can capture locally.  This or {@link CAPTURE_STREAM_CAPABLE} is
+   * required when registering a 2.x agent.  Most agents will have this set to true, but unless your agent registers as
+   * local capable Opencast will not assume that local captures are available.
+   * <br/>
+   * This key is used by the agent to indicated to Opencast whether it supports local capture (true), or not (false).
+   */
   String CAPTURE_LOCAL_CAPABLE = "capture.local.capable";
 
   /**
@@ -61,27 +67,43 @@ public interface CaptureParameters {
    * encoding pipelines, but *not* start actually storing data locally until a manual, vendor specific start signal
    * (ie, button press, or some other vendor specific input) occurs.
    * <br/>
-   * This key is used by the agent to indicate to Opencast whether it supports starting in a paused state (true), or not
-   * (false).
+   * This key is used by the agent to indicate to Opencast whether it supports starting local capture in a paused state
+   * (true), or not (false).
    */
   String CAPTURE_LOCAL_CANSTARTPAUSED = "capture.local.canstartpaused";
 
   /**
-   * A binary flag indicating that the device should start recording locally at the beginning of the event, or wait for
-   * a manual, vendor specific start (ie, button press, or some other vendor specific input).
+   * A binary flag indicating that the device should record locally for an event.  If the agent does not support this
+   * then the agent should set both itself and the event into error states.
    * <br/>
-   * This key is used by the scheduling system to indicate to the agent whether it should start in a paused state
-   * (true), or start capturing immediately (false).
+   * This key is used by the scheduling system to indicate to the agent whether it should record locally (true), or not
+   * (false).  If this key is false, the agent does not need to consider the value of {@link CAPTURE_LOCAL_AUTOSTART}.
+   */
+  String CAPTURE_LOCAL_ENABLE = "capture.local.enable";
+
+  /**
+   * A binary flag indicating whether the device should start recording locally at the beginning of the event, or wait
+   * for a manual, vendor specific start (ie, button press, or some other vendor specific input).
+   * <br/>
+   * This key is used by the scheduling system to indicate to the agent whether it should start capturing immediately
+   * (true), or wait for a signal (false).
    */
   String CAPTURE_LOCAL_AUTOSTART = "capture.local.autostart";
 
-  /** A binary flag indicating whether the device supports streaming as it captures */
+   /**
+   * A binary flag indicating whether the device supports streaming.  This or {@link CAPTURE_LOCAL_CAPABLE} is
+   * required when registering a 2.x agent.  Opencast assumes that your agent does not support streaming unless
+   * explicitly informed during agent registration.
+   * <br/>
+   * This key is used by the agent to indicated to Opencast whether it supports streaming (true), or not (false).
+   */
   String CAPTURE_STREAM_CAPABLE = "capture.stream.capable";
 
   /**
    * A binary flag indicating that the device can start streaming in a paused state.  This would prime any local
-   * encoding pipelines, and output a but *not* start actually storing data locally until a manual, vendor specific
-   * start signal (ie, button press, or some other vendor specific input) occurs.
+   * encoding pipelines, and output connections but *not* start actually sending data until a manual, vendor specific
+   * start signal (ie, button press, or some other vendor specific input) occurs.  If your agent supports a waiting
+   * image, it may send the stream containing that image while the event is in the paused state.
    * <br/>
    * This key is used by the agent to indicate to Opencast whether it supports starting in a paused state (true), or not
    * (false).
@@ -89,11 +111,20 @@ public interface CaptureParameters {
   String CAPTURE_STREAM_CANSTARTPAUSED = "capture.stream.canstartpaused";
 
   /**
+   * A binary flag indicating that the device should start streaming for an event.  If the agent does not support this
+   * then the agent should set both itself and the event into error states.
+   * <br/>
+   * This key is used by the scheduling system to indicate to the agent whether it should stream (true), or not
+   * (false).  If this key is false, the agent does not need to consider the value of {@link CAPTURE_STREAM_AUTOSTART}.
+   */
+  String CAPTURE_STREAM_ENABLE = "capture.stream.enable";
+
+  /**
    * A binary flag indicating that the device should start streaming its capture at the beginning of the event, or wait
    * for a manual, vendor specific start (ie, button press, or some other vendor specific input).
    * <br/>
-   * This key is used by the scheduling system to indicate to the agent whether it should start in a paused state (0),
-   * or start capturing immediately (1).
+   * This key is used by the scheduling system to indicate to the agent whether it should start streaming immediately
+   * (true), or wait for a signal (false).
    */
   String CAPTURE_STREAM_AUTOSTART = "capture.stream.autostart";
 
