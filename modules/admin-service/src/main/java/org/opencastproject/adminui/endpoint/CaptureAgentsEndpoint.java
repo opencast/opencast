@@ -142,7 +142,7 @@ public class CaptureAgentsEndpoint {
           @RestParameter(defaultValue = "0", description = "The page number.", isRequired = false, name = "offset",
               type = RestParameter.Type.STRING),
           @RestParameter(defaultValue = "false", description = "Define if the parsed capabilities should or not "
-              + "returned with the capture agent.", isRequired = false, name = "parsed capabilities",
+              + "returned with the capture agent.", isRequired = false, name = "withParsedCapabilities",
               type = RestParameter.Type.BOOLEAN),
           @RestParameter(name = "sort", isRequired = false, description = "The sort order. May include any of the "
               + "following: STATUS, NAME OR LAST_UPDATED.  Add '_DESC' to reverse the sort order (e.g. STATUS_DESC).",
