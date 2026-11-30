@@ -27,6 +27,9 @@ import org.opencastproject.basicstatistics.RawEvent;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -51,6 +54,8 @@ import java.util.stream.Collectors;
  * on the day its play falls on, and watchtime is split by the hour it actually happened in.
  */
 public final class ViewCorrelator {
+
+  private static final Logger logger = LoggerFactory.getLogger(ViewCorrelator.class);
 
   /** Minimum watch time (seconds) required for a view, regardless of video length. */
   static final long MIN_VIEW_SECONDS = 30;
@@ -78,8 +83,8 @@ public final class ViewCorrelator {
    */
   public static HourlyBuckets correlate(List<RawEvent> events, Instant dayStart, String organization, String itemId,
       DurationLookup durationLookup) {
-    int[] views = new int[24];
-    long[] watchtime = new long[24];
+    int[] views = new int[HourlyBuckets.HOURS_PER_DAY];
+    long[] watchtime = new long[HourlyBuckets.HOURS_PER_DAY];
 
     long viewThreshold = durationLookup.getDurationSeconds(organization, itemId)
         .map(duration -> Math.min(MIN_VIEW_SECONDS, (long) (duration * VIEW_LENGTH_FRACTION)))
@@ -143,10 +148,18 @@ public final class ViewCorrelator {
 
   private static void applyWatched(PlayGroup group, RawEvent event, Instant dayStart) {
     String storedPayload = event.getEventPayload();
-    JsonElement payloadJson = storedPayload == null ? null : JsonParser.parseString(storedPayload);
-    EventPayload.VideoWatched payload =
-        (EventPayload.VideoWatched) RawEvent.parsePayload(EventType.VIDEO_WATCHED, payloadJson)
-            .orElseThrow();
+    EventPayload.VideoWatched payload;
+    try {
+      JsonElement payloadJson = storedPayload == null ? null : JsonParser.parseString(storedPayload);
+      payload = (EventPayload.VideoWatched) RawEvent.parsePayload(EventType.VIDEO_WATCHED, payloadJson)
+          .orElseThrow();
+    } catch (RuntimeException e) {
+      // A single malformed event must not abort aggregation for every other item/day in the same tick; the
+      // event is dropped as if it never happened, contributing no watch time.
+      logger.warn("Skipping malformed video:watched payload, raw event {} (item {} in organization {})",
+          event.getId(), event.getItemId(), event.getOrganization(), e);
+      return;
+    }
     // from/to are video_timestamps: milliseconds since the video's start, not seconds.
     long claimedSeconds = Math.max(0, (payload.to() - payload.from()) / 1000);
 
@@ -175,13 +188,13 @@ public final class ViewCorrelator {
     return Optional.ofNullable(match);
   }
 
-  /** {@code timestamp}'s hour, relative to {@code dayStart}: 0-23 for its own day, negative or &gt;=24 outside it. */
+  /** {@code timestamp}'s hour, relative to {@code dayStart}: 0-23 for its own day, negative or >=24 outside it. */
   private static int relativeHour(Instant timestamp, Instant dayStart) {
     return (int) Math.floorDiv(Duration.between(dayStart, timestamp).getSeconds(), 3600L);
   }
 
   private static boolean isWithinDay(int relativeHour) {
-    return relativeHour >= 0 && relativeHour < 24;
+    return relativeHour >= 0 && relativeHour < HourlyBuckets.HOURS_PER_DAY;
   }
 
   private static final class PlayGroup {

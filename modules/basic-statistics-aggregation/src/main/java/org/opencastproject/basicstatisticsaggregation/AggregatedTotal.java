@@ -112,6 +112,9 @@ public class AggregatedTotal {
   }
 
   public void setTotalViews(long totalViews) {
+    if (totalViews < 0) {
+      throw new IllegalArgumentException("totalViews must not be negative");
+    }
     this.totalViews = totalViews;
   }
 
@@ -120,6 +123,9 @@ public class AggregatedTotal {
   }
 
   public void setTotalWatchtime(long totalWatchtime) {
+    if (totalWatchtime < 0) {
+      throw new IllegalArgumentException("totalWatchtime must not be negative");
+    }
     this.totalWatchtime = totalWatchtime;
   }
 }

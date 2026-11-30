@@ -59,10 +59,14 @@ public class DurationLookup {
   private final OpenSearchIndex index;
   private final OrganizationDirectoryService organizationDirectoryService;
   private final String systemUserName;
-  private final Cache<String, Optional<Long>> cache = CacheBuilder.newBuilder()
+  private final Cache<CacheKey, Optional<Long>> cache = CacheBuilder.newBuilder()
       .maximumSize(MAX_CACHED_ITEMS)
       .expireAfterWrite(CACHE_DURATION)
       .build();
+
+  /** Items with the same id can exist in different organizations, so the cache key needs both. */
+  private record CacheKey(String organizationId, String itemId) {
+  }
 
   public DurationLookup(OpenSearchIndex index, OrganizationDirectoryService organizationDirectoryService,
       String systemUserName) {
@@ -75,13 +79,14 @@ public class DurationLookup {
    * @return the video's duration in seconds, or empty if it could not be determined
    */
   public Optional<Long> getDurationSeconds(String organizationId, String itemId) {
-    Optional<Long> cached = cache.getIfPresent(itemId);
+    CacheKey key = new CacheKey(organizationId, itemId);
+    Optional<Long> cached = cache.getIfPresent(key);
     if (cached != null) {
       return cached;
     }
 
     Optional<Long> result = lookup(organizationId, itemId);
-    cache.put(itemId, result);
+    cache.put(key, result);
     return result;
   }
 
@@ -89,9 +94,11 @@ public class DurationLookup {
     try {
       Organization organization = organizationDirectoryService.getOrganization(organizationId);
       User systemUser = SecurityUtil.createSystemUser(systemUserName, organization);
-      // Event.duration is set from Dublin Core temporal period math (EventIndexUtils), in milliseconds.
+      // Event.duration is set from Dublin Core temporal period math (EventIndexUtils), in milliseconds. A
+      // missing or non-positive duration is treated as unknown rather than as an (incorrectly) instant video.
       return index.getEvent(itemId, organization, systemUser)
           .map(Event::getDuration)
+          .filter(durationMillis -> durationMillis > 0)
           .map(durationMillis -> durationMillis / 1000);
     } catch (Exception e) {
       logger.warn("Could not look up duration for item {} in organization {}", itemId, organizationId, e);
