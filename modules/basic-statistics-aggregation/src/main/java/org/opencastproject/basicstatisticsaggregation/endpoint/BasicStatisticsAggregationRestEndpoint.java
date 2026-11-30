@@ -108,7 +108,7 @@ public class BasicStatisticsAggregationRestEndpoint {
       },
       responses = {
           @RestResponse(description = "Returns the total.", responseCode = SC_OK),
-          @RestResponse(description = "itemType is unknown.", responseCode = SC_BAD_REQUEST),
+          @RestResponse(description = "itemType is unknown or itemId is missing.", responseCode = SC_BAD_REQUEST),
           @RestResponse(description = "Could not fetch the total.", responseCode = SC_INTERNAL_SERVER_ERROR),
       })
   public Response getTotal(@PathParam("itemType") String itemTypeParam, @QueryParam("itemId") String itemId) {
@@ -116,6 +116,11 @@ public class BasicStatisticsAggregationRestEndpoint {
     if (itemType == null) {
       return Response.status(Response.Status.BAD_REQUEST)
           .entity("Unknown itemType '" + itemTypeParam + "'")
+          .build();
+    }
+    if (itemId == null || itemId.isBlank()) {
+      return Response.status(Response.Status.BAD_REQUEST)
+          .entity("itemId is required")
           .build();
     }
 
@@ -167,6 +172,11 @@ public class BasicStatisticsAggregationRestEndpoint {
     if (itemType == null) {
       return Response.status(Response.Status.BAD_REQUEST)
           .entity("Unknown itemType '" + itemTypeParam + "'")
+          .build();
+    }
+    if (itemId == null || itemId.isBlank()) {
+      return Response.status(Response.Status.BAD_REQUEST)
+          .entity("itemId is required")
           .build();
     }
 
@@ -223,7 +233,7 @@ public class BasicStatisticsAggregationRestEndpoint {
       },
       responses = {
           @RestResponse(description = "Re-aggregation completed.", responseCode = SC_OK),
-          @RestResponse(description = "from/to is malformed.", responseCode = SC_BAD_REQUEST),
+          @RestResponse(description = "itemId is missing, or from/to is malformed.", responseCode = SC_BAD_REQUEST),
           @RestResponse(description = "The current user is not an organization or system administrator.",
               responseCode = SC_FORBIDDEN),
           @RestResponse(description = "Re-aggregation failed.", responseCode = SC_INTERNAL_SERVER_ERROR),
@@ -232,6 +242,11 @@ public class BasicStatisticsAggregationRestEndpoint {
       @QueryParam("to") String toParam) {
     if (!currentUserIsAdmin()) {
       return Response.status(Response.Status.FORBIDDEN).build();
+    }
+    if (itemId == null || itemId.isBlank()) {
+      return Response.status(Response.Status.BAD_REQUEST)
+          .entity("itemId is required")
+          .build();
     }
 
     LocalDate from = null;
