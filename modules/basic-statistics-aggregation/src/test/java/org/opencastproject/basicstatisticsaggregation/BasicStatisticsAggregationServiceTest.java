@@ -40,6 +40,7 @@ import org.junit.Test;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -115,7 +116,77 @@ public class BasicStatisticsAggregationServiceTest {
     assertEquals(0, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
   }
 
+  /** Re-running reaggregate after more activity was recorded must add the difference, not just overwrite it. */
+  @Test
+  public void reaggregateAppliesDeltaWhenCalledAgainWithMoreActivity() throws Exception {
+    Instant play1 = DAY.atStartOfDay(ZoneOffset.UTC).plusSeconds(10 * 3600).toInstant();
+    rawEventDatabase.createRawEvents(List.of(
+        rawEvent(EventType.VIDEO_PLAY, play1, null),
+        rawEvent(EventType.FETCH_FILE, play1.plusSeconds(5), null),
+        rawEvent(EventType.VIDEO_WATCHED, play1.plusSeconds(15), "{\"from\":0,\"to\":35000}")));
+    service.reaggregate(ITEM_ID, DAY, DAY);
+
+    AggregatedTotal afterFirst = aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID);
+    assertEquals(1, afterFirst.getTotalViews());
+    assertEquals(35, afterFirst.getTotalWatchtime());
+
+    // A second, independent session watching the same item on the same day, discovered only on the next pass.
+    Instant play2 = DAY.atStartOfDay(ZoneOffset.UTC).plusSeconds(11 * 3600).toInstant();
+    rawEventDatabase.createRawEvents(List.of(
+        rawEvent(2L, EventType.VIDEO_PLAY, play2, null),
+        rawEvent(2L, EventType.FETCH_FILE, play2.plusSeconds(5), null),
+        rawEvent(2L, EventType.VIDEO_WATCHED, play2.plusSeconds(15), "{\"from\":0,\"to\":35000}")));
+
+    service.reaggregate(ITEM_ID, DAY, DAY);
+
+    AggregatedEvent event = aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY);
+    assertEquals(1, event.getViews()[10]);
+    assertEquals(1, event.getViews()[11]);
+    assertEquals(2, Arrays.stream(event.getViews()).sum());
+
+    AggregatedTotal total = aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID);
+    assertEquals(2, total.getTotalViews());
+    assertEquals(70, total.getTotalWatchtime());
+  }
+
+  @Test
+  public void runTickAggregatesNewRawEventsAndAdvancesCursor() throws Exception {
+    Instant play = DAY.atStartOfDay(ZoneOffset.UTC).plusSeconds(10 * 3600).toInstant();
+    rawEventDatabase.createRawEvents(List.of(
+        rawEvent(EventType.VIDEO_PLAY, play, null),
+        rawEvent(EventType.FETCH_FILE, play.plusSeconds(5), null),
+        rawEvent(EventType.VIDEO_WATCHED, play.plusSeconds(15), "{\"from\":0,\"to\":35000}")));
+    assertEquals(0, aggregationDatabase.getCursor());
+
+    service.runTick();
+
+    AggregatedEvent event = aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY);
+    assertEquals(1, event.getViews()[10]);
+    assertEquals(35, event.getWatchtime()[10]);
+    AggregatedTotal total = aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID);
+    assertEquals(1, total.getTotalViews());
+    assertEquals(35, total.getTotalWatchtime());
+
+    long maxRawEventId = rawEventDatabase.getRawEventsSince(ItemType.VIDEO, 0).stream()
+        .mapToLong(RawEvent::getId)
+        .max()
+        .orElseThrow();
+    assertEquals(maxRawEventId, aggregationDatabase.getCursor());
+  }
+
+  /** No new raw activity since the last tick: nothing to do, and the cursor is left exactly where it was. */
+  @Test
+  public void runTickDoesNothingWhenThereIsNoNewRawActivity() throws Exception {
+    service.runTick();
+
+    assertEquals(0, aggregationDatabase.getCursor());
+  }
+
   private static RawEvent rawEvent(EventType eventType, Instant timestamp, String payload) {
-    return new RawEvent(ORGANIZATION, timestamp, 1L, ItemType.VIDEO, ITEM_ID, eventType, payload);
+    return rawEvent(1L, eventType, timestamp, payload);
+  }
+
+  private static RawEvent rawEvent(long session, EventType eventType, Instant timestamp, String payload) {
+    return new RawEvent(ORGANIZATION, timestamp, session, ItemType.VIDEO, ITEM_ID, eventType, payload);
   }
 }
