@@ -128,6 +128,8 @@ public class ConfigureByDublinCoreTermWOH extends ResumableWorkflowOperationHand
         logger.warn("Skipping regex check due to invalid regex: '{}': {}", configuredMatchValue, e.getMessage());
       }
     }
+    boolean canCheckRegex = pattern != null;
+
     // Find Catalog
     Catalog[] catalogs = mediaPackage
             .getCatalogs(new MediaPackageElementFlavor(catalogType, StringUtils.lowerCase(configuredCatalog)));
@@ -143,7 +145,8 @@ public class ConfigureByDublinCoreTermWOH extends ResumableWorkflowOperationHand
         if (values.isEmpty()) {
           // Use default
           if (configuredDefaultValue != null) {
-            foundValue = configuredDefaultValue.equals(configuredMatchValue);
+            foundValue = configuredDefaultValue.equals(configuredMatchValue)
+                || (canCheckRegex && pattern.matcher(configuredDefaultValue).matches());
           }
         } else {
           foundValue = values.contains(DublinCoreValue.mk(configuredMatchValue));
@@ -151,7 +154,7 @@ public class ConfigureByDublinCoreTermWOH extends ResumableWorkflowOperationHand
 
         // As a final step, we check for a regex match if none has been found so far,
         // allowing the default checker to do their job.
-        if (configuredCheckRegex && !foundValue && !values.isEmpty() && pattern != null) {
+        if (canCheckRegex && !foundValue && !values.isEmpty()) {
           // We need to check each value to ensure it matches the Regex.
           for (int i = 0; i < values.size(); i++) {
             String valueString = values.get(i).getValue();
