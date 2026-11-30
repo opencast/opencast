@@ -397,8 +397,8 @@ public class CaptureAgentStateRestService {
       } catch (IllegalArgumentException e) {
         // This happens when you register an agent which supports neither local capture, nor streaming.
         // See AgentImpl's set2xAgentConfiguration method for details and reasoning
-        logger.warn("Invalid capture agent registration attempted by agent {}", agentName);
-        return Response.serverError().status(Response.Status.BAD_REQUEST).build();
+        logger.warn("Invalid capture agent registration attempted by agent {}: {}", agentName, e.getMessage());
+        return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
       } catch (JsonSyntaxException e) {
         logger.debug("Exception when deserializing capabilities: {}", e.getMessage());
         return Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST).build();
@@ -419,6 +419,11 @@ public class CaptureAgentStateRestService {
         PropertiesResponse r = new PropertiesResponse(caps);
         logger.debug("{}'s configuration updated", agentName);
         return Response.ok(r).type(MediaType.TEXT_XML).build();
+      } catch (IllegalArgumentException e) {
+        // This happens when you register an agent which supports neither local capture, nor streaming.
+        // See AgentImpl's set2xAgentConfiguration method for details and reasoning
+        logger.warn("Invalid capture agent registration attempted by agent {}: {}", agentName, e.getMessage());
+        return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
       } catch (IOException e) {
         logger.debug("Unexpected I/O Exception when unmarshalling the capabilities: {}", e.getMessage());
         return Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST).build();
