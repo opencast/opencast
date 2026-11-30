@@ -22,6 +22,7 @@
 package org.opencastproject.userdirectory;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.fail;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
@@ -33,6 +34,7 @@ import org.opencastproject.security.api.Role;
 import org.opencastproject.security.api.SecurityConstants;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UnauthorizedException;
+import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.security.impl.jpa.JpaGroup;
 import org.opencastproject.security.impl.jpa.JpaOrganization;
 import org.opencastproject.security.impl.jpa.JpaRole;
@@ -119,6 +121,40 @@ public class JpaGroupRoleProviderTest {
             new JpaRole(SecurityConstants.GLOBAL_ADMIN_ROLE, org1)));
     provider.addGroup(group);
     fail("The group with admin role should not be created by an non admin user");
+  }
+
+  @Test(expected = UnauthorizedException.class)
+  public void testAddGroupWithSudoRoleNotAllowedAsNonAdminUser() throws UnauthorizedException {
+    setCurrentUser("manager", "ROLE_USER", "ROLE_UI_GROUPS_EDIT");
+    JpaGroup group = new JpaGroup("sudo", org1, "Sudo", "Sudo group", Collections.set(
+            new JpaRole(SecurityConstants.GLOBAL_SUDO_ROLE, org1)));
+    provider.addGroup(group);
+    fail("The group with the sudo role should not be created by a non admin user");
+  }
+
+  @Test
+  public void testAddMemberToSudoGroupNotAllowedAsNonAdminUser() throws Exception {
+    provider.setUserDirectoryService(EasyMock.createNiceMock(UserDirectoryService.class));
+    JpaGroup group = createSudoGroup();
+
+    setCurrentUser("manager", "ROLE_USER", "ROLE_UI_GROUPS_EDIT");
+    try {
+      provider.addMemberToGroup(group.getGroupId(), "manager");
+      fail("A non admin user should not be able to join a group with the sudo role");
+    } catch (UnauthorizedException e) {
+      // expected
+    }
+    assertFalse(provider.loadGroup(group.getGroupId(), org1.getId()).getMembers().contains("manager"));
+  }
+
+  @Test
+  public void testGroupRoleDoesNotGrantMembershipInSudoGroupToNonAdminUser() throws Exception {
+    JpaGroup group = createSudoGroup();
+
+    // A user manager assigning itself the group role must not be added to the group
+    setCurrentUser("manager", "ROLE_USER", "ROLE_UI_USERS_EDIT");
+    provider.updateGroupMembershipFromRoles("manager", org1.getId(), List.of(group.getRole()));
+    assertFalse(provider.loadGroup(group.getGroupId(), org1.getId()).getMembers().contains("manager"));
   }
 
   @Test
@@ -309,5 +345,28 @@ public class JpaGroupRoleProviderTest {
     groupRoles = provider.getRolesForUser("user");
     Assert.assertEquals("Make sure there is no issue with users that are not part of any group",
             0, groupRoles.size());
+  }
+
+  /** Create a group holding the sudo role as global admin (the user set up in {@link #setUp()}). */
+  private JpaGroup createSudoGroup() throws UnauthorizedException {
+    JpaGroup group = new JpaGroup("sudo", org1, "Sudo", "Sudo group",
+            Collections.set(new JpaRole(SecurityConstants.GLOBAL_SUDO_ROLE, org1)), new HashSet<>());
+    provider.addGroup(group);
+    assertNotNull(provider.loadGroup(group.getGroupId(), org1.getId()));
+    return group;
+  }
+
+  private void setCurrentUser(String username, String... roles) {
+    Set<JpaRole> userRoles = new HashSet<>();
+    for (String role : roles) {
+      userRoles.add(new JpaRole(role, org1));
+    }
+    JpaUser user = new JpaUser(username, "pass1", org1, username, username + "@localhost", "opencast", true,
+            userRoles);
+    SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
+    EasyMock.expect(securityService.getUser()).andReturn(user).anyTimes();
+    EasyMock.expect(securityService.getOrganization()).andReturn(org1).anyTimes();
+    EasyMock.replay(securityService);
+    provider.setSecurityService(securityService);
   }
 }
