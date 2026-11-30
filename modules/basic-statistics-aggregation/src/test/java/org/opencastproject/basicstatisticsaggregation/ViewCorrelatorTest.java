@@ -26,20 +26,32 @@ import org.opencastproject.basicstatistics.EventPayload;
 import org.opencastproject.basicstatistics.EventType;
 import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatistics.RawEvent;
+import org.opencastproject.opensearch.index.OpenSearchIndex;
+import org.opencastproject.opensearch.index.objects.event.Event;
+import org.opencastproject.security.api.DefaultOrganization;
+import org.opencastproject.security.api.Organization;
+import org.opencastproject.security.api.OrganizationDirectoryService;
+import org.opencastproject.security.api.User;
 
+import org.easymock.EasyMock;
 import org.junit.Test;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Covers:
  * - a normal play/watch/fetch session becomes exactly one view with matching watchtime
  * - a session replaying the same item several times in a day is capped at 4 counted views
- * - a fetch preceding its play within the allowed clock skew still counts
- * - a session spanning midnight splits its view and watchtime correctly across both days.
+ * - a fetch preceding its play within the allowed clock skew still counts, and one beyond it does not
+ * - a session spanning midnight splits its view and watchtime correctly across both days
+ * - a watched event's claimed time is capped relative to the real elapsed time since the last one
+ * - watched/fetch events with no matching play are ignored rather than attributed to the wrong group
+ * - independent sessions on the same day are counted separately, never merged into one
+ * - a short video lowers the view threshold below the default 30s floor.
  */
 public class ViewCorrelatorTest {
 
@@ -145,6 +157,109 @@ public class ViewCorrelatorTest {
     // ... but watchtime keeps accumulating for the fifth, uncounted play too.
     assertEquals(35, result.getWatchtime()[4]);
     assertEquals(5 * 35L, Arrays.stream(result.getWatchtime()).sum());
+  }
+
+  /** A single watched event's claimed time is capped at WATCHED_EVENT_RATE_CAP times the real elapsed time. */
+  @Test
+  public void watchedTimeIsCappedRelativeToElapsedTime() {
+    long session = 1L;
+    Instant play = Instant.parse("2026-01-15T10:00:00Z");
+
+    List<RawEvent> events = new ArrayList<>();
+    events.add(event(session, EventType.VIDEO_PLAY, play, null));
+    events.add(event(session, EventType.FETCH_FILE, play.plusSeconds(5), null));
+    // Claims 1000s watched, but only 10s of real time passed since play: capped at 10 * 2.5 = 25s.
+    events.add(event(session, EventType.VIDEO_WATCHED, play.plusSeconds(10), watchedPayload(0, 1_000_000)));
+
+    HourlyBuckets result = ViewCorrelator.correlate(events, DAY_START, ORGANIZATION, ITEM_ID, DURATION_LOOKUP);
+
+    assertEquals(25, result.getWatchtime()[10]);
+  }
+
+  /** A fetch preceding its play by more than ALLOWED_CLOCK_SKEW never gets attributed to that play's group. */
+  @Test
+  public void fetchPrecedingItsPlayBeyondClockSkewDoesNotCount() {
+    long session = 1L;
+    Instant play = Instant.parse("2026-01-15T10:00:35Z");
+
+    List<RawEvent> events = new ArrayList<>();
+    // 35s before play: just outside the 30s allowed clock skew.
+    events.add(event(session, EventType.FETCH_FILE, play.minusSeconds(35), null));
+    events.add(event(session, EventType.VIDEO_PLAY, play, null));
+    events.add(event(session, EventType.VIDEO_WATCHED, play.plusSeconds(40), watchedPayload(0, 35_000)));
+
+    HourlyBuckets result = ViewCorrelator.correlate(events, DAY_START, ORGANIZATION, ITEM_ID, DURATION_LOOKUP);
+
+    // Without a matching fetch, the group counts neither as a view nor contributes any watchtime.
+    assertEquals(0, Arrays.stream(result.getViews()).sum());
+    assertEquals(0, Arrays.stream(result.getWatchtime()).sum());
+  }
+
+  /** Watched/fetch events with no play in the processed range (e.g. the play fell outside the margin) are ignored. */
+  @Test
+  public void watchedAndFetchEventsWithNoPlayAreIgnored() {
+    long session = 1L;
+    Instant timestamp = Instant.parse("2026-01-15T10:00:00Z");
+
+    List<RawEvent> events = new ArrayList<>();
+    events.add(event(session, EventType.FETCH_FILE, timestamp, null));
+    events.add(event(session, EventType.VIDEO_WATCHED, timestamp.plusSeconds(5), watchedPayload(0, 35_000)));
+
+    HourlyBuckets result = ViewCorrelator.correlate(events, DAY_START, ORGANIZATION, ITEM_ID, DURATION_LOOKUP);
+
+    assertEquals(0, Arrays.stream(result.getViews()).sum());
+    assertEquals(0, Arrays.stream(result.getWatchtime()).sum());
+  }
+
+  /** Two unrelated sessions on the same day must each be counted on their own, not merged together. */
+  @Test
+  public void differentSessionsAreCountedIndependently() {
+    Instant play1 = Instant.parse("2026-01-15T09:00:00Z");
+    Instant play2 = Instant.parse("2026-01-15T14:00:00Z");
+
+    List<RawEvent> events = new ArrayList<>();
+    events.add(event(1L, EventType.VIDEO_PLAY, play1, null));
+    events.add(event(1L, EventType.FETCH_FILE, play1.plusSeconds(5), null));
+    events.add(event(1L, EventType.VIDEO_WATCHED, play1.plusSeconds(40), watchedPayload(0, 35_000)));
+
+    events.add(event(2L, EventType.VIDEO_PLAY, play2, null));
+    events.add(event(2L, EventType.FETCH_FILE, play2.plusSeconds(5), null));
+    events.add(event(2L, EventType.VIDEO_WATCHED, play2.plusSeconds(40), watchedPayload(0, 35_000)));
+
+    HourlyBuckets result = ViewCorrelator.correlate(events, DAY_START, ORGANIZATION, ITEM_ID, DURATION_LOOKUP);
+
+    assertEquals(2, Arrays.stream(result.getViews()).sum());
+    assertEquals(1, result.getViews()[9]);
+    assertEquals(1, result.getViews()[14]);
+  }
+
+  /** A short video's "70% of length" rule can push the view threshold below the default 30s floor. */
+  @Test
+  public void shortVideoUsesLowerViewThreshold() throws Exception {
+    long session = 1L;
+    Instant play = Instant.parse("2026-01-15T10:00:00Z");
+
+    OrganizationDirectoryService organizationDirectoryService =
+        EasyMock.createMock(OrganizationDirectoryService.class);
+    EasyMock.expect(organizationDirectoryService.getOrganization(ORGANIZATION)).andReturn(new DefaultOrganization());
+    OpenSearchIndex index = EasyMock.createMock(OpenSearchIndex.class);
+    Event shortVideo = new Event(ITEM_ID, ORGANIZATION);
+    // 20s video: 70% of it (14s) is below the 30s floor, so 14s becomes the threshold.
+    shortVideo.setDuration(20_000);
+    EasyMock.expect(index.getEvent(EasyMock.eq(ITEM_ID), EasyMock.anyObject(Organization.class),
+        EasyMock.anyObject(User.class))).andReturn(Optional.of(shortVideo));
+    EasyMock.replay(organizationDirectoryService, index);
+    DurationLookup shortVideoDurationLookup = new DurationLookup(index, organizationDirectoryService, "system-user");
+
+    List<RawEvent> events = new ArrayList<>();
+    events.add(event(session, EventType.VIDEO_PLAY, play, null));
+    events.add(event(session, EventType.FETCH_FILE, play.plusSeconds(5), null));
+    // 15s claimed: below the default 30s floor, but above this short video's 14s threshold.
+    events.add(event(session, EventType.VIDEO_WATCHED, play.plusSeconds(10), watchedPayload(0, 15_000)));
+
+    HourlyBuckets result = ViewCorrelator.correlate(events, DAY_START, ORGANIZATION, ITEM_ID, shortVideoDurationLookup);
+
+    assertEquals(1, Arrays.stream(result.getViews()).sum());
   }
 
   private static RawEvent event(long session, EventType eventType, Instant timestamp, String payload) {
