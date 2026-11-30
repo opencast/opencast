@@ -50,7 +50,9 @@ import java.util.Optional;
  * - a session spanning midnight splits its view and watchtime correctly across both days
  * - a watched event's claimed time is capped relative to the real elapsed time since the last one
  * - watched/fetch events with no matching play are ignored rather than attributed to the wrong group
- * - independent sessions on the same day are counted separately, never merged into one
+ * - a play with watched time but no fetch at all never counts as a view or contributes watchtime
+ * - independent sessions on the same day are counted separately, never merged into one, and never share
+ *   fetch state or their own 4-view daily cap
  * - a short video lowers the view threshold below the default 30s floor.
  */
 public class ViewCorrelatorTest {
@@ -231,6 +233,47 @@ public class ViewCorrelatorTest {
     assertEquals(2, Arrays.stream(result.getViews()).sum());
     assertEquals(1, result.getViews()[9]);
     assertEquals(1, result.getViews()[14]);
+  }
+
+  /** A play with watched time but no fetch at all must not count as a view or contribute any watchtime. */
+  @Test
+  public void sessionWithoutAnyFetchIsIgnored() {
+    long session = 1L;
+    Instant play = Instant.parse("2026-01-15T10:00:00Z");
+
+    List<RawEvent> events = new ArrayList<>();
+    events.add(event(session, EventType.VIDEO_PLAY, play, null));
+    events.add(event(session, EventType.VIDEO_WATCHED, play.plusSeconds(40), watchedPayload(0, 35_000)));
+
+    HourlyBuckets result = ViewCorrelator.correlate(events, DAY_START, ORGANIZATION, ITEM_ID, DURATION_LOOKUP);
+
+    assertEquals(0, Arrays.stream(result.getViews()).sum());
+    assertEquals(0, Arrays.stream(result.getWatchtime()).sum());
+  }
+
+  /** Each session's fetch state and 4-view daily cap is its own; neither ever leaks into another session's. */
+  @Test
+  public void sessionsDoNotShareFetchStateOrTheirDailyViewCap() {
+    List<RawEvent> events = new ArrayList<>();
+
+    // Session 1: five qualifying plays in one day, capped at its own 4 counted views.
+    for (int hour = 0; hour < 5; hour++) {
+      Instant play = Instant.parse(String.format("2026-01-15T%02d:00:00Z", hour));
+      events.add(event(1L, EventType.VIDEO_PLAY, play, null));
+      events.add(event(1L, EventType.FETCH_FILE, play.plusSeconds(5), null));
+      events.add(event(1L, EventType.VIDEO_WATCHED, play.plusSeconds(40), watchedPayload(0, 35_000)));
+    }
+
+    // Session 2: a single play, deliberately with no fetch of its own.
+    Instant session2Play = Instant.parse("2026-01-15T20:00:00Z");
+    events.add(event(2L, EventType.VIDEO_PLAY, session2Play, null));
+    events.add(event(2L, EventType.VIDEO_WATCHED, session2Play.plusSeconds(40), watchedPayload(0, 35_000)));
+
+    HourlyBuckets result = ViewCorrelator.correlate(events, DAY_START, ORGANIZATION, ITEM_ID, DURATION_LOOKUP);
+
+    // Session 1's cap stays at 4, and session 1's fetches never leak over to count for session 2's fetch-less play.
+    assertEquals(4, Arrays.stream(result.getViews()).sum());
+    assertEquals(0, result.getViews()[20]);
   }
 
   /** A short video's "70% of length" rule can push the view threshold below the default 30s floor. */
