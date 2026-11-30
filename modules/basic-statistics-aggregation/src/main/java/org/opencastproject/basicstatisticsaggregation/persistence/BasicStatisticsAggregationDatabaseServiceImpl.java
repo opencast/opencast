@@ -110,14 +110,7 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
   public void updateAggregatedEvent(AggregatedEvent event) throws BasicStatisticsAggregationDatabaseException {
     try {
       db.execTx(em -> {
-        AggregatedEvent existing = findByDay(em, event.getOrganization(), event.getItemType(), event.getItemId(),
-            event.getDay());
-        if (existing == null) {
-          em.persist(event);
-        } else {
-          existing.setViews(event.getViews());
-          existing.setWatchtime(event.getWatchtime());
-        }
+        persistEvent(em, event);
       });
     } catch (Exception e) {
       throw new BasicStatisticsAggregationDatabaseException("Could not persist aggregated event", e);
@@ -129,25 +122,9 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
           throws BasicStatisticsAggregationDatabaseException {
     try {
       db.execTx(em -> {
-        AggregatedEvent existingEvent = findByDay(em, event.getOrganization(), event.getItemType(),
-            event.getItemId(), event.getDay());
-        if (existingEvent == null) {
-          em.persist(event);
-        } else {
-          existingEvent.setViews(event.getViews());
-          existingEvent.setWatchtime(event.getWatchtime());
-        }
-
-        AggregatedTotal total = findTotal(em, event.getOrganization(), event.getItemType(), event.getItemId());
-        if (total == null) {
-          total = new AggregatedTotal(event.getOrganization(), event.getItemType(), event.getItemId());
-          total.setTotalViews(viewsDelta);
-          total.setTotalWatchtime(watchtimeDelta);
-          em.persist(total);
-        } else {
-          total.setTotalViews(total.getTotalViews() + viewsDelta);
-          total.setTotalWatchtime(total.getTotalWatchtime() + watchtimeDelta);
-        }
+        persistEvent(em, event);
+        applyTotalDelta(em, event.getOrganization(), event.getItemType(), event.getItemId(), viewsDelta,
+            watchtimeDelta);
       });
     } catch (Exception e) {
       throw new BasicStatisticsAggregationDatabaseException("Could not persist aggregated event and total", e);
@@ -172,16 +149,7 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
       long watchtimeDelta) throws BasicStatisticsAggregationDatabaseException {
     try {
       db.execTx(em -> {
-        AggregatedTotal total = findTotal(em, organization, itemType, itemId);
-        if (total == null) {
-          total = new AggregatedTotal(organization, itemType, itemId);
-          total.setTotalViews(viewsDelta);
-          total.setTotalWatchtime(watchtimeDelta);
-          em.persist(total);
-        } else {
-          total.setTotalViews(total.getTotalViews() + viewsDelta);
-          total.setTotalWatchtime(total.getTotalWatchtime() + watchtimeDelta);
-        }
+        applyTotalDelta(em, organization, itemType, itemId, viewsDelta, watchtimeDelta);
       });
     } catch (Exception e) {
       throw new BasicStatisticsAggregationDatabaseException("Could not update aggregated total", e);
@@ -218,6 +186,33 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
     }
   }
 
+  /** Finds the existing day, if any, and makes {@code event}'s values its new values. */
+  private void persistEvent(EntityManager em, AggregatedEvent event) {
+    AggregatedEvent existing = findByDay(em, event.getOrganization(), event.getItemType(), event.getItemId(),
+        event.getDay());
+    if (existing == null) {
+      em.persist(event);
+    } else {
+      existing.setViews(event.getViews());
+      existing.setWatchtime(event.getWatchtime());
+    }
+  }
+
+  /** Finds the existing total, if any, and adds the given deltas to it, creating it first if necessary. */
+  private void applyTotalDelta(EntityManager em, String organization, ItemType itemType, String itemId,
+      long viewsDelta, long watchtimeDelta) {
+    AggregatedTotal total = findTotal(em, organization, itemType, itemId);
+    if (total == null) {
+      total = new AggregatedTotal(organization, itemType, itemId);
+      total.setTotalViews(viewsDelta);
+      total.setTotalWatchtime(watchtimeDelta);
+      em.persist(total);
+    } else {
+      total.setTotalViews(total.getTotalViews() + viewsDelta);
+      total.setTotalWatchtime(total.getTotalWatchtime() + watchtimeDelta);
+    }
+  }
+
   private AggregatedEvent findByDay(EntityManager em, String organization, ItemType itemType, String itemId,
       LocalDate day) {
     TypedQuery<AggregatedEvent> query = em.createNamedQuery("AggregatedEvent.findByDay", AggregatedEvent.class);
@@ -225,6 +220,7 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
     query.setParameter("itemType", itemType);
     query.setParameter("itemId", itemId);
     query.setParameter("day", day);
+    query.setMaxResults(1);
     List<AggregatedEvent> results = query.getResultList();
     return results.isEmpty() ? null : results.get(0);
   }
@@ -234,6 +230,7 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
     query.setParameter("organization", organization);
     query.setParameter("itemType", itemType);
     query.setParameter("itemId", itemId);
+    query.setMaxResults(1);
     List<AggregatedTotal> results = query.getResultList();
     return results.isEmpty() ? null : results.get(0);
   }
