@@ -36,13 +36,13 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
-import org.quartz.Job;
 import org.quartz.JobDetail;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.quartz.SimpleTrigger;
+import org.quartz.StatefulJob;
 import org.quartz.impl.StdSchedulerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -282,7 +282,8 @@ public class BasicStatisticsAggregationService {
   private record ItemDay(String organization, ItemType itemType, String itemId, LocalDate day) {
   }
 
-  public static class AggregationTickJob implements Job {
+  /** {@code StatefulJob}: Quartz never runs two ticks of this job at once, even if one overruns the interval. */
+  public static class AggregationTickJob implements StatefulJob {
     @Override
     public void execute(JobExecutionContext context) throws JobExecutionException {
       BasicStatisticsAggregationService service =
