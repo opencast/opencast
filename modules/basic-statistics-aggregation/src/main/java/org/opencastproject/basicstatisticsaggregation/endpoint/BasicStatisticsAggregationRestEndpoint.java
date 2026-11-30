@@ -59,6 +59,7 @@ import javax.ws.rs.Path;
 import javax.ws.rs.PathParam;
 import javax.ws.rs.Produces;
 import javax.ws.rs.QueryParam;
+import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 
@@ -113,11 +114,6 @@ public class BasicStatisticsAggregationRestEndpoint {
       })
   public Response getTotal(@PathParam("itemType") String itemTypeParam, @QueryParam("itemId") String itemId) {
     ItemType itemType = parseItemType(itemTypeParam);
-    if (itemType == null) {
-      return Response.status(Response.Status.BAD_REQUEST)
-          .entity("Unknown itemType '" + itemTypeParam + "'")
-          .build();
-    }
     if (itemId == null || itemId.isBlank()) {
       return Response.status(Response.Status.BAD_REQUEST)
           .entity("itemId is required")
@@ -169,11 +165,6 @@ public class BasicStatisticsAggregationRestEndpoint {
   public Response getDailyStats(@PathParam("itemType") String itemTypeParam, @QueryParam("itemId") String itemId,
       @QueryParam("from") String fromParam, @QueryParam("to") String toParam) {
     ItemType itemType = parseItemType(itemTypeParam);
-    if (itemType == null) {
-      return Response.status(Response.Status.BAD_REQUEST)
-          .entity("Unknown itemType '" + itemTypeParam + "'")
-          .build();
-    }
     if (itemId == null || itemId.isBlank()) {
       return Response.status(Response.Status.BAD_REQUEST)
           .entity("itemId is required")
@@ -284,16 +275,16 @@ public class BasicStatisticsAggregationRestEndpoint {
   }
 
   /**
-   * @return the parsed {@link ItemType}, or {@code null} if {@code itemTypeParam} doesn't match one
+   * @return the parsed {@link ItemType}
+   * @throws WebApplicationException with a BAD_REQUEST response if {@code itemTypeParam} doesn't match one
    */
   private static ItemType parseItemType(String itemTypeParam) {
-    if (itemTypeParam == null) {
-      return null;
-    }
     try {
       return ItemType.valueOf(itemTypeParam.toUpperCase());
-    } catch (IllegalArgumentException e) {
-      return null;
+    } catch (IllegalArgumentException | NullPointerException e) {
+      throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
+          .entity("Unknown itemType '" + itemTypeParam + "'")
+          .build());
     }
   }
 
