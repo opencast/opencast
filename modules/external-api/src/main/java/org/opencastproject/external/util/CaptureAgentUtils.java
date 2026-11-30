@@ -83,7 +83,11 @@ public final class CaptureAgentUtils {
     config.add("stream", streamCapabilities);
 
     JsonArray inputs = new JsonArray();
-    agent.getInputs().forEach(inputs::add);
+    // This is what 1.x agents expect
+    agent.getInputs().stream().filter(Predicate.not(String::isBlank)).forEach(inputs::add);
+    json.add("inputs", inputs);
+
+    // Everything below this is 2.x agent stuff
     config.add(JSON_KEY_INPUTS, inputs);
 
     Gson gson = new Gson();

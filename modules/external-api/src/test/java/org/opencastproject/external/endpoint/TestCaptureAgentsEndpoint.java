@@ -46,6 +46,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import javax.ws.rs.Path;
@@ -113,6 +114,8 @@ public class TestCaptureAgentsEndpoint extends CaptureAgentsEndpoint {
     result.put(JSON_KEY_AGENT_ID, agent.getName());
     result.put(JSON_KEY_STATUS, agent.getState());
     result.put(JSON_KEY_URL, agent.getUrl());
+
+    // This is 2.x shape, aside from the caveat below.
     result.put(JSON_KEY_VENDOR, agent.getVendor());
     result.put(JSON_KEY_MODEL, agent.getModel());
     result.put(JSON_KEY_HARDWARE, agent.getHardware());
@@ -130,8 +133,10 @@ public class TestCaptureAgentsEndpoint extends CaptureAgentsEndpoint {
     config.put(JSON_KEY_STREAM, stream);
 
     JSONArray inputs = new JSONArray();
-    inputs.addAll(agent.getInputs());
+    agent.getInputs().stream().filter(Predicate.not(String::isBlank)).forEach(inputs::add);
     config.put(JSON_KEY_INPUTS, inputs);
+    // NB: This is at the top level to preserve the shape for 1.x agents
+    result.put(JSON_KEY_INPUTS, inputs);
 
     JSONArray streamConfigs = new JSONArray();
     streamConfigs.addAll(agent.streamConfigurations());
