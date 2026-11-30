@@ -25,10 +25,16 @@ package org.opencastproject.basicstatisticsaggregation;
  */
 public final class HourlyBuckets {
 
+  /** The number of hourly buckets a day is split into. */
+  public static final int HOURS_PER_DAY = 24;
+
   private final int[] views;
   private final long[] watchtime;
 
   public HourlyBuckets(int[] views, long[] watchtime) {
+    if (views.length != HOURS_PER_DAY || watchtime.length != HOURS_PER_DAY) {
+      throw new IllegalArgumentException("views and watchtime must each have " + HOURS_PER_DAY + " elements");
+    }
     this.views = views;
     this.watchtime = watchtime;
   }

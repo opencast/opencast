@@ -87,12 +87,12 @@ public class AggregatedEvent {
   /** views[h] = number of views that started in hour h (0-23) of {@link #day} */
   @Convert(converter = IntArrayConverter.class)
   @Column(name = "views", nullable = false, columnDefinition = "TEXT")
-  private int[] views = new int[24];
+  private int[] views = new int[HourlyBuckets.HOURS_PER_DAY];
 
   /** watchtime[h] = seconds watched in hour h (0-23) of {@link #day} */
   @Convert(converter = LongArrayConverter.class)
   @Column(name = "watchtime", nullable = false, columnDefinition = "TEXT")
-  private long[] watchtime = new long[24];
+  private long[] watchtime = new long[HourlyBuckets.HOURS_PER_DAY];
 
   public AggregatedEvent() {
   }
@@ -145,6 +145,9 @@ public class AggregatedEvent {
   }
 
   public void setViews(int[] views) {
+    if (views.length != HourlyBuckets.HOURS_PER_DAY) {
+      throw new IllegalArgumentException("views must have " + HourlyBuckets.HOURS_PER_DAY + " elements");
+    }
     this.views = views;
   }
 
@@ -153,6 +156,9 @@ public class AggregatedEvent {
   }
 
   public void setWatchtime(long[] watchtime) {
+    if (watchtime.length != HourlyBuckets.HOURS_PER_DAY) {
+      throw new IllegalArgumentException("watchtime must have " + HourlyBuckets.HOURS_PER_DAY + " elements");
+    }
     this.watchtime = watchtime;
   }
 }
