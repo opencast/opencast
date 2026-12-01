@@ -1134,8 +1134,8 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
         return Response.ok(new JaxbWorkflowInstance(workflow)).build();
       }
       return Response.serverError().status(Status.BAD_REQUEST).build();
-    } catch (IllegalArgumentException e) {
-      return badRequest(e.getMessage(), e);
+    } catch (IllegalArgumentException | UnauthorizedException e) {
+      return refused(e);
     } catch (IllegalStateException e) {
       return Response.status(Status.CONFLICT).entity(e.getMessage()).build();
     } catch (Exception e) {
@@ -1341,6 +1341,10 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
       logger.warn("Unable to ingest mediapackage: {}", e.getMessage());
       return Response.serverError().status(Status.BAD_REQUEST).build();
     } catch (Exception e) {
+      final Response refused = refused(e);
+      if (refused != null) {
+        return refused;
+      }
       logger.warn("Unable to ingest mediapackage", e);
       return Response.serverError().status(Status.INTERNAL_SERVER_ERROR).build();
     } finally {
@@ -1482,6 +1486,10 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
       return Response.ok(XmlWorkflowParser.toXml(workflow)).build();
 
     } catch (Exception e) {
+      final Response refused = refused(e);
+      if (refused != null) {
+        return refused;
+      }
       Throwable cause = e.getCause();
       if (cause instanceof NotFoundException) {
         return badRequest("Could not retrieve all media package elements", e);
@@ -1566,6 +1574,8 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
     try {
       ingestService.schedule(mp, wdID, wfConfig);
       return Response.status(Status.CREATED).build();
+    } catch (IllegalArgumentException e) {
+      return refused(e);
     } catch (IngestException e) {
       return Response.status(Status.BAD_REQUEST).entity(e.getMessage()).build();
     } catch (SchedulerConflictException e) {
@@ -1662,6 +1672,28 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
     return Response.status(Status.BAD_REQUEST)
         .entity(message)
         .build();
+  }
+
+  /**
+   * The response to a request the ingest service has refused, as opposed to one it failed to process: the media
+   * package is not acceptable, eg because of where its elements are located, or the user may not modify the event it
+   * is ingested for. Clients can tell these from a failure of the server, which is worth trying again.
+   *
+   * @param e
+   *          the exception thrown by the ingest service
+   * @return 400 BAD REQUEST or 403 FORBIDDEN, or <code>null</code> if the request has not been refused
+   */
+  private Response refused(final Exception e) {
+    // Methods of the ingest service which do not declare the exception hand it on as the cause of this one
+    final Throwable unauthorized = e instanceof IllegalStateException ? e.getCause() : e;
+    if (unauthorized instanceof UnauthorizedException) {
+      logger.debug("Refused ingest", e);
+      return Response.status(Status.FORBIDDEN).entity(unauthorized.getMessage()).build();
+    }
+    if (e instanceof IllegalArgumentException) {
+      return badRequest(e.getMessage(), e);
+    }
+    return null;
   }
 
   @Override

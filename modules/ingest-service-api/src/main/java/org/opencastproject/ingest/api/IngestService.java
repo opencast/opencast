@@ -401,9 +401,11 @@ public interface IngestService extends JobProducer {
    *           if an unexpected error occurs
    * @throws NotFoundException
    *           if the workflow defintion can't be found
+   * @throws UnauthorizedException
+   *           if the identifier is that of an existing event which the current user may not modify
    */
   WorkflowInstance ingestWithIdentifier(MediaPackage mediaPackage, String identifier, String workflowDefinitionID,
-          Map<String, String> properties) throws IngestException, NotFoundException;
+          Map<String, String> properties) throws IngestException, NotFoundException, UnauthorizedException;
 
   /**
    * Ingests the mediapackage and starts the workflow as defined by <code>workflowDefinitionID</code>. The properties
