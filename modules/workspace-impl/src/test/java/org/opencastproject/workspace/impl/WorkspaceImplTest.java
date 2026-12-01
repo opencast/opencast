@@ -25,6 +25,7 @@ import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.expect;
 
 import org.opencastproject.security.api.Organization;
+import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClient;
 import org.opencastproject.serviceregistry.api.ServiceRegistration;
@@ -66,7 +67,9 @@ import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import javax.servlet.http.HttpServletResponse;
 
@@ -603,6 +606,74 @@ public class WorkspaceImplTest {
         "http://localhost:8081/files/mediapackage/mp/el/a.txt",
         "https://localhost/files/mediapackage/mp/el/a.txt",
         "http://www.example.org/files/mediapackage/mp/el/a.txt",
+    }) {
+      Assertions.assertFalse(workspace.isOpencastFile(URI.create(location)), location);
+    }
+  }
+
+  private static Organization organization(Map<String, String> properties) {
+    final Organization organization = EasyMock.createNiceMock(Organization.class);
+    expect(organization.getServers()).andReturn(Collections.emptyMap()).anyTimes();
+    expect(organization.getProperties()).andReturn(properties).anyTimes();
+    EasyMock.replay(organization);
+    return organization;
+  }
+
+  /**
+   * The files of an organization may be served from URLs of its own. Those of all organizations count as Opencast's
+   * own files, whatever the organization the locations have been determined for.
+   */
+  @Test
+  public void testOpencastFilesOfOrganizations() throws Exception {
+    prepareDownloads(EasyMock.createNiceMock(TrustedHttpClient.class));
+
+    final ServiceRegistration assetManager = EasyMock.createNiceMock(ServiceRegistration.class);
+    expect(assetManager.getHost()).andReturn("http://localhost:8080").anyTimes();
+    expect(assetManager.getPath()).andReturn("/assets").anyTimes();
+    final ServiceRegistration repository = EasyMock.createNiceMock(ServiceRegistration.class);
+    expect(repository.getHost()).andReturn("http://localhost:8080").anyTimes();
+    expect(repository.getPath()).andReturn("/files").anyTimes();
+    final ServiceRegistry serviceRegistry = EasyMock.createNiceMock(ServiceRegistry.class);
+    expect(serviceRegistry.getHostRegistrations()).andReturn(List.of()).anyTimes();
+    expect(serviceRegistry.getServiceRegistrationsByType("org.opencastproject.assetmanager"))
+        .andReturn(List.of(assetManager)).anyTimes();
+    expect(serviceRegistry.getServiceRegistrationsByType(WorkingFileRepository.SERVICE_TYPE))
+        .andReturn(List.of(repository)).anyTimes();
+    final OrganizationDirectoryService organizations = EasyMock.createNiceMock(OrganizationDirectoryService.class);
+    expect(organizations.getOrganizations()).andReturn(List.of(
+        organization(Map.of(
+            "org.opencastproject.file.repo.url", "http://a-files.example.org:8080",
+            "org.opencastproject.admin.ui.url", "https://a-admin.example.org")),
+        organization(Map.of(
+            "org.opencastproject.file.repo.url", "http://b-files.example.org",
+            "org.opencastproject.assetmanager.url", "https://b-assets.example.org",
+            "org.opencastproject.admin.ui.url", "https://b-admin.example.org")))).anyTimes();
+    EasyMock.replay(assetManager, repository, serviceRegistry, organizations);
+    workspace.setServiceRegistry(serviceRegistry);
+    workspace.setOrganizationDirectoryService(organizations);
+
+    for (String location : new String[] {
+        "http://localhost:8080/files/mediapackage/mp/el/a.txt",
+        "http://localhost:8080/assets/assets/mp/el/0/a.txt",
+        "http://a-files.example.org:8080/files/mediapackage/mp/el/a.txt",
+        "http://b-files.example.org/files/collection/c/a.txt",
+        "https://a-admin.example.org/assets/assets/mp/el/0/a.txt",
+        "https://b-assets.example.org/assets/assets/mp/el/0/a.txt",
+    }) {
+      Assertions.assertTrue(workspace.isOpencastFile(URI.create(location)), location);
+    }
+
+    for (String location : new String[] {
+        // Other endpoints of these hosts
+        "https://a-admin.example.org/admin-ng/users/users.json",
+        "https://a-admin.example.org/assets/episode/mp",
+        "https://a-admin.example.org/files/mediapackage/mp/el/a.txt",
+        "http://a-files.example.org:8080/assets/assets/mp/el/0/a.txt",
+        // The asset manager of this organization has a URL of its own
+        "https://b-admin.example.org/assets/assets/mp/el/0/a.txt",
+        // Another port or scheme
+        "http://a-files.example.org/files/mediapackage/mp/el/a.txt",
+        "http://b-assets.example.org/assets/assets/mp/el/0/a.txt",
     }) {
       Assertions.assertFalse(workspace.isOpencastFile(URI.create(location)), location);
     }

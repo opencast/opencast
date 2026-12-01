@@ -679,9 +679,13 @@ public final class WorkspaceImpl implements Workspace {
       }
       locations.add(toFileLocation(downloadUrl, ""));
       if (serviceRegistry != null) {
-        // The working file repositories of the other nodes, and the files of the asset manager
-        addFileLocations(locations, WorkingFileRepository.SERVICE_TYPE, "");
-        addFileLocations(locations, ASSET_MANAGER_SERVICE_TYPE, ASSET_MANAGER_FILES_PATH);
+        // The working file repositories of the other nodes, and the files of the asset manager. Both may be served
+        // from a URL of its own for an organization. The locations are those of all organizations, as they are
+        // remembered for the requests of any of them.
+        addFileLocations(locations, WorkingFileRepository.SERVICE_TYPE, "",
+            UrlFetchGuard.getWorkingFileRepositoryUrls(organizationDirectoryService));
+        addFileLocations(locations, ASSET_MANAGER_SERVICE_TYPE, ASSET_MANAGER_FILES_PATH,
+            UrlFetchGuard.getAssetManagerUrls(organizationDirectoryService));
       }
       locations.remove(null);
       opencastFileLocations = locations;
@@ -691,7 +695,12 @@ public final class WorkspaceImpl implements Workspace {
     return opencastFileLocations;
   }
 
-  private void addFileLocations(Set<String> locations, String serviceType, String subPath) {
+  /**
+   * Add the locations of the files of a service: below the path of the service on the nodes it is registered at, and
+   * below the same path of the URLs the organizations serve it from.
+   */
+  private void addFileLocations(Set<String> locations, String serviceType, String subPath,
+          Set<String> organizationUrls) {
     try {
       final List<ServiceRegistration> registrations = serviceRegistry.getServiceRegistrationsByType(serviceType);
       if (registrations == null) {
@@ -699,6 +708,9 @@ public final class WorkspaceImpl implements Workspace {
       }
       for (ServiceRegistration registration : registrations) {
         locations.add(toFileLocation(UrlSupport.concat(registration.getHost(), registration.getPath()), subPath));
+        for (String url : organizationUrls) {
+          locations.add(toFileLocation(UrlSupport.concat(url, registration.getPath()), subPath));
+        }
       }
     } catch (ServiceRegistryException e) {
       // Leave them out rather than authenticating requests to locations which could not be verified
