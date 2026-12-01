@@ -1,0 +1,13 @@
+When Opencast downloads the file of a media package element, it now signs the request only for
+its own file locations: the working file repository, the asset manager and the download server
+configured as ``org.opencastproject.download.url``. Downloads from other URLs are no longer signed,
+even if a URL signing key matches them.
+
+The location of a file may come from a media package a user handed in. Signing a request for
+whatever location a key matches would let such a user have Opencast download a file protected by
+stream security on their behalf.
+
+If workflows need to download files from another server protected by stream security, serve those
+files from the configured download URL.
+
+No database schema or search index changes.
