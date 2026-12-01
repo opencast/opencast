@@ -1,0 +1,7 @@
+Anonymous users opening protected `index.html` pages, e.g. of the editor or Studio, are now redirected to the login
+page again instead of getting an HTTP 403 error ([#8368](https://github.com/opencast/opencast/issues/8368)).
+
+If you maintain your own security configuration in `etc/security/`, change the entry `**/index.html` in the list
+`redirectingPathPatterns` to `/**/index.html`.
+
+There are no database schema or search index changes.
