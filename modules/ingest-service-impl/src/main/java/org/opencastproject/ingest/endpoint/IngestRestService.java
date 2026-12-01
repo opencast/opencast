@@ -97,6 +97,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -956,6 +957,9 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
       int seriesDCCatalogNumber = 0;
       int episodeDCCatalogNumber = 0;
       boolean hasMedia = false;
+      // The identifier the request asks for. The media package keeps the one it has been created with until it is
+      // ingested, since that is where its elements are stored.
+      String requestedId = null;
       if (ServletFileUpload.isMultipartContent(request)) {
         for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
           FileItemStream item = iter.next();
@@ -983,7 +987,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
             } else if (dcterms.contains(fieldName)) {
               if ("identifier".equals(fieldName)) {
                 /* Use the identifier for the mediapackage */
-                mp.setIdentifier(new IdImpl(value));
+                requestedId = value;
               }
               if (dcc == null) {
                 dcc = dublinCoreService.newInstance();
@@ -1003,7 +1007,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
                 // differently, eg with a redirect to an internal address.
                 for (Catalog catalog : mp.getCatalogs()) {
                   if (!knownCatalogs.contains(catalog.getIdentifier())) {
-                    updateMediaPackageID(mp, catalog);
+                    requestedId = Objects.toString(readMediaPackageID(mp, catalog), requestedId);
                   }
                 }
                 episodeDCCatalogNumber += 1;
@@ -1020,7 +1024,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
                 ingestService.addCatalog(is, fileName, MediaPackageElements.EPISODE, mp);
                 episodeDCCatalogNumber += 1;
                 is.reset();
-                updateMediaPackageID(mp, is);
+                requestedId = Objects.toString(readMediaPackageID(is), requestedId);
               } catch (Exception e) {
                 return badRequest("Could not parse XML Dublin Core catalog", e);
               }
@@ -1052,7 +1056,14 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
               AccessControlList acl;
               try {
                 acl = AccessControlParser.parseAcl(inputStream);
-                inputStream = new ByteArrayInputStream(XACMLUtils.getXacml(mp, acl).getBytes(StandardCharsets.UTF_8));
+                // The policy names the media package it belongs to
+                MediaPackage named = mp;
+                if (requestedId != null) {
+                  named = (MediaPackage) mp.clone();
+                  named.setIdentifier(new IdImpl(requestedId));
+                }
+                inputStream = new ByteArrayInputStream(
+                    XACMLUtils.getXacml(named, acl).getBytes(StandardCharsets.UTF_8));
               } catch (AccessControlParsingException e) {
                 // Couldn't parse this → already XACML. Why again are we using three different formats?
                 logger.debug("Unable to parse ACL, guessing that this is already XACML");
@@ -1118,9 +1129,8 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
           return badRequest("Rejected ingest without episode metadata. At least provide a title.", null);
         }
 
-        WorkflowInstance workflow = (wdID == null)
-            ? ingestService.ingest(mp)
-            : ingestService.ingest(mp, wdID, workflowProperties);
+        WorkflowInstance workflow = ingestService.ingestWithIdentifier(mp, requestedId, wdID,
+            wdID == null ? null : workflowProperties);
         return Response.ok(new JaxbWorkflowInstance(workflow)).build();
       }
       return Response.serverError().status(Status.BAD_REQUEST).build();
@@ -1150,33 +1160,29 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
   }
 
   /**
-   * Try updating the identifier of a mediapackage with the identifier from a episode DublinCore catalog.
+   * Read the identifier an episode DublinCore catalog asks for.
    *
-   * @param mp
-   *          MediaPackage to modify
    * @param is
    *          InputStream containing the episode DublinCore catalog
+   * @return the identifier, or <code>null</code> if the catalog has none
    */
-  private void updateMediaPackageID(MediaPackage mp, InputStream is) throws IOException {
+  private String readMediaPackageID(InputStream is) throws IOException {
     DublinCoreCatalog dc = DublinCores.read(is);
-    EName en = new EName(DublinCore.TERMS_NS_URI, "identifier");
-    String id = dc.getFirst(en);
-    if (id != null) {
-      mp.setIdentifier(new IdImpl(id));
-    }
+    return dc.getFirst(new EName(DublinCore.TERMS_NS_URI, "identifier"));
   }
 
   /**
-   * Try updating the identifier of a mediapackage with the identifier from a episode DublinCore catalog.
+   * Read the identifier an episode DublinCore catalog asks for.
    *
    * @param mp
-   *          MediaPackage to modify
+   *          the media package the catalog has been stored for
    * @param catalog
    *          the episode DublinCore catalog, which the ingest service has just stored in the working file repository
+   * @return the identifier, or <code>null</code> if the catalog has none
    */
-  private void updateMediaPackageID(MediaPackage mp, Catalog catalog) throws IOException, NotFoundException {
+  private String readMediaPackageID(MediaPackage mp, Catalog catalog) throws IOException, NotFoundException {
     try (InputStream in = workingFileRepository.get(mp.getIdentifier().toString(), catalog.getIdentifier())) {
-      updateMediaPackageID(mp, in);
+      return readMediaPackageID(in);
     }
   }
 

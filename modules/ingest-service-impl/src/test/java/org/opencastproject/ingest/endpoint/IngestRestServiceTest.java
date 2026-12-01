@@ -508,6 +508,54 @@ public class IngestRestServiceTest {
     EasyMock.verify(ingestService);
   }
 
+  /**
+   * The elements of a media package are stored under the identifier it has been created with. An identifier the
+   * request asks for must hence not be given to the media package before the ingest service has checked the
+   * locations of its elements.
+   */
+  @Test
+  public void testAddMediaPackageKeepsIdentifierUntilIngest() throws Exception {
+    final String catalog = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        + "<dublincore xmlns=\"http://www.opencastproject.org/xsd/1.0/dublincore/\""
+        + " xmlns:dcterms=\"http://purl.org/dc/terms/\">"
+        + "<dcterms:title>Test</dcterms:title>"
+        + "<dcterms:identifier>requested</dcterms:identifier>"
+        + "</dublincore>";
+    StringBuilder requestBody = new StringBuilder();
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"flavor\"\r\n");
+    requestBody.append("\r\npresenter/source\r\n");
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"BODY\"; filename=\"track.mp4\"\r\n");
+    requestBody.append("Content-Type: video/mp4\r\n");
+    requestBody.append("\r\n");
+    requestBody.append("This is the content of the file\n");
+    requestBody.append("\r\n");
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"episodeDCCatalog\"\r\n");
+    requestBody.append("\r\n");
+    requestBody.append(catalog);
+    requestBody.append("\r\n");
+    requestBody.append("-----1234--\r\n");
+    final HttpServletRequest request = new MockHttpServletRequest(requestBody.toString().getBytes("UTF-8"),
+        "multipart/form-data; boundary=---1234");
+
+    final Capture<MediaPackage> ingested = EasyMock.newCapture();
+    final Capture<String> identifier = EasyMock.newCapture();
+    IngestService ingestService = EasyMock.createNiceMock(IngestService.class);
+    EasyMock.expect(ingestService.createMediaPackage())
+        .andReturn(MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew(new IdImpl("stored")));
+    EasyMock.expect(ingestService.ingestWithIdentifier(EasyMock.capture(ingested), EasyMock.capture(identifier),
+        EasyMock.anyObject(), EasyMock.anyObject())).andReturn(new WorkflowInstance());
+    EasyMock.replay(ingestService);
+    restService.setIngestService(ingestService);
+
+    Response response = restService.addMediaPackage(request);
+    assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    assertEquals("stored", ingested.getValue().getIdentifier().toString());
+    assertEquals("requested", identifier.getValue());
+  }
+
   private HttpServletRequest newMockRequest() throws Exception {
     MediaPackage mp = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew();
     StringBuilder requestBody = new StringBuilder();
