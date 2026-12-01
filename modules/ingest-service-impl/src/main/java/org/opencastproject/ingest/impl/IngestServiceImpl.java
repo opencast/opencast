@@ -299,7 +299,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   protected UrlFetchGuard.HostResolver hostResolver = InetAddress::getAllByName;
 
   /** Opencast's own hosts, which are exempt from the fetch policy */
-  private final OpencastHosts opencastHosts = new OpencastHosts(this::getOpencastAuthorities);
+  private final OpencastHosts opencastHosts = new OpencastHosts(this::addOpencastAuthorities);
 
   /** The configuration key of the URL of the download server */
   private static final String DOWNLOAD_URL_KEY = "org.opencastproject.download.url";
@@ -1120,13 +1120,12 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
    * these are the working file repository and the download server, which may have been given a host name of their
    * own.
    */
-  private Set<String> getOpencastAuthorities() {
-    final Set<String> hosts = UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizationDirectoryService);
+  private boolean addOpencastAuthorities(Set<String> hosts) {
     if (workingFileRepository != null && workingFileRepository.getBaseUri() != null) {
       hosts.add(UrlFetchGuard.getAuthority(workingFileRepository.getBaseUri().toString()));
     }
     hosts.add(UrlFetchGuard.getAuthority(downloadUrl));
-    return hosts;
+    return UrlFetchGuard.addOpencastAuthorities(hosts, serviceRegistry, organizationDirectoryService);
   }
 
   /**

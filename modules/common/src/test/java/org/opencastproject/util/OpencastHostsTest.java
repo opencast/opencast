@@ -82,4 +82,71 @@ public class OpencastHostsTest {
     assertTrue(hosts.test(new HttpHost("localhost", 8080, "http")));
     assertEquals(1, lookups.get());
   }
+
+  /**
+   * Hosts which could not be looked up are still Opencast's own hosts. Those known from before are kept, and looking
+   * them up is tried again soon.
+   */
+  @Test
+  public void testKeepsHostsIfIncomplete() {
+    final AtomicInteger lookups = new AtomicInteger();
+    final AtomicLong now = new AtomicLong(1000L);
+    final OpencastHosts hosts = new OpencastHosts(found -> {
+      switch (lookups.incrementAndGet()) {
+        case 1:
+          found.add("admin.example.org:443");
+          found.add("worker.example.org:443");
+          return true;
+        case 2:
+          // One of the lookups failed
+          found.add("admin.example.org:443");
+          found.add("new.example.org:443");
+          return false;
+        case 3:
+          throw new IllegalStateException("No lookup at all");
+        default:
+          found.add("admin.example.org:443");
+          return true;
+      }
+    }, now::get);
+
+    assertEquals(Set.of("admin.example.org:443", "worker.example.org:443"), hosts.get());
+
+    // The incomplete result adds to what is known
+    now.addAndGet(OpencastHosts.MAX_AGE + 1);
+    final Set<String> known = Set.of("admin.example.org:443", "worker.example.org:443", "new.example.org:443");
+    assertEquals(known, hosts.get());
+    assertEquals(2, lookups.get());
+
+    // It is remembered for a short time only
+    now.addAndGet(OpencastHosts.RETRY_AGE);
+    assertEquals(known, hosts.get());
+    assertEquals(2, lookups.get());
+    now.incrementAndGet();
+    assertEquals(known, hosts.get());
+    assertEquals(3, lookups.get());
+
+    // A complete result replaces what has been kept, and is remembered as long as usual
+    now.addAndGet(OpencastHosts.RETRY_AGE + 1);
+    assertEquals(Set.of("admin.example.org:443"), hosts.get());
+    assertEquals(4, lookups.get());
+    now.addAndGet(OpencastHosts.MAX_AGE);
+    hosts.get();
+    assertEquals(4, lookups.get());
+  }
+
+  @Test
+  public void testIncompleteOnFirstUse() {
+    final AtomicInteger lookups = new AtomicInteger();
+    final AtomicLong now = new AtomicLong(1000L);
+    final OpencastHosts hosts = new OpencastHosts(found -> {
+      found.add("admin.example.org:443");
+      return lookups.incrementAndGet() > 1;
+    }, now::get);
+
+    assertEquals(Set.of("admin.example.org:443"), hosts.get());
+    now.addAndGet(OpencastHosts.RETRY_AGE + 1);
+    assertEquals(Set.of("admin.example.org:443"), hosts.get());
+    assertEquals(2, lookups.get());
+  }
 }
