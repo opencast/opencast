@@ -251,6 +251,20 @@ public class AgentImpl implements Agent {
    * @see org.opencastproject.capture.admin.api.Agent#getCapabilities()
    */
   public Properties getCapabilities() {
+    AgentVersion isVersion = getVersion();
+    if (!isVersion.equals(AgentVersion.VERSION_1)) {
+      Properties properties = new Properties();
+      properties.putAll(capabilitiesProperties);
+      properties.put(AGENT_VERSION, isVersion.toString());
+      return properties;
+    }
+    // if the agent is *not* correctly registering as a 2.x agent, *and* it has a version set, then override it
+    if (capabilitiesProperties.containsKey(AGENT_VERSION)) {
+      Properties properties = new Properties();
+      properties.putAll(capabilitiesProperties);
+      properties.put(AGENT_VERSION, AgentVersion.VERSION_1.toString());
+      return properties;
+    }
     return capabilitiesProperties;
   }
 
@@ -260,6 +274,20 @@ public class AgentImpl implements Agent {
    * @see org.opencastproject.capture.admin.api.Agent#getConfiguration()
    */
   public Properties getConfiguration() {
+    AgentVersion isVersion = getVersion();
+    if (!isVersion.equals(AgentVersion.VERSION_1)) {
+      Properties properties = new Properties();
+      properties.putAll(configurationProperties);
+      properties.put(AGENT_VERSION, isVersion.toString());
+      return properties;
+    }
+    // if the agent is *not* correctly registering as a 2.x agent, *and* it has a version set, then override it
+    if (configurationProperties.containsKey(AGENT_VERSION)) {
+      Properties properties = new Properties();
+      properties.putAll(configurationProperties);
+      properties.put(AGENT_VERSION, AgentVersion.VERSION_1.toString());
+      return properties;
+    }
     return configurationProperties;
   }
 
@@ -542,25 +570,9 @@ public class AgentImpl implements Agent {
     configurationProperties = new Properties();
     configurationProperties.putAll(configuration);
 
-    Set<String> requiredKeys2x = Set.of(
-        VENDOR_NAME,
-        VENDOR_MODEL,
-        VENDOR_FIRMWARE,
-        VENDOR_HARDWARE,
-        AGENT_VERSION);
-
-    Set<String> configs = configuration.stringPropertyNames().stream()
-        .filter(requiredKeys2x::contains).collect(Collectors.toSet());
-    // Ensure there are four strings, and that they're all between 1 and at most 256 characters
-    boolean hasRequired2xKeys = configs.size() == 5
-        // Strings must be at least 1 character, and less than 256
-        && configs.stream()
-            .map(configuration::getProperty)
-            .map(String::length)
-            .allMatch(i -> i > 0 && i <= 256);
-
+    AgentVersion detectedVersion = getVersion(configuration);
     AgentVersion desiredVersion = AgentVersion.fromVersion(configuration.getProperty(AGENT_VERSION));
-    if (hasRequired2xKeys && desiredVersion.equals(AgentVersion.VERSION_2)) {
+    if (detectedVersion.equals(AgentVersion.VERSION_2) && desiredVersion.equals(AgentVersion.VERSION_2)) {
       set2xAgentConfiguration(configuration);
       configurationProperties.putAll(capabilitiesProperties);
     } else {
@@ -580,8 +592,6 @@ public class AgentImpl implements Agent {
     // Figure out the capabilities variables
 
     capabilitiesProperties = new Properties();
-    capabilitiesProperties.put(AGENT_VERSION, AgentVersion.VERSION_1.toString());
-    configurationProperties.put(AGENT_VERSION, AgentVersion.VERSION_1.toString());
 
     // Parse names
     String names = configuration.getProperty(CAPTURE_DEVICE_NAMES);
@@ -622,8 +632,6 @@ public class AgentImpl implements Agent {
     // Figure out the capabilities variables
 
     capabilitiesProperties = new Properties();
-    capabilitiesProperties.put(AGENT_VERSION, AgentVersion.VERSION_2.toString());
-    configurationProperties.put(AGENT_VERSION, AgentVersion.VERSION_2.toString());
 
     // Parse names
     if (!configuration.containsKey(CAPTURE_DEVICE_NAMES)) {
@@ -782,8 +790,33 @@ public class AgentImpl implements Agent {
   }
 
   public AgentVersion getVersion() {
-    if (capabilitiesProperties != null) {
-      return AgentVersion.fromVersion(capabilitiesProperties.getProperty(AGENT_VERSION));
+    return getVersion(configurationProperties);
+  }
+
+  public AgentVersion getVersion(Properties configuration) {
+    if (configuration != null) {
+      Set<String> requiredKeys2x = Set.of(
+          VENDOR_NAME,
+          VENDOR_MODEL,
+          VENDOR_FIRMWARE,
+          VENDOR_HARDWARE,
+          AGENT_VERSION);
+
+      Set<String> configs = configuration.stringPropertyNames().stream()
+          .filter(requiredKeys2x::contains).collect(Collectors.toSet());
+      // Ensure there are four strings, and that they're all between 1 and at most 256 characters
+      boolean hasRequired2xKeys = configs.size() == 5
+          // Strings must be at least 1 character, and less than 256
+          && configs.stream()
+          .map(configuration::getProperty)
+          .map(String::length)
+          .allMatch(i -> i > 0 && i <= 256);
+
+      // An agent can only be a 2.x agent if it *wants* to be.
+      if (hasRequired2xKeys
+          && AgentVersion.fromVersion(configuration.getProperty(AGENT_VERSION)).equals(AgentVersion.VERSION_2)) {
+        return AgentVersion.VERSION_2;
+      }
     }
     return AgentVersion.VERSION_1;
   }
