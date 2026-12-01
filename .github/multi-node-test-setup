@@ -2,6 +2,43 @@
 
 set -eux
 
+# Set a configuration option and verify that the change took effect.
+# Matches the line defining the option, whether it is commented out or not, and replaces it with `<key>=<value>`.
+# A sed that does not match anything does not fail, so a moved or renamed option would otherwise go unnoticed.
+# Usage: set_option <file> <key> <value>
+set_option() {
+  sed -i "s|^#\?\s*$2[ =].*\$|$2=$3|" "$1"
+  if ! grep -qxF "$2=$3" "$1"; then
+    echo "ERROR: Could not set '$2=$3' in $1" >&2
+    exit 1
+  fi
+}
+
+# Usage: configure_node <node> <http port> <debug port>
+configure_node() {
+  dir="opencast-dist-$1"
+
+  ln -s ../../shared-storage "${dir}/data/opencast"
+
+  set_option "${dir}/etc/custom.properties" org.opencastproject.server.url "http://localhost:$2"
+  set_option "${dir}/etc/org.ops4j.pax.web.cfg" org.osgi.service.http.port "$2"
+
+  set_option "${dir}/bin/setenv" 'export KARAF_DEBUG' 1
+  set_option "${dir}/bin/setenv" 'export JAVA_DEBUG_PORT' "$3"
+
+  # configure database
+  set_option "${dir}/etc/custom.properties" org.opencastproject.db.jdbc.driver org.postgresql.Driver
+  set_option "${dir}/etc/custom.properties" org.opencastproject.db.jdbc.url jdbc:postgresql://127.0.0.1/opencast
+  set_option "${dir}/etc/custom.properties" org.opencastproject.db.jdbc.user opencast
+  set_option "${dir}/etc/custom.properties" org.opencastproject.db.jdbc.pass dbpassword
+
+  # configure organization
+  org_cfg="${dir}/etc/org.opencastproject.organization-mh_default_org.cfg"
+  set_option "${org_cfg}" prop.org.opencastproject.admin.ui.url http://localhost:8080
+  set_option "${org_cfg}" prop.org.opencastproject.engage.ui.url http://localhost:8081
+  set_option "${org_cfg}" prop.org.opencastproject.file.repo.url '${prop.org.opencastproject.admin.ui.url}'
+}
+
 # Ensure the distribution tarballs exist
 test $(ls -1 build/*tar.gz | grep 'dist-admin-\|dist-presentation-\|dist-worker-' | wc -l) -eq 3
 
@@ -14,47 +51,11 @@ tar xf opencast-dist-presentation-*.tar.gz
 tar xf opencast-dist-worker-*.tar.gz
 
 mkdir -p shared-storage
-ln -s ../../shared-storage opencast-dist-admin/data/opencast
-ln -s ../../shared-storage opencast-dist-presentation/data/opencast
-ln -s ../../shared-storage opencast-dist-worker/data/opencast
 
-sed -i 's_localhost:8080_localhost:8081_' opencast-dist-presentation/etc/custom.properties
-sed -i 's_localhost:8080_localhost:8082_' opencast-dist-worker/etc/custom.properties
-
-sed -i 's_port=8080_port=8081_' opencast-dist-presentation/etc/org.ops4j.pax.web.cfg
-sed -i 's_port=8080_port=8082_' opencast-dist-worker/etc/org.ops4j.pax.web.cfg
-
-sed -i 's!# export KARAF_DEBUG.*!export KARAF_DEBUG=1!' opencast-dist-admin/bin/setenv
-sed -i 's!# export JAVA_DEBUG_PORT.*!export JAVA_DEBUG_PORT=5005!' opencast-dist-admin/bin/setenv
-#Note: Presentation has the lower debug port because it also has the lower http port (8081)!
-sed -i 's!# export KARAF_DEBUG.*!export KARAF_DEBUG=1!' opencast-dist-presentation/bin/setenv
-sed -i 's!# export JAVA_DEBUG_PORT.*!export JAVA_DEBUG_PORT=5006!' opencast-dist-presentation/bin/setenv
-sed -i 's!# export KARAF_DEBUG.*!export KARAF_DEBUG=1!' opencast-dist-worker/bin/setenv
-sed -i 's!# export JAVA_DEBUG_PORT.*!export JAVA_DEBUG_PORT=5007!' opencast-dist-worker/bin/setenv
-
-for node in admin presentation worker; do
-  # configure database
-  sed -i 's_^.*db.jdbc.driver=.*$_org.opencastproject.db.jdbc.driver=org.postgresql.Driver_' \
-    "opencast-dist-${node}/etc/custom.properties"
-  sed -i 's_^.*db.jdbc.url=.*$_org.opencastproject.db.jdbc.url=jdbc:postgresql://127.0.0.1/opencast_' \
-    "opencast-dist-${node}/etc/custom.properties"
-  sed -i 's_^.*db.jdbc.user=.*$_org.opencastproject.db.jdbc.user=opencast_' \
-    "opencast-dist-${node}/etc/custom.properties"
-  sed -i 's_^.*db.jdbc.pass=.*$_org.opencastproject.db.jdbc.pass=dbpassword_' \
-    "opencast-dist-${node}/etc/custom.properties"
-
-  # configure organization
-  sed -i 's_^.*admin.ui.url=.*$_prop.org.opencastproject.admin.ui.url=http://localhost:8080_' \
-    "opencast-dist-${node}/etc/org.opencastproject.organization-mh_default_org.cfg"
-  sed -i 's_^.*engage.ui.url=.*$_prop.org.opencastproject.engage.ui.url=http://localhost:8081_' \
-    "opencast-dist-${node}/etc/org.opencastproject.organization-mh_default_org.cfg"
-  sed -i 's_^.*file.repo.url=.*$_prop.org.opencastproject.file.repo.url=${prop.org.opencastproject.admin.ui.url}_' \
-    "opencast-dist-${node}/etc/org.opencastproject.organization-mh_default_org.cfg"
-done
-
-sed -i 's_^.*dispatch.interval=.*$_dispatch.interval=2_' opencast-dist-admin/etc/org.opencastproject.serviceregistry.impl.ServiceRegistryJpaImpl.cfg
-sed -i 's_^.*dispatch.interval=.*$_dispatch.interval=0_' opencast-dist-presentation/etc/org.opencastproject.serviceregistry.impl.ServiceRegistryJpaImpl.cfg
-sed -i 's_^.*dispatch.interval=.*$_dispatch.interval=0_' opencast-dist-worker/etc/org.opencastproject.serviceregistry.impl.ServiceRegistryJpaImpl.cfg
+# Note: Presentation has the lower debug port because it also has the lower http port (8081)!
+configure_node admin 8080 5005
+configure_node presentation 8081 5006
+configure_node worker 8082 5007
 
 # start services
 cd ../docs/scripts/devel-dependency-containers/
