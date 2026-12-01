@@ -93,7 +93,6 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -189,15 +188,13 @@ public final class WorkspaceImpl implements Workspace {
   private OrganizationDirectoryService organizationDirectoryService = null;
 
   /** Opencast's own hosts, which are exempt from the fetch policy */
-  private final OpencastHosts opencastHosts = new OpencastHosts(this::getOpencastAuthorities);
+  private final OpencastHosts opencastHosts = new OpencastHosts(this::addOpencastAuthorities);
 
   /**
-   * Locations Opencast serves its own files from, given as host and port followed by the path, and when they have
-   * been determined. Downloads from these are authenticated.
+   * Locations Opencast serves its own files from, given as host and port followed by the path. Downloads from these
+   * are authenticated. They are remembered just like the hosts.
    */
-  private volatile Set<String> opencastFileLocations = Collections.emptySet();
-  private volatile long opencastFileLocationsRefreshed = 0L;
-  private volatile boolean opencastFileLocationsLoaded = false;
+  private final OpencastHosts opencastFileLocations = new OpencastHosts(this::addOpencastFileLocations);
 
   /** The workspce cleaner */
   private WorkspaceCleaner workspaceCleaner = null;
@@ -668,7 +665,7 @@ public final class WorkspaceImpl implements Workspace {
       return false;
     }
     final String location = UrlFetchGuard.getAuthority(target) + uri.getRawPath();
-    for (String fileLocation : getOpencastFileLocations()) {
+    for (String fileLocation : opencastFileLocations.get()) {
       if (location.startsWith(fileLocation)) {
         return true;
       }
@@ -676,42 +673,41 @@ public final class WorkspaceImpl implements Workspace {
     return false;
   }
 
-  /** The locations Opencast serves its own files from, remembered for a while. */
-  private Set<String> getOpencastFileLocations() {
-    final long now = System.currentTimeMillis();
-    if (!opencastFileLocationsLoaded || now - opencastFileLocationsRefreshed > OpencastHosts.MAX_AGE) {
-      final Set<String> locations = new HashSet<>();
-      if (wfr != null && wfr.getBaseUri() != null) {
-        locations.add(toFileLocation(wfr.getBaseUri().toString(), ""));
-      }
-      locations.add(toFileLocation(downloadUrl, ""));
-      if (serviceRegistry != null) {
-        // The working file repositories of the other nodes, and the files of the asset manager. Both may be served
-        // from a URL of its own for an organization. The locations are those of all organizations, as they are
-        // remembered for the requests of any of them.
-        addFileLocations(locations, WorkingFileRepository.SERVICE_TYPE, "",
-            UrlFetchGuard.getWorkingFileRepositoryUrls(organizationDirectoryService));
-        addFileLocations(locations, ASSET_MANAGER_SERVICE_TYPE, ASSET_MANAGER_FILES_PATH,
-            UrlFetchGuard.getAssetManagerUrls(organizationDirectoryService));
-      }
-      locations.remove(null);
-      opencastFileLocations = locations;
-      opencastFileLocationsRefreshed = now;
-      opencastFileLocationsLoaded = true;
+  /**
+   * Add the locations Opencast serves its own files from.
+   *
+   * @return whether all of them could be determined
+   */
+  private boolean addOpencastFileLocations(Set<String> locations) {
+    boolean complete = true;
+    if (wfr != null && wfr.getBaseUri() != null) {
+      locations.add(toFileLocation(wfr.getBaseUri().toString(), ""));
     }
-    return opencastFileLocations;
+    locations.add(toFileLocation(downloadUrl, ""));
+    if (serviceRegistry != null) {
+      // The working file repositories of the other nodes, and the files of the asset manager. Both may be served
+      // from a URL of its own for an organization. The locations are those of all organizations, as they are
+      // remembered for the requests of any of them.
+      complete &= addFileLocations(locations, WorkingFileRepository.SERVICE_TYPE, "",
+          UrlFetchGuard.getWorkingFileRepositoryUrls(organizationDirectoryService));
+      complete &= addFileLocations(locations, ASSET_MANAGER_SERVICE_TYPE, ASSET_MANAGER_FILES_PATH,
+          UrlFetchGuard.getAssetManagerUrls(organizationDirectoryService));
+    }
+    return complete;
   }
 
   /**
    * Add the locations of the files of a service: below the path of the service on the nodes it is registered at, and
    * below the same path of the URLs the organizations serve it from.
+   *
+   * @return whether the locations could be determined
    */
-  private void addFileLocations(Set<String> locations, String serviceType, String subPath,
+  private boolean addFileLocations(Set<String> locations, String serviceType, String subPath,
           Set<String> organizationUrls) {
     try {
       final List<ServiceRegistration> registrations = serviceRegistry.getServiceRegistrationsByType(serviceType);
       if (registrations == null) {
-        return;
+        return true;
       }
       for (ServiceRegistration registration : registrations) {
         locations.add(toFileLocation(UrlSupport.concat(registration.getHost(), registration.getPath()), subPath));
@@ -719,9 +715,12 @@ public final class WorkspaceImpl implements Workspace {
           locations.add(toFileLocation(UrlSupport.concat(url, registration.getPath()), subPath));
         }
       }
+      return true;
     } catch (ServiceRegistryException e) {
-      // Leave them out rather than authenticating requests to locations which could not be verified
+      // Leave them out rather than authenticating requests to locations which could not be verified. Those known
+      // from before are kept.
       logger.warn("Unable to determine the locations of the {} services", serviceType, e);
+      return false;
     }
   }
 
@@ -753,13 +752,12 @@ public final class WorkspaceImpl implements Workspace {
    * these are the working file repository and the download server, which may have been given a host name of their
    * own.
    */
-  private Set<String> getOpencastAuthorities() {
-    final Set<String> hosts = UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizationDirectoryService);
+  private boolean addOpencastAuthorities(Set<String> hosts) {
     if (wfr != null && wfr.getBaseUri() != null) {
       hosts.add(UrlFetchGuard.getAuthority(wfr.getBaseUri().toString()));
     }
     hosts.add(UrlFetchGuard.getAuthority(downloadUrl));
-    return hosts;
+    return UrlFetchGuard.addOpencastAuthorities(hosts, serviceRegistry, organizationDirectoryService);
   }
 
   /**

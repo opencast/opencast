@@ -220,9 +220,11 @@ public final class UrlFetchGuard {
   }
 
   /**
-   * Host and port of Opencast's own hosts, which are the nodes registered in the service registry and the servers of
-   * the organizations. These are the hosts the trusted HTTP client regards as Opencast as well. Compare them to
-   * {@link #getAuthority(HttpHost)}.
+   * Host and port of Opencast's own hosts, which are the nodes registered in the service registry, the servers of the
+   * organizations and the hosts the organizations serve their files from. These include the hosts the trusted HTTP
+   * client regards as Opencast. Compare them to {@link #getAuthority(HttpHost)}.
+   *
+   * <p>Hosts which could not be determined are left out, see {@link #addOpencastAuthorities} to learn about that.
    *
    * @param serviceRegistry
    *          the service registry, may be {@code null}
@@ -232,13 +234,34 @@ public final class UrlFetchGuard {
   public static Set<String> getOpencastAuthorities(ServiceRegistry serviceRegistry,
           OrganizationDirectoryService organizationDirectoryService) {
     final Set<String> authorities = new HashSet<>();
-    try {
-      if (serviceRegistry != null) {
+    addOpencastAuthorities(authorities, serviceRegistry, organizationDirectoryService);
+    return authorities;
+  }
+
+  /**
+   * Add host and port of Opencast's own hosts to a set, see {@link #getOpencastAuthorities}.
+   *
+   * <p>The service registry and the organization directory are asked independently, so that one of them failing does
+   * not leave out the hosts the other one knows.
+   *
+   * @return whether all hosts could be determined. If not, those which could not are left out rather than exempting
+   *         hosts which could not be verified, and the caller should try again soon, see {@link OpencastHosts}.
+   */
+  public static boolean addOpencastAuthorities(Set<String> authorities, ServiceRegistry serviceRegistry,
+          OrganizationDirectoryService organizationDirectoryService) {
+    boolean complete = true;
+    if (serviceRegistry != null) {
+      try {
         for (HostRegistration host : serviceRegistry.getHostRegistrations()) {
           authorities.add(getAuthority(host.getBaseUrl()));
         }
+      } catch (Exception e) {
+        logger.warn("Unable to determine the nodes of the Opencast cluster", e);
+        complete = false;
       }
-      if (organizationDirectoryService != null) {
+    }
+    if (organizationDirectoryService != null) {
+      try {
         for (Organization organization : organizationDirectoryService.getOrganizations()) {
           for (Map.Entry<String, Integer> server : organization.getServers().entrySet()) {
             // The name of a server is a host name, which the default organization prefixes with a scheme
@@ -257,14 +280,14 @@ public final class UrlFetchGuard {
         for (String url : getAssetManagerUrls(organizationDirectoryService)) {
           authorities.add(getAuthority(url));
         }
+      } catch (Exception e) {
+        logger.warn("Unable to determine the hosts of the organizations", e);
+        complete = false;
       }
-    } catch (Exception e) {
-      // Leave out what could not be determined rather than exempting hosts which could not be verified
-      logger.debug("Unable to determine the Opencast hosts", e);
     }
     // What is left of something which is not a URL
     authorities.remove("");
-    return authorities;
+    return complete;
   }
 
   /**

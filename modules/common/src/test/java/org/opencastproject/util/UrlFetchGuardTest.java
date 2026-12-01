@@ -32,6 +32,7 @@ import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.serviceregistry.api.HostRegistration;
 import org.opencastproject.serviceregistry.api.HostRegistrationInMemory;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
+import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 
 import com.google.common.net.InetAddresses;
 
@@ -44,6 +45,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,6 +89,42 @@ public class UrlFetchGuardTest {
     assertEquals(Set.of("admin.example.org:443", "tenant.example.org:8443"),
         UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizations));
     assertTrue(UrlFetchGuard.getOpencastAuthorities(null, null).isEmpty());
+  }
+
+  /** The service registry and the organization directory are asked independently of each other. */
+  @Test
+  public void testOpencastAuthoritiesIfLookupFails() throws Exception {
+    final HostRegistration node = new HostRegistrationInMemory("https://admin.example.org", "10.0.0.1", "admin",
+        4.0f, 2, 4194304);
+    final ServiceRegistry serviceRegistry = EasyMock.createNiceMock(ServiceRegistry.class);
+    EasyMock.expect(serviceRegistry.getHostRegistrations()).andReturn(List.of(node)).anyTimes();
+    final ServiceRegistry failingRegistry = EasyMock.createNiceMock(ServiceRegistry.class);
+    EasyMock.expect(failingRegistry.getHostRegistrations())
+        .andThrow(new ServiceRegistryException("No database")).anyTimes();
+    final Organization organization = EasyMock.createNiceMock(Organization.class);
+    EasyMock.expect(organization.getServers()).andReturn(Collections.singletonMap("tenant.example.org", 8443))
+        .anyTimes();
+    final OrganizationDirectoryService organizations = EasyMock.createNiceMock(OrganizationDirectoryService.class);
+    EasyMock.expect(organizations.getOrganizations()).andReturn(List.of(organization)).anyTimes();
+    final OrganizationDirectoryService failingOrganizations
+        = EasyMock.createNiceMock(OrganizationDirectoryService.class);
+    EasyMock.expect(failingOrganizations.getOrganizations())
+        .andThrow(new IllegalStateException("No organizations")).anyTimes();
+    EasyMock.replay(serviceRegistry, failingRegistry, organization, organizations, failingOrganizations);
+
+    Set<String> authorities = new HashSet<>();
+    assertTrue(UrlFetchGuard.addOpencastAuthorities(authorities, serviceRegistry, organizations));
+    assertEquals(Set.of("admin.example.org:443", "tenant.example.org:8443"), authorities);
+
+    authorities = new HashSet<>();
+    assertFalse(UrlFetchGuard.addOpencastAuthorities(authorities, failingRegistry, organizations));
+    assertEquals(Set.of("tenant.example.org:8443"), authorities);
+
+    authorities = new HashSet<>();
+    assertFalse(UrlFetchGuard.addOpencastAuthorities(authorities, serviceRegistry, failingOrganizations));
+    assertEquals(Set.of("admin.example.org:443"), authorities);
+
+    assertTrue(UrlFetchGuard.addOpencastAuthorities(new HashSet<>(), null, null));
   }
 
   private static Organization organization(Map<String, String> properties) {
