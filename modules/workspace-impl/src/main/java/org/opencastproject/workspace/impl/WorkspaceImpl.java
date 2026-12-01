@@ -556,7 +556,14 @@ public final class WorkspaceImpl implements Workspace {
         HttpResponse response = null;
         final Either<String, Optional<File>> result;
         try {
-          response = fetch(src, dst, params);
+          try {
+            response = fetch(src, dst, params);
+          } catch (IOException e) {
+            // The file may not be downloaded from its location, or the request failed. Either way there is no file,
+            // just like before these locations were checked, when it was the request to them which failed.
+            FileUtils.deleteQuietly(dst);
+            throw new NotFoundException(String.format("Could not copy %s to %s", src, dst.getAbsolutePath()), e);
+          }
           result = handleDownloadResponse(response, src, dst);
         } finally {
           if (response != null) {
