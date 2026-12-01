@@ -6,6 +6,7 @@ on:
       - 'pom.xml'
       - 'modules/**'
       - 'docs/checkstyle/**'
+      - 'docs/scripts/devel-dependency-containers/**'
       - 'docs/log4j/**'
       - 'assemblies/**'
       - '.github/**'
