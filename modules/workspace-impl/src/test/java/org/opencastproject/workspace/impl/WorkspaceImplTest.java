@@ -384,6 +384,32 @@ public class WorkspaceImplTest {
     return response;
   }
 
+  /** A file which may not be downloaded from its location is reported as missing, with the reason as its cause. */
+  private static void assertRefused(NotFoundException e, String reason) {
+    Assertions.assertTrue(e.getCause() instanceof IOException, String.valueOf(e.getCause()));
+    Assertions.assertTrue(e.getCause().getMessage().contains(reason), e.getCause().getMessage());
+  }
+
+  /** A host which cannot be resolved has no file, as it has been when it was the request which failed. */
+  @Test
+  public void testUnresolvableHostIsNotFound() throws Exception {
+    // No request may be made
+    final TrustedHttpClient trustedHttpClient = EasyMock.createStrictMock(TrustedHttpClient.class);
+    EasyMock.replay(trustedHttpClient);
+    prepareDownloads(trustedHttpClient);
+    workspace.setHostResolver(host -> {
+      throw new UnknownHostException(host);
+    });
+
+    try {
+      workspace.get(URI.create("http://gone.example.org/file.txt"));
+      Assertions.fail("Downloaded from a host which cannot be resolved");
+    } catch (NotFoundException e) {
+      assertRefused(e, "gone.example.org");
+    }
+    EasyMock.verify(trustedHttpClient);
+  }
+
   /**
    * The location of a file may come from a media package a user handed in. It must not be downloaded if it points at
    * a blocked address, which would be a server side request forgery.
@@ -400,8 +426,8 @@ public class WorkspaceImplTest {
       try {
         workspace.get(URI.create("http://internal.example.org:9200/index/_doc/secret.json"));
         Assertions.fail("Downloaded from the blocked address " + address);
-      } catch (IOException e) {
-        Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+      } catch (NotFoundException e) {
+        assertRefused(e, "blocked address");
       }
     }
 
@@ -410,8 +436,8 @@ public class WorkspaceImplTest {
     try {
       workspace.get(URI.create("http://localhost:9200/index/_doc/secret.json"));
       Assertions.fail("Downloaded from another port of an Opencast host");
-    } catch (IOException e) {
-      Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+    } catch (NotFoundException e) {
+      assertRefused(e, "blocked address");
     }
     EasyMock.verify(trustedHttpClient);
   }
@@ -489,8 +515,8 @@ public class WorkspaceImplTest {
     try {
       workspace.get(URI.create("http://www.example.org/redirected.txt"));
       Assertions.fail("Followed a redirect to a blocked address");
-    } catch (IOException e) {
-      Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+    } catch (NotFoundException e) {
+      assertRefused(e, "blocked address");
     }
     EasyMock.verify(trustedHttpClient);
 
@@ -506,8 +532,8 @@ public class WorkspaceImplTest {
     try {
       workspace.get(URI.create("http://www.example.org/redirected.txt"));
       Assertions.fail("Followed a redirect to a file URI");
-    } catch (IOException e) {
-      Assertions.assertTrue(e.getMessage().contains("Refusing to follow redirect"), e.getMessage());
+    } catch (NotFoundException e) {
+      assertRefused(e, "Refusing to follow redirect");
     }
     EasyMock.verify(trustedHttpClient);
   }
