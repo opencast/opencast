@@ -1891,11 +1891,15 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       }
       return addContentToRepo(mp, elementId, fileName, in);
     } finally {
-      if (in != null) {
-        in.close();
-      }
-      if (fetched != null) {
-        fetched.close();
+      try {
+        if (in != null) {
+          in.close();
+        }
+      } finally {
+        // Whatever happens to the stream, the response and its client must not be left open
+        if (fetched != null) {
+          fetched.close();
+        }
       }
     }
   }
