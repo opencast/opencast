@@ -25,6 +25,7 @@ import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.serviceregistry.api.HostRegistration;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
+import org.opencastproject.systems.OpencastConstants;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.Header;
@@ -42,7 +43,9 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -247,6 +250,13 @@ public final class UrlFetchGuard {
             }
           }
         }
+        // The hosts the organizations serve their files from, which may have been given a name of their own
+        for (String url : getWorkingFileRepositoryUrls(organizationDirectoryService)) {
+          authorities.add(getAuthority(url));
+        }
+        for (String url : getAssetManagerUrls(organizationDirectoryService)) {
+          authorities.add(getAuthority(url));
+        }
       }
     } catch (Exception e) {
       // Leave out what could not be determined rather than exempting hosts which could not be verified
@@ -255,6 +265,59 @@ public final class UrlFetchGuard {
     // What is left of something which is not a URL
     authorities.remove("");
     return authorities;
+  }
+
+  /**
+   * The URLs the organizations have been configured to serve the working file repository from, without the path of
+   * the service. Organizations without a URL of their own use the one of the node, which is not part of the result.
+   *
+   * <p>These are the URLs of all organizations rather than the current one, so that the result may be remembered and
+   * used whatever the organization a request is made for.
+   */
+  public static Set<String> getWorkingFileRepositoryUrls(OrganizationDirectoryService organizationDirectoryService) {
+    final Set<String> urls = new HashSet<>();
+    for (Organization organization : getOrganizations(organizationDirectoryService)) {
+      addUrl(urls, organization, OpencastConstants.WFR_URL_ORG_PROPERTY);
+    }
+    return urls;
+  }
+
+  /**
+   * The URLs the organizations have been configured to serve the files of the asset manager from, without the path of
+   * the service. This is the URL of the asset manager of an organization or else the one of its admin interface, as
+   * that is what the location of a file of the asset manager is built from. Organizations with neither use the URL of
+   * the node, which is not part of the result.
+   *
+   * <p>These are the URLs of all organizations rather than the current one, so that the result may be remembered and
+   * used whatever the organization a request is made for.
+   */
+  public static Set<String> getAssetManagerUrls(OrganizationDirectoryService organizationDirectoryService) {
+    final Set<String> urls = new HashSet<>();
+    for (Organization organization : getOrganizations(organizationDirectoryService)) {
+      if (!addUrl(urls, organization, OpencastConstants.ASSET_MANAGER_URL_ORG_PROPERTY)) {
+        addUrl(urls, organization, OpencastConstants.ADMIN_URL_ORG_PROPERTY);
+      }
+    }
+    return urls;
+  }
+
+  private static List<Organization> getOrganizations(OrganizationDirectoryService organizationDirectoryService) {
+    if (organizationDirectoryService == null) {
+      return Collections.emptyList();
+    }
+    final List<Organization> organizations = organizationDirectoryService.getOrganizations();
+    return organizations == null ? Collections.emptyList() : organizations;
+  }
+
+  /** Add the URL an organization has been given by a property, if any. */
+  private static boolean addUrl(Set<String> urls, Organization organization, String property) {
+    final Map<String, String> properties = organization.getProperties();
+    final String url = properties == null ? null : StringUtils.trimToNull(properties.get(property));
+    if (url == null) {
+      return false;
+    }
+    urls.add(url);
+    return true;
   }
 
   /** Host and port of the target of a request. */

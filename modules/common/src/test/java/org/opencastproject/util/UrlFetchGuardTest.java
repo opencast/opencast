@@ -45,6 +45,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class UrlFetchGuardTest {
@@ -86,6 +87,45 @@ public class UrlFetchGuardTest {
     assertEquals(Set.of("admin.example.org:443", "tenant.example.org:8443"),
         UrlFetchGuard.getOpencastAuthorities(serviceRegistry, organizations));
     assertTrue(UrlFetchGuard.getOpencastAuthorities(null, null).isEmpty());
+  }
+
+  private static Organization organization(Map<String, String> properties) {
+    final Organization organization = EasyMock.createNiceMock(Organization.class);
+    EasyMock.expect(organization.getServers()).andReturn(Collections.emptyMap()).anyTimes();
+    EasyMock.expect(organization.getProperties()).andReturn(properties).anyTimes();
+    EasyMock.replay(organization);
+    return organization;
+  }
+
+  /**
+   * The files of an organization may be served from URLs of its own. Those of all organizations are Opencast's own,
+   * whatever the organization of the current request.
+   */
+  @Test
+  public void testOrganizationFileUrls() throws Exception {
+    final OrganizationDirectoryService organizations = EasyMock.createNiceMock(OrganizationDirectoryService.class);
+    EasyMock.expect(organizations.getOrganizations()).andReturn(List.of(
+        organization(Map.of(
+            "org.opencastproject.file.repo.url", "http://a-files.example.org:8080",
+            "org.opencastproject.admin.ui.url", "https://a-admin.example.org")),
+        organization(Map.of(
+            "org.opencastproject.file.repo.url", " http://b-files.example.org ",
+            "org.opencastproject.assetmanager.url", "https://b-assets.example.org",
+            "org.opencastproject.admin.ui.url", "https://b-admin.example.org")),
+        organization(Map.of("org.opencastproject.assetmanager.url", " ")),
+        organization(null))).anyTimes();
+    EasyMock.replay(organizations);
+
+    assertEquals(Set.of("http://a-files.example.org:8080", "http://b-files.example.org"),
+        UrlFetchGuard.getWorkingFileRepositoryUrls(organizations));
+    // The URL of the admin interface is used only if the asset manager has none of its own
+    assertEquals(Set.of("https://a-admin.example.org", "https://b-assets.example.org"),
+        UrlFetchGuard.getAssetManagerUrls(organizations));
+    assertEquals(Set.of("a-files.example.org:8080", "b-files.example.org:80", "a-admin.example.org:443",
+        "b-assets.example.org:443"), UrlFetchGuard.getOpencastAuthorities(null, organizations));
+
+    assertTrue(UrlFetchGuard.getWorkingFileRepositoryUrls(null).isEmpty());
+    assertTrue(UrlFetchGuard.getAssetManagerUrls(null).isEmpty());
   }
 
   @Test
