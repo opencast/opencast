@@ -660,6 +660,10 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     } catch (MediaPackageException e) {
       job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
       throw e;
+    } catch (IllegalArgumentException | UnauthorizedException e) {
+      // The media package has been refused, which is for the caller to tell apart from a failure
+      job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
+      throw e;
     } catch (Exception e) {
       if (upload.readFailed) {
         job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
@@ -1370,12 +1374,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
    */
   @Override
   public WorkflowInstance ingestWithIdentifier(MediaPackage mp, String identifier, String workflowDefinitionId,
-          Map<String, String> properties) throws IngestException, NotFoundException {
-    try {
-      return ingest(mp, identifier, workflowDefinitionId, properties, null);
-    } catch (UnauthorizedException e) {
-      throw new IllegalStateException(e);
-    }
+          Map<String, String> properties) throws IngestException, NotFoundException, UnauthorizedException {
+    return ingest(mp, identifier, workflowDefinitionId, properties, null);
   }
 
   private WorkflowInstance ingest(MediaPackage mp, String identifier, String workflowDefinitionId,
