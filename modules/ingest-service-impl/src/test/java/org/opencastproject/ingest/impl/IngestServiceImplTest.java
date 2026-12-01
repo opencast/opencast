@@ -947,6 +947,42 @@ public class IngestServiceImplTest {
     }
   }
 
+  /**
+   * The elements of a media package stay where they have been stored if the media package is ingested under another
+   * identifier, so they have to be checked against the identifier they have been stored under.
+   */
+  @Test
+  public void testIngestWithIdentifierChecksStoredLocations() throws Exception {
+    final String stored = "http://files.example.org/files/mediapackage/mp/element/file.xml";
+    final WorkingFileRepository repository = EasyMock.createNiceMock(WorkingFileRepository.class);
+    EasyMock.expect(repository.getBaseUri()).andReturn(URI.create("http://files.example.org/files")).anyTimes();
+    EasyMock.expect(repository.getURI("mp", "element", "file.xml")).andReturn(URI.create(stored)).anyTimes();
+    EasyMock.expect(repository.getURI("renamed", "element", "file.xml"))
+        .andReturn(URI.create("http://files.example.org/files/mediapackage/renamed/element/file.xml")).anyTimes();
+    EasyMock.replay(repository);
+    service.setWorkingFileRepository(repository);
+
+    final MediaPackage mediaPackage = mediaPackageWithCatalogAt(stored);
+    service.ingestWithIdentifier(mediaPackage, "renamed", null, null);
+    Assertions.assertEquals("renamed", mediaPackage.getIdentifier().toString());
+    Assertions.assertEquals(URI.create(stored), mediaPackage.getCatalog("element").getURI());
+
+    // Without an identifier, the media package keeps its own
+    final MediaPackage unchanged = mediaPackageWithCatalogAt(stored);
+    service.ingestWithIdentifier(unchanged, null, null, null);
+    Assertions.assertEquals("mp", unchanged.getIdentifier().toString());
+
+    // The new identifier does not make the files of that media package its own
+    try {
+      service.ingestWithIdentifier(
+          mediaPackageWithCatalogAt("http://files.example.org/files/mediapackage/renamed/element/file.xml"),
+          "renamed", null, null);
+      Assertions.fail("Ingested a media package with an element of the media package it is renamed to");
+    } catch (IllegalArgumentException e) {
+      // expected
+    }
+  }
+
   private CloseableHttpResponse redirectResponse(String location) {
     final StatusLine statusLine = EasyMock.createNiceMock(StatusLine.class);
     EasyMock.expect(statusLine.getStatusCode()).andReturn(302).anyTimes();

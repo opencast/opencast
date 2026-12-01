@@ -1360,8 +1360,36 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   @Override
   public WorkflowInstance ingest(MediaPackage mp, String workflowDefinitionId, Map<String, String> properties,
           Long workflowInstanceId) throws IngestException, NotFoundException, UnauthorizedException {
+    return ingest(mp, null, workflowDefinitionId, properties, workflowInstanceId);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @see org.opencastproject.ingest.api.IngestService#ingestWithIdentifier(
+   *      org.opencastproject.mediapackage.MediaPackage, java.lang.String, java.lang.String, java.util.Map)
+   */
+  @Override
+  public WorkflowInstance ingestWithIdentifier(MediaPackage mp, String identifier, String workflowDefinitionId,
+          Map<String, String> properties) throws IngestException, NotFoundException {
+    try {
+      return ingest(mp, identifier, workflowDefinitionId, properties, null);
+    } catch (UnauthorizedException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private WorkflowInstance ingest(MediaPackage mp, String identifier, String workflowDefinitionId,
+          Map<String, String> properties, Long workflowInstanceId)
+          throws IngestException, NotFoundException, UnauthorizedException {
     // The media package has been handed in by a user, before anything is merged into it
     checkElementLocations(mp);
+
+    // The elements have been stored, and checked, under the identifier the media package had so far. Only now may it
+    // be given another one, as its elements stay where they are.
+    if (StringUtils.isNotBlank(identifier)) {
+      mp.setIdentifier(new IdImpl(identifier));
+    }
 
     // Check for legacy media package id
     mp = checkForLegacyMediaPackageId(mp, properties);
