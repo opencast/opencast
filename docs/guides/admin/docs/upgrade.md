@@ -11,9 +11,10 @@ In case you need to upgrade older versions of Opencast, please refer to the docu
 5. Review the [configuration changes](#configuration-changes) and adjust your configuration accordingly
 6. Review [data changes](#data-changes)
 7. Check your workflows for [case-sensitive condition keywords](#workflow-conditions)
-8. Upgrade the database using [the upgrade script](#database-upgrade)
-9. Start Opencast
-10. [Rebuild the index](#index-rebuild)
+8. Check your ingest clients and integrations for the [changed checks on ingest](#ingest-and-workflow-permissions)
+9. Upgrade the database using [the upgrade script](#database-upgrade)
+10. Start Opencast
+11. [Rebuild the index](#index-rebuild)
 
 ## OpenSearch 3
 
@@ -252,6 +253,21 @@ find "<download-root>" -name '*\\*'
 The condition keywords `AND`, `OR`, `NOT`, `true` and `false` in workflow operation conditions (e.g. in `if`) must now
 be written exactly like this. This has always been the rule, but until now a different case happened to work. With
 Opencast 21, a wrong case makes the workflow fail. Check your own workflows before upgrading.
+
+## Ingest and Workflow Permissions
+
+Two checks have been added for media packages which are handed in by clients. Both can affect existing ingest clients
+and integrations.
+
+- The ingest service refuses media packages with elements located at files of Opencast other than the ones it stored
+  for that media package, since such a location could be used to read or delete the files of another event. Clients
+  which build their media package through the ingest endpoints are not affected. Clients which change the identifier
+  of the media package after adding elements, or which hand in elements referring to the asset manager or to
+  published files, will get a response with status 400.
+- Starting a workflow on an existing event now requires write access to that event, where read access or an ingest
+  role used to be sufficient. This applies to ingesting under the identifier of an existing event, to the External API
+  and to the `start-workflow` operation. Administrators and capture agents are not affected. Grant the `write` action
+  to users and integrations which start workflows on events they could only read so far.
 
 ## Database Upgrade
 
