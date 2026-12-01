@@ -73,9 +73,12 @@ a quick peek every one in a while and make sure that they work.  Things to think
 
 ### The  Release Schedule
 
-Releases should happen twice a year, usually within a time span of 6 months between the cut of the previous release
-branch and the final release. The release managers should create a release schedule as soon as possible, announce it on
-list and publish it on the release notes page.
+Major releases happen in the middle of May and in the middle of November, with the release branch cut about one month
+before the release (see the [development process](development-process.md#release-schedule)). The release managers should
+create a release schedule as soon as possible, announce it on list and publish it on the release notes page.
+
+With the release of a new major version, the support for the oldest supported major version ends and its release branch
+reaches its end of life.
 
 ### Release Branch
 

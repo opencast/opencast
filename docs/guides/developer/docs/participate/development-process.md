@@ -299,10 +299,12 @@ Finally, after a release is done, more bug fixes may be added to the release bra
 if there are enough commits to be put into a maintenance release.
 
 Even after an Opencast version has been released, more bugs may be found and fixes for them merged into the release
-branch. When the release manager considers that the number or importance of such bug fixes is sufficient, he may decide
-to create a new maintenance release. The version `6.1` above is an example of that.
+branch. When the release manager considers that the number or importance of such bug fixes is sufficient, they may
+decide to create a new maintenance release. The version `6.1` above is an example of that.
 
-With Opencast supporting two major releases, you may find not one, but up to three active release branches.
+With Opencast supporting two major releases, there are usually two active release branches. During the month between
+cutting a new release branch and its release, there are three, e.g. `r/19.x`, `r/20.x` and the new `r/21.x`. Once
+Opencast 21.0 is released, `r/19.x` reaches its end of life.
 
 ![Git branching model with two versions](../img/git-branching-model-two-versions.svg)
 
@@ -398,19 +400,20 @@ but that they talk to developers and ensure the merge process is driven forward.
 
 #### Release Schedule
 
-Releases should happen twice a year, usually within a time span of 9.5 months between the cut of the previous release
-branch and the final release. The release manager should create a release schedule as soon as possible, identifying when
-the release branch is cut and when the final release will happen. Additionally, he should coordinate with the QA manager
-to identify phases for internal and public testing.
+Major releases happen twice a year, in the middle of May and in the middle of November. About one month before the
+release, the release branch is cut from `develop`, which marks the feature freeze for that version. This leaves roughly
+six months of development on `develop` for each major release.
 
-Usually, a release schedule will look like this:
+The release manager should create a release schedule as soon as possible, identifying when the release branch is cut
+and when the final release will happen, and publish it in the release notes. Additionally, the release manager should
+coordinate with the QA manager to identify phases for internal and public testing.
+
+For example, the release schedule of Opencast 21 looked like this:
 
 |Date                     |Phase
 |-------------------------|------------------------------------------
-|May 15th                 |Feature Freeze
-|May 24th                 |Translation week
-|May 31st                 |Public QA phase
-|June 15th                |Release of Opencast 7.0
+|October 14, 2026         |Release Branch Cut
+|November 18, 2026        |Release of Opencast 21.0
 
 
 ### Release Branch
