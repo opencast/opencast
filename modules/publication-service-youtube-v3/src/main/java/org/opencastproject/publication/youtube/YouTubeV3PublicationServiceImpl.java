@@ -21,6 +21,8 @@
 
 package org.opencastproject.publication.youtube;
 
+import static javax.servlet.http.HttpServletResponse.SC_NOT_FOUND;
+
 import org.opencastproject.job.api.AbstractJobProducer;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.mediapackage.Attachment;
@@ -45,11 +47,10 @@ import org.opencastproject.util.NotFoundException;
 import org.opencastproject.util.XProperties;
 import org.opencastproject.workspace.api.Workspace;
 
-import com.google.api.services.youtube.model.Caption;
+import com.google.api.client.googleapis.json.GoogleJsonError;
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.services.youtube.model.Playlist;
 import com.google.api.services.youtube.model.PlaylistItem;
-import com.google.api.services.youtube.model.PlaylistItemListResponse;
-import com.google.api.services.youtube.model.PlaylistListResponse;
 import com.google.api.services.youtube.model.Video;
 
 import org.apache.commons.lang3.StringUtils;
@@ -73,6 +74,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Dictionary;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -85,14 +87,14 @@ import java.util.stream.Collectors;
  */
 @Component(
     immediate = true,
-    service = { ManagedService.class, YouTubePublicationService.class, YouTubeAPIVersion3Service.class },
+    service = { ManagedService.class, YouTubePublicationService.class },
     property = {
         "service.description=Publication Service (YouTube API Version 3)"
     }
 )
 public class YouTubeV3PublicationServiceImpl
     extends AbstractJobProducer
-    implements YouTubePublicationService, ManagedService, YouTubeAPIVersion3Service {
+    implements YouTubePublicationService, ManagedService {
 
   /** The load on the system introduced by creating a publish job */
   public static final float DEFAULT_YOUTUBE_PUBLISH_JOB_LOAD = 0.1f;
@@ -100,19 +102,37 @@ public class YouTubeV3PublicationServiceImpl
   /** The load on the system introduced by creating a retract job */
   public static final float DEFAULT_YOUTUBE_RETRACT_JOB_LOAD = 0.1f;
 
+  /** The load on the system introduced by creating a playlist management job */
+  public static final float DEFAULT_YOUTUBE_PLAYLIST_JOB_LOAD = 0.1f;
+
   /** The key to look for in the service configuration file to override the {@link #DEFAULT_YOUTUBE_PUBLISH_JOB_LOAD} */
   public static final String YOUTUBE_PUBLISH_LOAD_KEY = "job.load.youtube.publish";
 
   /** The key to look for in the service configuration file to override the {@link #DEFAULT_YOUTUBE_RETRACT_JOB_LOAD} */
   public static final String YOUTUBE_RETRACT_LOAD_KEY = "job.load.youtube.retract";
 
+  /**
+   * The key to look for in the service configuration file to override the
+   * {@link #DEFAULT_YOUTUBE_PLAYLIST_JOB_LOAD}
+   */
+  public static final String YOUTUBE_PLAYLIST_LOAD_KEY = "job.load.youtube.playlist";
+
   public static final String YOUTUBE_ENABLED_KEY = "org.opencastproject.publication.youtube.enabled";
+
+  /** Maximum number of attempts when adding a video to a playlist hits a transient error. */
+  private static final int MAX_ADD_PLAYLIST_ITEM_ATTEMPTS = 3;
+
+  /** Delay between retries when adding a video to a playlist hits a transient error. */
+  private static final long ADD_PLAYLIST_ITEM_RETRY_DELAY_MILLIS = 2000L;
 
   /** The load on the system introduced by creating a publish job */
   private float youtubePublishJobLoad = DEFAULT_YOUTUBE_PUBLISH_JOB_LOAD;
 
   /** The load on the system introduced by creating a retract job */
   private float youtubeRetractJobLoad = DEFAULT_YOUTUBE_RETRACT_JOB_LOAD;
+
+  /** The load on the system introduced by creating a playlist management job */
+  private float youtubePlaylistJobLoad = DEFAULT_YOUTUBE_PLAYLIST_JOB_LOAD;
 
   /** Time to wait between polling for status (milliseconds.) */
   private static final long POLL_MILLISECONDS = 30L * 1000L;
@@ -128,7 +148,20 @@ public class YouTubeV3PublicationServiceImpl
 
   /** List of available operations on jobs */
   private enum Operation {
-    Publish, Retract
+    Publish, Retract, CreatePlaylist, UpdatePlaylist, DeletePlaylist, AddPlaylistItem, RemovePlaylistItem
+  }
+
+  private static boolean isPlaylistOperation(final Operation op) {
+    switch (op) {
+      case CreatePlaylist:
+      case UpdatePlaylist:
+      case DeletePlaylist:
+      case AddPlaylistItem:
+      case RemovePlaylistItem:
+        return true;
+      default:
+        return false;
+    }
   }
 
   /** workspace instance */
@@ -254,6 +287,8 @@ public class YouTubeV3PublicationServiceImpl
         properties, YOUTUBE_PUBLISH_LOAD_KEY, DEFAULT_YOUTUBE_PUBLISH_JOB_LOAD, serviceRegistry);
     youtubeRetractJobLoad = LoadUtil.getConfiguredLoadValue(
         properties, YOUTUBE_RETRACT_LOAD_KEY, DEFAULT_YOUTUBE_RETRACT_JOB_LOAD, serviceRegistry);
+    youtubePlaylistJobLoad = LoadUtil.getConfiguredLoadValue(
+        properties, YOUTUBE_PLAYLIST_LOAD_KEY, DEFAULT_YOUTUBE_PLAYLIST_JOB_LOAD, serviceRegistry);
   }
 
   @Override
@@ -439,6 +474,70 @@ public class YouTubeV3PublicationServiceImpl
     }
   }
 
+  @Override
+  public Job createPlaylist(final String title, final String description, final String privacyStatus)
+          throws PublicationException {
+    try {
+      final List<String> args = new ArrayList<>();
+      args.add(StringUtils.defaultString(title));
+      args.add(StringUtils.defaultString(description));
+      args.add(StringUtils.defaultString(privacyStatus));
+      return serviceRegistry.createJob(JOB_TYPE, Operation.CreatePlaylist.toString(), args, youtubePlaylistJobLoad);
+    } catch (ServiceRegistryException e) {
+      throw new PublicationException("Unable to create a job for playlist creation", e);
+    }
+  }
+
+  @Override
+  public Job updatePlaylist(final String playlistId, final String title, final String description)
+          throws PublicationException {
+    try {
+      final List<String> args = new ArrayList<>();
+      args.add(playlistId);
+      args.add(StringUtils.defaultString(title));
+      args.add(StringUtils.defaultString(description));
+      return serviceRegistry.createJob(JOB_TYPE, Operation.UpdatePlaylist.toString(), args, youtubePlaylistJobLoad);
+    } catch (ServiceRegistryException e) {
+      throw new PublicationException("Unable to create a job for playlist update", e);
+    }
+  }
+
+  @Override
+  public Job deletePlaylist(final String playlistId) throws PublicationException {
+    try {
+      final List<String> args = new ArrayList<>();
+      args.add(playlistId);
+      return serviceRegistry.createJob(JOB_TYPE, Operation.DeletePlaylist.toString(), args, youtubePlaylistJobLoad);
+    } catch (ServiceRegistryException e) {
+      throw new PublicationException("Unable to create a job for playlist deletion", e);
+    }
+  }
+
+  @Override
+  public Job addPlaylistItem(final String playlistId, final String videoId) throws PublicationException {
+    try {
+      final List<String> args = new ArrayList<>();
+      args.add(playlistId);
+      args.add(videoId);
+      return serviceRegistry.createJob(JOB_TYPE, Operation.AddPlaylistItem.toString(), args, youtubePlaylistJobLoad);
+    } catch (ServiceRegistryException e) {
+      throw new PublicationException("Unable to create a job for adding a playlist item", e);
+    }
+  }
+
+  @Override
+  public Job removePlaylistItem(final String playlistId, final String videoId) throws PublicationException {
+    try {
+      final List<String> args = new ArrayList<>();
+      args.add(playlistId);
+      args.add(videoId);
+      return serviceRegistry.createJob(
+          JOB_TYPE, Operation.RemovePlaylistItem.toString(), args, youtubePlaylistJobLoad);
+    } catch (ServiceRegistryException e) {
+      throw new PublicationException("Unable to create a job for removing a playlist item", e);
+    }
+  }
+
   /**
    * Retracts the mediapackage from YouTube.
    *
@@ -519,10 +618,13 @@ public class YouTubeV3PublicationServiceImpl
     Operation op = null;
     try {
       op = Operation.valueOf(job.getOperation());
+      if (isPlaylistOperation(op) && !youTubeService.isInitialized()) {
+        throw new IllegalStateException("YouTube publication service is not configured");
+      }
       List<String> arguments = job.getArguments();
-      MediaPackage mediapackage = MediaPackageParser.getFromXml(arguments.get(0));
       switch (op) {
-        case Publish:
+        case Publish: {
+          MediaPackage mediapackage = MediaPackageParser.getFromXml(arguments.get(0));
           String elementId = arguments.get(1);
           String thumbnailId = arguments.size() > 2 ? StringUtils.trimToNull(arguments.get(2)) : null;
           final List<Track> captions = new ArrayList<>();
@@ -536,9 +638,22 @@ public class YouTubeV3PublicationServiceImpl
           }
           Publication publicationElement = publish(job, mediapackage, elementId, thumbnailId, captions);
           return (publicationElement == null) ? null : MediaPackageElementParser.getAsXml(publicationElement);
-        case Retract:
+        }
+        case Retract: {
+          MediaPackage mediapackage = MediaPackageParser.getFromXml(arguments.get(0));
           Publication retractedElement = retract(job, mediapackage);
           return (retractedElement == null) ? null : MediaPackageElementParser.getAsXml(retractedElement);
+        }
+        case CreatePlaylist:
+          return processCreatePlaylist(arguments.get(0), arguments.get(1), arguments.get(2));
+        case UpdatePlaylist:
+          return processUpdatePlaylist(arguments.get(0), arguments.get(1), arguments.get(2));
+        case DeletePlaylist:
+          return processDeletePlaylist(arguments.get(0));
+        case AddPlaylistItem:
+          return processAddPlaylistItem(arguments.get(0), arguments.get(1));
+        case RemovePlaylistItem:
+          return processRemovePlaylistItem(arguments.get(0), arguments.get(1));
         default:
           throw new IllegalStateException("Don't know how to handle operation '" + job.getOperation() + "'");
       }
@@ -549,6 +664,105 @@ public class YouTubeV3PublicationServiceImpl
     } catch (final Exception e) {
       throw new ServiceRegistryException("Error handling operation '" + op + "'", e);
     }
+  }
+
+  private String processCreatePlaylist(final String title, final String description, final String privacyStatus)
+          throws IOException {
+    if (StringUtils.isBlank(title)) {
+      throw new IllegalArgumentException("title is required");
+    }
+    final String resolvedPrivacyStatus = StringUtils.defaultIfBlank(privacyStatus, "unlisted");
+    try {
+      YouTubeAPIVersion3Service.PrivacyStatus.valueOf(resolvedPrivacyStatus.toUpperCase(Locale.ROOT));
+    } catch (final IllegalArgumentException e) {
+      throw new IllegalArgumentException("privacyStatus must be one of public, unlisted or private");
+    }
+    final Playlist playlist = youTubeService.createPlaylistWithPrivacyStatus(
+        title, StringUtils.defaultString(description), resolvedPrivacyStatus);
+    return playlist.getId();
+  }
+
+  private String processUpdatePlaylist(final String playlistId, final String title, final String description)
+          throws IOException {
+    final Playlist updated = youTubeService.updatePlaylist(
+        playlistId, StringUtils.trimToNull(title), StringUtils.trimToNull(description));
+    return (updated == null) ? null : "true";
+  }
+
+  private String processDeletePlaylist(final String playlistId) throws IOException {
+    if (youTubeService.getPlaylistById(playlistId) == null) {
+      return null;
+    }
+    youTubeService.removeMyPlaylist(playlistId);
+    return "true";
+  }
+
+  private String processAddPlaylistItem(final String playlistId, final String videoId) throws IOException {
+    final PlaylistItem existing = youTubeService.findPlaylistItem(playlistId, videoId);
+    if (existing != null) {
+      return "true|" + existing.getId();
+    }
+    try {
+      final PlaylistItem created = addPlaylistItemWithRetry(playlistId, videoId);
+      return "false|" + created.getId();
+    } catch (GoogleJsonResponseException e) {
+      if (e.getStatusCode() == SC_NOT_FOUND) {
+        return null;
+      }
+      throw e;
+    }
+  }
+
+  private String processRemovePlaylistItem(final String playlistId, final String videoId) throws IOException {
+    try {
+      return youTubeService.removeVideoFromPlaylist(playlistId, videoId) ? "true" : "false";
+    } catch (GoogleJsonResponseException e) {
+      if (e.getStatusCode() == SC_NOT_FOUND) {
+        return null;
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Adds a video to a playlist, retrying transient YouTube API errors (HTTP 409, or reason ABORTED /
+   * SERVICE_UNAVAILABLE) up to {@link #MAX_ADD_PLAYLIST_ITEM_ATTEMPTS} times, waiting
+   * {@link #ADD_PLAYLIST_ITEM_RETRY_DELAY_MILLIS} between attempts.
+   */
+  private PlaylistItem addPlaylistItemWithRetry(final String playlistId, final String videoId) throws IOException {
+    for (int attempt = 1; attempt <= MAX_ADD_PLAYLIST_ITEM_ATTEMPTS; attempt++) {
+      try {
+        return youTubeService.addPlaylistItem(playlistId, videoId);
+      } catch (GoogleJsonResponseException e) {
+        if (!isTransientPlaylistError(e) || attempt == MAX_ADD_PLAYLIST_ITEM_ATTEMPTS) {
+          throw e;
+        }
+        logger.warn("Transient error adding video '{}' to YouTube playlist '{}' (attempt {}/{}), retrying",
+            videoId, playlistId, attempt, MAX_ADD_PLAYLIST_ITEM_ATTEMPTS, e);
+        try {
+          Thread.sleep(ADD_PLAYLIST_ITEM_RETRY_DELAY_MILLIS);
+        } catch (InterruptedException ie) {
+          Thread.currentThread().interrupt();
+          throw new IOException("Interrupted while retrying YouTube playlist item insert", ie);
+        }
+      }
+    }
+    throw new IllegalStateException("unreachable");
+  }
+
+  private static boolean isTransientPlaylistError(final GoogleJsonResponseException e) {
+    final GoogleJsonError details = e.getDetails();
+    if (details == null || details.getErrors() == null) {
+      return false;
+    }
+    for (final GoogleJsonError.ErrorInfo error : details.getErrors()) {
+      final String reason = error.getReason();
+      if ("aborted".equalsIgnoreCase(reason) || "serviceUnavailable".equalsIgnoreCase(reason)
+          || "conflict".equalsIgnoreCase(reason)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -674,110 +888,6 @@ public class YouTubeV3PublicationServiceImpl
         throw new IllegalArgumentException("maxFieldLength must be greater than zero");
       }
     }
-  }
-
-  /*
-   * This component also implements YouTubeAPIVersion3Service, purely delegating to youTubeService, so that OSGi
-   * can declare it as a provider of that service (Felix's resolver requires a real Provide-Capability generated
-   * from an assignable @Component, it will not resolve a reference against a service registered manually at
-   * runtime). This lets other components (namely the synchronous playlist REST endpoints) obtain a @Reference to
-   * the very same already-authenticated YouTube API client used by publish()/process(), instead of creating and
-   * authenticating a second one.
-   */
-
-  @Override
-  public void initialize(final ClientCredentials credentials) throws IOException {
-    youTubeService.initialize(credentials);
-  }
-
-  @Override
-  public boolean isInitialized() {
-    return youTubeService.isInitialized();
-  }
-
-  @Override
-  public Video getVideoById(final String videoId) throws IOException {
-    return youTubeService.getVideoById(videoId);
-  }
-
-  @Override
-  public Playlist getMyPlaylistByTitle(final String title) throws IOException {
-    return youTubeService.getMyPlaylistByTitle(title);
-  }
-
-  @Override
-  public PlaylistListResponse getMyPlaylists(final String pageToken, final long maxResults) throws IOException {
-    return youTubeService.getMyPlaylists(pageToken, maxResults);
-  }
-
-  @Override
-  public PlaylistItemListResponse getPlaylistItems(
-      final String playlistId, final String pageToken, final long maxResults) throws IOException {
-    return youTubeService.getPlaylistItems(playlistId, pageToken, maxResults);
-  }
-
-  @Override
-  public Video addVideoToMyChannel(final VideoUpload videoUpload) throws IOException {
-    return youTubeService.addVideoToMyChannel(videoUpload);
-  }
-
-  @Override
-  public void setThumbnail(final String videoId, final File thumbnail, final String mimeType) throws IOException {
-    youTubeService.setThumbnail(videoId, thumbnail, mimeType);
-  }
-
-  @Override
-  public PlaylistItem addPlaylistItem(final String playlistId, final String videoId) throws IOException {
-    return youTubeService.addPlaylistItem(playlistId, videoId);
-  }
-
-  @Override
-  public Playlist createPlaylist(final String title, final String description,
-      final YouTubeAPIVersion3Service.PrivacyStatus privacyStatus, final String... tags) throws IOException {
-    return youTubeService.createPlaylist(title, description, privacyStatus, tags);
-  }
-
-  @Override
-  public Playlist createPlaylistWithPrivacyStatus(
-      final String title, final String description, final String privacyStatus) throws IOException {
-    return youTubeService.createPlaylistWithPrivacyStatus(title, description, privacyStatus);
-  }
-
-  @Override
-  public Playlist getPlaylistById(final String playlistId) throws IOException {
-    return youTubeService.getPlaylistById(playlistId);
-  }
-
-  @Override
-  public Playlist updatePlaylist(final String playlistId, final String title, final String description)
-          throws IOException {
-    return youTubeService.updatePlaylist(playlistId, title, description);
-  }
-
-  @Override
-  public PlaylistItem findPlaylistItem(final String playlistId, final String videoId) throws IOException {
-    return youTubeService.findPlaylistItem(playlistId, videoId);
-  }
-
-  @Override
-  public void removeMyVideo(final String videoId) throws Exception {
-    youTubeService.removeMyVideo(videoId);
-  }
-
-  @Override
-  public void removeVideoFromPlaylist(final String playlistId, final String videoId) throws IOException {
-    youTubeService.removeVideoFromPlaylist(playlistId, videoId);
-  }
-
-  @Override
-  public void removeMyPlaylist(final String playlistId) throws IOException {
-    youTubeService.removeMyPlaylist(playlistId);
-  }
-
-  @Override
-  public Caption addCaptions(final String videoId, final File file, final String language, final String name)
-          throws IOException {
-    return youTubeService.addCaptions(videoId, file, language, name);
   }
 
 }

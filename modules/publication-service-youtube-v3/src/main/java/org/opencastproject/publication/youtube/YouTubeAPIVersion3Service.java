@@ -172,9 +172,10 @@ public interface YouTubeAPIVersion3Service {
    * Remove a previously uploaded video from specified YouTube playlist.
    * @param playlistId may not be {@code null}
    * @param videoId may not be {@code null}
+   * @return {@code true} if the video was found in the playlist and removed, {@code false} if it was not found
    * @throws IOException when transaction fails.
    */
-  void removeVideoFromPlaylist(String playlistId, String videoId) throws IOException;
+  boolean removeVideoFromPlaylist(String playlistId, String videoId) throws IOException;
 
   /**
    * Remove a previously created YouTube playlist.
