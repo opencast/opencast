@@ -750,25 +750,25 @@ public class CaptureAgentStateServiceImplTest {
     // Case 1: The happy path
     Properties sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "my positions with spaces");
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "my positions with spaces");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "my positions with spaces");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "my positions with spaces");
     Properties returnedConfig = new Properties();
     returnedConfig.putAll(agentCaps2x);
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "my positions with spaces");
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "my positions with spaces");
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "my positions with spaces");
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "my positions with spaces");
 
     assert2xAgentCaps("test", IDLE, sentConfig, returnedConfig);
 
     sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
     // NOTE: There's an extra space here after the comma!
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "b position,  a position");
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "a position");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "b position,  a position");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "a position");
     returnedConfig = new Properties();
     returnedConfig.putAll(agentCaps2x);
     // NOTE: The extra space above has been trimmed
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "b position,a position");
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "a position");
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "b position,a position");
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "a position");
 
     assert2xAgentCaps("test", IDLE, sentConfig, returnedConfig);
 
@@ -776,16 +776,16 @@ public class CaptureAgentStateServiceImplTest {
     sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
     // Blank default
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "b position,  a position");
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "b position,  a position");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "");
 
     assert2xAgentException("test", IDLE, sentConfig);
 
     sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
     // A default that's not in the list
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "b position,  a position");
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "not in the list");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "b position,  a position");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "not in the list");
 
     assert2xAgentException("test", IDLE, sentConfig);
 
@@ -793,33 +793,33 @@ public class CaptureAgentStateServiceImplTest {
     // This is what the CA is sending to the core
     sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "");
 
     assert2xAgentException("test", IDLE, sentConfig);
 
     // Case 3: bad length config items
     sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "a".repeat(257));
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "a".repeat(257));
 
     assert2xAgentException("test", IDLE, sentConfig);
 
     sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "b," + "A".repeat(257));
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "b," + "A".repeat(257));
 
     assert2xAgentException("test", IDLE, sentConfig);
 
     sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "A".repeat(257) + ", b");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "A".repeat(257) + ", b");
 
     assert2xAgentException("test", IDLE, sentConfig);
 
     sentConfig = new Properties();
     sentConfig.putAll(agentRegistration2x);
     // Note: There's a double comma here, so three items but one of them is blank
-    sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "a,,b");
+    sentConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "a,,b");
 
     assert2xAgentException("test", IDLE, sentConfig);
   }

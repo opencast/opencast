@@ -25,12 +25,12 @@ import static org.opencastproject.capture.CaptureParameters.AGENT_VERSION;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_CONTENT;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_NAMES;
-import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_POSITIONS;
-import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_PREFIX;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_EXTENSION_PREFIX;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_LOCAL_CANSTARTPAUSED;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_LOCAL_CAPABLE;
+import static org.opencastproject.capture.CaptureParameters.CAPTURE_PTZ_POSITIONS;
+import static org.opencastproject.capture.CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_STREAM_CANSTARTPAUSED;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_STREAM_CAPABLE;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_STREAM_CONFIGURATION;
@@ -463,7 +463,7 @@ public class AgentImpl implements Agent {
    */
   @Override
   public Set<String> devicePositions() {
-    return Arrays.stream(capabilitiesProperties.getProperty(CAPTURE_DEVICE_POSITIONS, "")
+    return Arrays.stream(capabilitiesProperties.getProperty(CAPTURE_PTZ_POSITIONS, "")
         .split(","))
         .collect(Collectors.toSet());
   }
@@ -475,7 +475,7 @@ public class AgentImpl implements Agent {
    */
   @Override
   public String defaultDevicePosition() {
-    return capabilitiesProperties.getProperty(CAPTURE_DEVICE_POSITIONS_DEFAULT);
+    return capabilitiesProperties.getProperty(CAPTURE_PTZ_POSITIONS_DEFAULT);
   }
 
   /**
@@ -713,10 +713,10 @@ public class AgentImpl implements Agent {
       capabilitiesProperties.setProperty(CAPTURE_STREAM_CONFIGURATION_DEFAULT, defaultStream.trim());
     }
 
-    if (configuration.containsKey(CAPTURE_DEVICE_POSITIONS)) {
+    if (configuration.containsKey(CAPTURE_PTZ_POSITIONS)) {
       //GDLGDL: Do we want to define a maximum number of options here?
       List<String> agentDevicePositions =
-          Arrays.stream(configuration.getProperty(CAPTURE_DEVICE_POSITIONS, "")
+          Arrays.stream(configuration.getProperty(CAPTURE_PTZ_POSITIONS, "")
               .split(","))
               .map(String::trim)
               .toList();
@@ -727,7 +727,7 @@ public class AgentImpl implements Agent {
         throw new IllegalArgumentException("Position configs have a configuration which is too long");
       }
 
-      String defaultPosition = configuration.getProperty(CAPTURE_DEVICE_POSITIONS_DEFAULT);
+      String defaultPosition = configuration.getProperty(CAPTURE_PTZ_POSITIONS_DEFAULT);
       if (null == defaultPosition) {
         throw new IllegalArgumentException("Device position has no default");
       } else if (defaultPosition.isBlank()) {
@@ -736,9 +736,9 @@ public class AgentImpl implements Agent {
         throw new IllegalArgumentException("Specified device position default does not exist in the options");
       }
 
-      capabilitiesProperties.setProperty(CAPTURE_DEVICE_POSITIONS,
+      capabilitiesProperties.setProperty(CAPTURE_PTZ_POSITIONS,
           String.join(",", agentDevicePositions));
-      capabilitiesProperties.setProperty(CAPTURE_DEVICE_POSITIONS_DEFAULT, defaultPosition.trim());
+      capabilitiesProperties.setProperty(CAPTURE_PTZ_POSITIONS_DEFAULT, defaultPosition.trim());
     }
 
     if (configuration.containsKey(CAPTURE_DEVICE_CONTENT)) {

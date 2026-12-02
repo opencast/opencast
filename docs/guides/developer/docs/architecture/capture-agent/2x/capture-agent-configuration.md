@@ -75,11 +75,11 @@ Capture Device Positions
 
 An agent which supports directly controlling PTZ cameras can define one or more device positions.  If your agent
 supports this it should provide a set of comma delimited plain text strings, each no longer than 256 utf8 characters,
-under the `capture.device.positions` agent configuration key.  These strings are vendor specific, but you should expect
+under the `capture.ptz.positions` agent configuration key.  These strings are vendor specific, but you should expect
 these to be directly visible to Opencast administrative users and thus be clear for end users.
 
-If your agent supports controlling PTZ cameras, it must also specify a `capture.device.positions.default` value,
-and this value MUST be present in the `capture.device.positions` list.  This value is presented to the
+If your agent supports controlling PTZ cameras, it must also specify a `capture.ptz.positions.default` value,
+and this value MUST be present in the `capture.ptz.positions` list.  This value is presented to the
 user as the chosen by default value in the scheduling UI.  Agents MUST use this default in cases where the scheduling
 data received from Opencast contains a position not currently present on the device.
 

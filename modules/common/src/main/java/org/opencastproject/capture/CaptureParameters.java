@@ -140,15 +140,15 @@ public interface CaptureParameters {
   String CAPTURE_STREAM_CONFIGURATION_DEFAULT = "capture.stream.configuration.default";
 
   /** A command delimited list of PTZ positions supported by the CA. */
-  String CAPTURE_DEVICE_POSITIONS = "capture.device.positions";
+  String CAPTURE_PTZ_POSITIONS = "capture.ptz.positions";
 
   /**
    * The default position that should be displayed to the user.  This must match one of the positions listed
-   * in the {@link CAPTURE_DEVICE_POSITIONS}, and will cause a registration failure if it does not.  In the case
+   * in the {@link CAPTURE_PTZ_POSITIONS}, and will cause a registration failure if it does not.  In the case
    * that an agent receives calendaring data with a selected positions which does not lie within its options, it
    * must fall back to using its default position.
    */
-  String CAPTURE_DEVICE_POSITIONS_DEFAULT = "capture.device.positions.default";
+  String CAPTURE_PTZ_POSITIONS_DEFAULT = "capture.ptz.positions.default";
 
   /** A comma delimited list of frame composition options supported by the CA. */
   String CAPTURE_DEVICE_CONTENT = "capture.device.content";

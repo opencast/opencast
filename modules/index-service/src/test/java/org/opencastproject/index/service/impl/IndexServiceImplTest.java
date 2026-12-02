@@ -179,8 +179,8 @@ public class IndexServiceImplTest {
     agent2Properties.put(CaptureParameters.CAPTURE_STREAM_CANSTARTPAUSED, "true");
     agent2Properties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "a, b, c");
     agent2Properties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT, "b");
-    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "d, e, f");
-    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "e");
+    agent2Properties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, "d, e, f");
+    agent2Properties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "e");
     agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, "g, h, i");
     agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT, "h");
 
@@ -202,9 +202,9 @@ public class IndexServiceImplTest {
     EasyMock.expect(agent2.defaultStreamConfiguration()).andReturn(
         agent2Properties.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT)).anyTimes();
     EasyMock.expect(agent2.devicePositions()).andReturn(
-        Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS).split(","))).anyTimes();
+        Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS).split(","))).anyTimes();
     EasyMock.expect(agent2.defaultDevicePosition()).andReturn(
-        agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT)).anyTimes();
+        agent2Properties.getProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT)).anyTimes();
     EasyMock.expect(agent2.contentConfigurations()).andReturn(
         Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT).split(","))).anyTimes();
     EasyMock.expect(agent2.defaultContentConfiguration()).andReturn(
@@ -1514,7 +1514,7 @@ public class IndexServiceImplTest {
     expectedConfig.put(CaptureParameters.CAPTURE_STREAM_ENABLE, "true");
     expectedConfig.put(CaptureParameters.CAPTURE_STREAM_AUTOSTART, "true");
     expectedConfig.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "b");
-    expectedConfig.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "e");
+    expectedConfig.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, "e");
     expectedConfig.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, "i");
     assertTrue("Capture agent config must contain these keys: "
             + String.join(",",

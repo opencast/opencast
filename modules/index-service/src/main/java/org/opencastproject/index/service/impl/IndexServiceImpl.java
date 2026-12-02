@@ -1041,9 +1041,9 @@ public class IndexServiceImpl implements IndexService {
           caProperties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, stream);
         }
 
-        String position = sourceMetadata.getProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS);
+        String position = sourceMetadata.getProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS);
         if (null != position) {
-          caProperties.put(CaptureParameters.CAPTURE_DEVICE_POSITIONS, position);
+          caProperties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, position);
         }
 
         String content = sourceMetadata.getProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT);
