@@ -681,8 +681,8 @@ public class CaptureAgentStateServiceImplTest {
     returnedConfig.putAll(agentCaps2x);
     returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CAPABLE, BOOLEAN_ON);
     returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CANSTARTPAUSED, BOOLEAN_OFF);
-    // NOTE: The extra space above has been trimmed, and the configs sorted
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "a config,b config");
+    // NOTE: The extra space above has been trimmed
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "b config,a config");
     returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT, "a config");
 
     assert2xAgentCaps("test", IDLE, sentConfig, returnedConfig);
@@ -766,8 +766,8 @@ public class CaptureAgentStateServiceImplTest {
     sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "a position");
     returnedConfig = new Properties();
     returnedConfig.putAll(agentCaps2x);
-    // NOTE: The extra space above has been trimmed, and the configs sorted
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "a position,b position");
+    // NOTE: The extra space above has been trimmed
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS, "b position,a position");
     returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_POSITIONS_DEFAULT, "a position");
 
     assert2xAgentCaps("test", IDLE, sentConfig, returnedConfig);
@@ -845,8 +845,8 @@ public class CaptureAgentStateServiceImplTest {
     sentConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT, "a content");
     returnedConfig = new Properties();
     returnedConfig.putAll(agentCaps2x);
-    // NOTE: The extra space above has been trimmed, and the configs sorted
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT, "a content,b content");
+    // NOTE: The extra space above has been trimmed
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT, "b content,a content");
     returnedConfig.setProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT, "a content");
 
     assert2xAgentCaps("test", IDLE, sentConfig, returnedConfig);

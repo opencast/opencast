@@ -54,10 +54,10 @@ import java.io.StringWriter;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -636,10 +636,10 @@ public class AgentImpl implements Agent {
     if (!configuration.containsKey(CAPTURE_DEVICE_NAMES)) {
       log.debug("Capture agent '{}' failed to provide device names ({})", name, CAPTURE_DEVICE_NAMES);
     } else {
-      Set<String> names = Arrays.stream(configuration.getProperty(CAPTURE_DEVICE_NAMES, "")
+      List<String> names = Arrays.stream(configuration.getProperty(CAPTURE_DEVICE_NAMES, "")
           .split(","))
           .map(String::trim)
-          .collect(Collectors.toSet());
+          .toList();
       if (names.stream().anyMatch(String::isBlank)) {
         throw new IllegalArgumentException("Agent device names contains a blank name");
       } else if (names.stream().anyMatch(s -> s.length() > 256)) {
@@ -687,11 +687,11 @@ public class AgentImpl implements Agent {
 
     if (configuration.containsKey(CAPTURE_STREAM_CONFIGURATION)) {
       //GDLGDL: Do we want to define a maximum number of options here?
-      TreeSet<String> agentStreamConfigs =
+      List<String> agentStreamConfigs =
           Arrays.stream(configuration.getProperty(CAPTURE_STREAM_CONFIGURATION, "")
               .split(","))
               .map(String::trim)
-              .collect(Collectors.toCollection(TreeSet::new));
+              .toList();
       // If someone passes a blank string, the length here is still 1...
       if (agentStreamConfigs.stream().anyMatch(String::isEmpty)) {
         throw new IllegalArgumentException("Stream configs have a configuration which is empty");
@@ -715,11 +715,11 @@ public class AgentImpl implements Agent {
 
     if (configuration.containsKey(CAPTURE_DEVICE_POSITIONS)) {
       //GDLGDL: Do we want to define a maximum number of options here?
-      TreeSet<String> agentDevicePositions =
+      List<String> agentDevicePositions =
           Arrays.stream(configuration.getProperty(CAPTURE_DEVICE_POSITIONS, "")
               .split(","))
               .map(String::trim)
-              .collect(Collectors.toCollection(TreeSet::new));
+              .toList();
       // If someone passes a blank string, the length here is still 1...
       if (agentDevicePositions.stream().anyMatch(String::isEmpty)) {
         throw new IllegalArgumentException("Position configs have a configuration which is empty");
@@ -743,11 +743,11 @@ public class AgentImpl implements Agent {
 
     if (configuration.containsKey(CAPTURE_DEVICE_CONTENT)) {
       //GDLGDL: Do we want to define a maximum number of options here?
-      TreeSet<String> agentContent =
+      List<String> agentContent =
           Arrays.stream(configuration.getProperty(CAPTURE_DEVICE_CONTENT, "")
                   .split(","))
               .map(String::trim)
-              .collect(Collectors.toCollection(TreeSet::new));
+              .toList();
       // If someone passes a blank string, the length here is still 1...
       if (agentContent.stream().anyMatch(String::isEmpty)) {
         throw new IllegalArgumentException("Content configs have a configuration which is empty");
@@ -770,9 +770,9 @@ public class AgentImpl implements Agent {
     }
 
     // These, assuming they match the regex, are passed through unmodified since they're vendor tools
-    Set<String> vendorKeys = configuration.stringPropertyNames().stream()
+    List<String> vendorKeys = configuration.stringPropertyNames().stream()
         .filter(s -> s.startsWith(CAPTURE_EXTENSION_PREFIX))
-        .collect(Collectors.toSet());
+        .toList();
     if (vendorKeys.stream().anyMatch(Predicate.not(s -> s.matches("X-[A-Za-z0-9._-]{1,256}")))) {
       throw new IllegalArgumentException(
           "Vendor extension keys have a key that is too long or contains invalid characters");
