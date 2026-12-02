@@ -26,7 +26,11 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
+import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.JobImpl;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageBuilderFactory;
@@ -37,8 +41,13 @@ import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.serviceregistry.api.HostRegistration;
 import org.opencastproject.serviceregistry.api.HostRegistrationInMemory;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
+import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.workspace.api.Workspace;
 
+import com.google.api.client.googleapis.json.GoogleJsonError;
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
+import com.google.api.client.http.HttpHeaders;
+import com.google.api.client.http.HttpResponseException;
 import com.google.api.services.youtube.model.Playlist;
 import com.google.api.services.youtube.model.PlaylistItem;
 import com.google.api.services.youtube.model.Video;
@@ -50,6 +59,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Dictionary;
 import java.util.LinkedList;
 import java.util.List;
@@ -111,6 +122,145 @@ public class YouTubeV3PublicationServiceImplTest {
     replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
     service.updated(getServiceProperties());
     service.publish(mediaPackage, mediaPackage.getTracks()[0], null, null);
+  }
+
+  private static Job jobWithOperationAndArgs(final String operation, final String... args) {
+    final JobImpl job = new JobImpl();
+    job.setOperation(operation);
+    job.setArguments(Arrays.asList(args));
+    return job;
+  }
+
+  private static GoogleJsonResponseException googleJsonResponseException(final int statusCode, final String reason)
+          throws IOException {
+    final HttpResponseException.Builder builder =
+        new HttpResponseException.Builder(statusCode, "error", new HttpHeaders());
+    final GoogleJsonError details = new GoogleJsonError();
+    details.setCode(statusCode);
+    if (reason != null) {
+      final GoogleJsonError.ErrorInfo errorInfo = new GoogleJsonError.ErrorInfo();
+      errorInfo.setReason(reason);
+      details.setErrors(Collections.singletonList(errorInfo));
+    }
+    return new GoogleJsonResponseException(builder, details);
+  }
+
+  @Test
+  public void testProcessPlaylistOperationFailsWhenServiceNotInitialized() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(false);
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    try {
+      service.process(jobWithOperationAndArgs("CreatePlaylist", "title", "description", "public"));
+      fail("Expected a ServiceRegistryException because the YouTube service is not configured");
+    } catch (ServiceRegistryException e) {
+      assertTrue(e.getCause() instanceof IllegalStateException);
+    }
+  }
+
+  @Test
+  public void testProcessCreatePlaylistDefaultsPrivacyStatusToUnlisted() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    expect(youTubeService.createPlaylistWithPrivacyStatus("title", "", "unlisted"))
+        .andReturn(new Playlist().setId("PL1"));
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    assertEquals("PL1", service.process(jobWithOperationAndArgs("CreatePlaylist", "title", "", "")));
+  }
+
+  @Test
+  public void testProcessCreatePlaylistRejectsInvalidPrivacyStatus() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    try {
+      service.process(jobWithOperationAndArgs("CreatePlaylist", "title", "", "bogus"));
+      fail("Expected a ServiceRegistryException because the privacy status is invalid");
+    } catch (ServiceRegistryException e) {
+      assertTrue(e.getCause() instanceof IllegalArgumentException);
+      assertTrue(e.getCause().getMessage().contains("privacyStatus must be one of"));
+    }
+  }
+
+  @Test
+  public void testProcessCreatePlaylistAcceptsValidPrivacyStatus() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    expect(youTubeService.createPlaylistWithPrivacyStatus("title", "description", "PUBLIC"))
+        .andReturn(new Playlist().setId("PL2"));
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    assertEquals("PL2", service.process(jobWithOperationAndArgs("CreatePlaylist", "title", "description", "PUBLIC")));
+  }
+
+  @Test
+  public void testProcessRemovePlaylistItemReturnsFalseWhenNotPresent() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    expect(youTubeService.removeVideoFromPlaylist("PL1", "V1")).andReturn(false);
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    assertEquals("false", service.process(jobWithOperationAndArgs("RemovePlaylistItem", "PL1", "V1")));
+  }
+
+  @Test
+  public void testProcessRemovePlaylistItemReturnsTrueWhenRemoved() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    expect(youTubeService.removeVideoFromPlaylist("PL1", "V1")).andReturn(true);
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    assertEquals("true", service.process(jobWithOperationAndArgs("RemovePlaylistItem", "PL1", "V1")));
+  }
+
+  @Test
+  public void testProcessRemovePlaylistItemReturnsNullWhenPlaylistNotFound() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    expect(youTubeService.removeVideoFromPlaylist("PL1", "V1"))
+        .andThrow(googleJsonResponseException(404, "notFound"));
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    assertEquals(null, service.process(jobWithOperationAndArgs("RemovePlaylistItem", "PL1", "V1")));
+  }
+
+  @Test
+  public void testProcessRemovePlaylistItemPropagatesNonNotFoundError() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    expect(youTubeService.removeVideoFromPlaylist("PL1", "V1"))
+        .andThrow(googleJsonResponseException(500, "backendError"));
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    try {
+      service.process(jobWithOperationAndArgs("RemovePlaylistItem", "PL1", "V1"));
+      fail("Expected the non-404 error to propagate instead of being swallowed");
+    } catch (ServiceRegistryException e) {
+      assertTrue(e.getCause() instanceof GoogleJsonResponseException);
+    }
+  }
+
+  @Test
+  public void testAddPlaylistItemRetriesTransientConflictThenSucceeds() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    expect(youTubeService.findPlaylistItem("PL1", "V1")).andReturn(null);
+    expect(youTubeService.addPlaylistItem("PL1", "V1"))
+        .andThrow(googleJsonResponseException(409, "conflict"))
+        .andReturn(new PlaylistItem().setId("PI1"));
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    assertEquals("false|PI1", service.process(jobWithOperationAndArgs("AddPlaylistItem", "PL1", "V1")));
+  }
+
+  @Test
+  public void testAddPlaylistItemDoesNotRetryNonTransientConflict() throws Exception {
+    expect(youTubeService.isInitialized()).andReturn(true);
+    expect(youTubeService.findPlaylistItem("PL1", "V1")).andReturn(null);
+    expect(youTubeService.addPlaylistItem("PL1", "V1"))
+        .andThrow(googleJsonResponseException(409, "quotaExceeded")).once();
+    replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
+
+    try {
+      service.process(jobWithOperationAndArgs("AddPlaylistItem", "PL1", "V1"));
+      fail("Expected a non-transient conflict to fail on the first attempt");
+    } catch (ServiceRegistryException e) {
+      assertTrue(e.getCause() instanceof GoogleJsonResponseException);
+    }
   }
 
   private Dictionary getServiceProperties() throws IOException {

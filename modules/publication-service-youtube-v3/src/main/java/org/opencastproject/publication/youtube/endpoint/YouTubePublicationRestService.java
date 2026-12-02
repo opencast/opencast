@@ -22,11 +22,7 @@
 package org.opencastproject.publication.youtube.endpoint;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
-import static javax.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-import static javax.servlet.http.HttpServletResponse.SC_NOT_FOUND;
 import static javax.servlet.http.HttpServletResponse.SC_OK;
-import static org.opencastproject.util.Jsons.obj;
-import static org.opencastproject.util.Jsons.p;
 import static org.opencastproject.util.RestUtil.R.badRequest;
 import static org.opencastproject.util.RestUtil.R.serverError;
 
@@ -38,20 +34,13 @@ import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageParser;
 import org.opencastproject.mediapackage.Track;
 import org.opencastproject.publication.api.YouTubePublicationService;
-import org.opencastproject.publication.youtube.YouTubeAPIVersion3Service;
 import org.opencastproject.rest.AbstractJobProducerEndpoint;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
-import org.opencastproject.util.Jsons;
 import org.opencastproject.util.doc.rest.RestParameter;
 import org.opencastproject.util.doc.rest.RestParameter.Type;
 import org.opencastproject.util.doc.rest.RestQuery;
 import org.opencastproject.util.doc.rest.RestResponse;
 import org.opencastproject.util.doc.rest.RestService;
-
-import com.google.api.client.googleapis.json.GoogleJsonError;
-import com.google.api.client.googleapis.json.GoogleJsonResponseException;
-import com.google.api.services.youtube.model.Playlist;
-import com.google.api.services.youtube.model.PlaylistItem;
 
 import org.apache.commons.lang3.StringUtils;
 import org.osgi.service.component.annotations.Component;
@@ -60,9 +49,7 @@ import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import javax.ws.rs.DELETE;
@@ -108,21 +95,9 @@ public class YouTubePublicationRestService extends AbstractJobProducerEndpoint {
 
   private final Logger logger = LoggerFactory.getLogger(YouTubePublicationRestService.class);
 
-  /** Valid values for the playlist "privacyStatus" parameter accepted by the playlist endpoints below. */
-  private static final List<String> VALID_PRIVACY_STATUSES = Arrays.asList("public", "unlisted", "private");
-
-  /** Maximum number of attempts when adding a video to a playlist hits a transient error. */
-  private static final int MAX_ADD_PLAYLIST_ITEM_ATTEMPTS = 3;
-
-  /** Delay between retries when adding a video to a playlist hits a transient error. */
-  private static final long ADD_PLAYLIST_ITEM_RETRY_DELAY_MILLIS = 2000L;
-
   protected YouTubePublicationService service;
 
   protected ServiceRegistry serviceRegistry = null;
-
-  /** The already-authenticated YouTube API v3 client wrapper, used by the synchronous playlist endpoints below. */
-  protected YouTubeAPIVersion3Service youTubeApiService;
 
   @POST
   @Path("/")
@@ -261,34 +236,21 @@ public class YouTubePublicationRestService extends AbstractJobProducerEndpoint {
     this.service = service;
   }
 
-  /**
-   * Callback from OSGi to set a reference to the already-authenticated YouTube API v3 client wrapper.
-   *
-   * @param youTubeApiService
-   *          the YouTube API v3 service
-   */
-  @Reference
-  protected void setYouTubeApiService(final YouTubeAPIVersion3Service youTubeApiService) {
-    this.youTubeApiService = youTubeApiService;
-  }
-
   @POST
   @Path("/playlists")
-  @Produces(MediaType.APPLICATION_JSON)
+  @Produces(MediaType.TEXT_XML)
   @RestQuery(name = "createPlaylist",
       description = "Create a new YouTube playlist",
-      returnDescription = "A JSON object with the id of the newly created playlist",
+      returnDescription = "The job that can be used to track the playlist creation",
       restParameters = {
           @RestParameter(name = "title", isRequired = true, description = "The playlist title", type = Type.STRING),
           @RestParameter(name = "description", isRequired = false,
               description = "The playlist description", type = Type.STRING),
           @RestParameter(name = "privacyStatus", isRequired = false,
-              description = "One of public, unlisted or private (defaults to unlisted)", type = Type.STRING)
+              description = "One of public, unlisted or private", type = Type.STRING)
       },
       responses = {
-          @RestResponse(responseCode = SC_OK, description = "A JSON object with the playlist id"),
-          @RestResponse(responseCode = SC_BAD_REQUEST, description = "title is missing or privacyStatus is invalid"),
-          @RestResponse(responseCode = SC_INTERNAL_SERVER_ERROR, description = "The playlist could not be created")
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the playlist creation job")
       }
   )
   public Response createPlaylist(
@@ -296,36 +258,22 @@ public class YouTubePublicationRestService extends AbstractJobProducerEndpoint {
       @FormParam("description") final String description,
       @FormParam("privacyStatus") final String privacyStatus
   ) {
-    final Response notInitialized = requireInitializedYouTubeService();
-    if (notInitialized != null) {
-      return notInitialized;
-    }
-    if (StringUtils.isBlank(title)) {
-      return jsonResponse(Status.BAD_REQUEST, obj(p("error", "title is required")));
-    }
-    final String resolvedPrivacyStatus = StringUtils.defaultIfBlank(privacyStatus, "unlisted");
-    if (!VALID_PRIVACY_STATUSES.contains(resolvedPrivacyStatus)) {
-      return jsonResponse(Status.BAD_REQUEST,
-          obj(p("error", "privacyStatus must be one of public, unlisted or private")));
-    }
-    logger.info("Creating YouTube playlist '{}' (privacy={})", title, resolvedPrivacyStatus);
+    final Job job;
     try {
-      final Playlist playlist = youTubeApiService.createPlaylistWithPrivacyStatus(
-          title, StringUtils.defaultString(description), resolvedPrivacyStatus);
-      logger.info("Created YouTube playlist '{}' with id {}", title, playlist.getId());
-      return jsonResponse(Status.OK, obj(p("playlistId", playlist.getId())));
+      job = service.createPlaylist(title, description, privacyStatus);
     } catch (Exception e) {
       logger.warn("Error creating YouTube playlist '{}'", title, e);
-      return jsonResponse(Status.INTERNAL_SERVER_ERROR, obj(p("error", errorMessage(e))));
+      return serverError();
     }
+    return Response.ok(new JaxbJob(job)).build();
   }
 
   @POST
   @Path("/playlists/{playlistId}/items")
-  @Produces(MediaType.APPLICATION_JSON)
+  @Produces(MediaType.TEXT_XML)
   @RestQuery(name = "addPlaylistItem",
-      description = "Add a video to a YouTube playlist. Idempotent: adding an already-present video is a no-op",
-      returnDescription = "A JSON object describing the resulting playlist item",
+      description = "Add a video to a YouTube playlist",
+      returnDescription = "The job that can be used to track adding the video to the playlist",
       pathParameters = {
           @RestParameter(name = "playlistId", isRequired = true,
               description = "The YouTube playlist id", type = Type.STRING)
@@ -335,55 +283,29 @@ public class YouTubePublicationRestService extends AbstractJobProducerEndpoint {
               description = "The YouTube video id", type = Type.STRING)
       },
       responses = {
-          @RestResponse(responseCode = SC_OK, description = "The video is present in the playlist"),
-          @RestResponse(responseCode = SC_BAD_REQUEST, description = "videoId is missing"),
-          @RestResponse(responseCode = SC_NOT_FOUND, description = "The playlist or video does not exist"),
-          @RestResponse(responseCode = SC_INTERNAL_SERVER_ERROR, description = "The video could not be added")
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the job")
       }
   )
   public Response addPlaylistItem(
       @PathParam("playlistId") final String playlistId,
       @FormParam("videoId") final String videoId
   ) {
-    final Response notInitialized = requireInitializedYouTubeService();
-    if (notInitialized != null) {
-      return notInitialized;
-    }
-    if (StringUtils.isBlank(videoId)) {
-      return jsonResponse(Status.BAD_REQUEST, obj(p("error", "videoId is required")));
-    }
-    logger.info("Adding video {} to YouTube playlist {}", videoId, playlistId);
+    final Job job;
     try {
-      final PlaylistItem existing = youTubeApiService.findPlaylistItem(playlistId, videoId);
-      if (existing != null) {
-        logger.info("Video {} already in YouTube playlist {}", videoId, playlistId);
-        return jsonResponse(Status.OK,
-            obj(p("ok", true), p("alreadyPresent", true), p("playlistItemId", existing.getId())));
-      }
-      final PlaylistItem created = addPlaylistItemWithRetry(playlistId, videoId);
-      logger.info("Added video {} to YouTube playlist {} as playlist item {}",
-          videoId, playlistId, created.getId());
-      return jsonResponse(Status.OK,
-          obj(p("ok", true), p("alreadyPresent", false), p("playlistItemId", created.getId())));
-    } catch (GoogleJsonResponseException e) {
-      if (e.getStatusCode() == SC_NOT_FOUND) {
-        logger.warn("Playlist {} or video {} not found on YouTube", playlistId, videoId);
-        return jsonResponse(Status.NOT_FOUND, obj(p("error", "playlist or video not found")));
-      }
-      logger.warn("Error adding video '{}' to YouTube playlist '{}'", videoId, playlistId, e);
-      return jsonResponse(Status.INTERNAL_SERVER_ERROR, obj(p("error", errorMessage(e))));
+      job = service.addPlaylistItem(playlistId, videoId);
     } catch (Exception e) {
       logger.warn("Error adding video '{}' to YouTube playlist '{}'", videoId, playlistId, e);
-      return jsonResponse(Status.INTERNAL_SERVER_ERROR, obj(p("error", errorMessage(e))));
+      return serverError();
     }
+    return Response.ok(new JaxbJob(job)).build();
   }
 
   @PUT
   @Path("/playlists/{playlistId}")
-  @Produces(MediaType.APPLICATION_JSON)
+  @Produces(MediaType.TEXT_XML)
   @RestQuery(name = "updatePlaylist",
       description = "Update the title and/or description of a YouTube playlist",
-      returnDescription = "A JSON object confirming the update",
+      returnDescription = "The job that can be used to track the playlist update",
       pathParameters = {
           @RestParameter(name = "playlistId", isRequired = true,
               description = "The YouTube playlist id", type = Type.STRING)
@@ -394,9 +316,7 @@ public class YouTubePublicationRestService extends AbstractJobProducerEndpoint {
               description = "The new description", type = Type.STRING)
       },
       responses = {
-          @RestResponse(responseCode = SC_OK, description = "The playlist was updated"),
-          @RestResponse(responseCode = SC_NOT_FOUND, description = "The playlist does not exist"),
-          @RestResponse(responseCode = SC_INTERNAL_SERVER_ERROR, description = "The playlist could not be updated")
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the job")
       }
   )
   public Response updatePlaylist(
@@ -404,31 +324,22 @@ public class YouTubePublicationRestService extends AbstractJobProducerEndpoint {
       @FormParam("title") final String title,
       @FormParam("description") final String description
   ) {
-    final Response notInitialized = requireInitializedYouTubeService();
-    if (notInitialized != null) {
-      return notInitialized;
-    }
-    logger.info("Updating YouTube playlist {} (title={}, description={})", playlistId, title, description);
+    final Job job;
     try {
-      final Playlist updated = youTubeApiService.updatePlaylist(playlistId, title, description);
-      if (updated == null) {
-        logger.warn("YouTube playlist {} not found for update", playlistId);
-        return jsonResponse(Status.NOT_FOUND, obj(p("error", "playlist not found")));
-      }
-      logger.info("Updated YouTube playlist {}", playlistId);
-      return jsonResponse(Status.OK, obj(p("ok", true)));
+      job = service.updatePlaylist(playlistId, title, description);
     } catch (Exception e) {
       logger.warn("Error updating YouTube playlist '{}'", playlistId, e);
-      return jsonResponse(Status.INTERNAL_SERVER_ERROR, obj(p("error", errorMessage(e))));
+      return serverError();
     }
+    return Response.ok(new JaxbJob(job)).build();
   }
 
   @DELETE
   @Path("/playlists/{playlistId}/items/{videoId}")
-  @Produces(MediaType.APPLICATION_JSON)
+  @Produces(MediaType.TEXT_XML)
   @RestQuery(name = "removePlaylistItem",
       description = "Remove a video from a YouTube playlist",
-      returnDescription = "A JSON object indicating whether the video was removed",
+      returnDescription = "The job that can be used to track removing the video from the playlist",
       pathParameters = {
           @RestParameter(name = "playlistId", isRequired = true,
               description = "The YouTube playlist id", type = Type.STRING),
@@ -436,129 +347,46 @@ public class YouTubePublicationRestService extends AbstractJobProducerEndpoint {
               description = "The YouTube video id", type = Type.STRING)
       },
       responses = {
-          @RestResponse(responseCode = SC_OK, description = "A JSON object indicating whether the video was present"),
-          @RestResponse(responseCode = SC_INTERNAL_SERVER_ERROR, description = "The video could not be removed")
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the job")
       }
   )
   public Response removePlaylistItem(
       @PathParam("playlistId") final String playlistId,
       @PathParam("videoId") final String videoId
   ) {
-    final Response notInitialized = requireInitializedYouTubeService();
-    if (notInitialized != null) {
-      return notInitialized;
-    }
-    logger.info("Removing video {} from YouTube playlist {}", videoId, playlistId);
+    final Job job;
     try {
-      final PlaylistItem existing = youTubeApiService.findPlaylistItem(playlistId, videoId);
-      if (existing == null) {
-        logger.info("Video {} was not in YouTube playlist {}", videoId, playlistId);
-        return jsonResponse(Status.OK, obj(p("ok", true), p("removed", false)));
-      }
-      youTubeApiService.removeVideoFromPlaylist(playlistId, videoId);
-      logger.info("Removed video {} from YouTube playlist {}", videoId, playlistId);
-      return jsonResponse(Status.OK, obj(p("ok", true), p("removed", true)));
+      job = service.removePlaylistItem(playlistId, videoId);
     } catch (Exception e) {
       logger.warn("Error removing video '{}' from YouTube playlist '{}'", videoId, playlistId, e);
-      return jsonResponse(Status.INTERNAL_SERVER_ERROR, obj(p("error", errorMessage(e))));
+      return serverError();
     }
+    return Response.ok(new JaxbJob(job)).build();
   }
 
   @DELETE
   @Path("/playlists/{playlistId}")
-  @Produces(MediaType.APPLICATION_JSON)
+  @Produces(MediaType.TEXT_XML)
   @RestQuery(name = "deletePlaylist",
       description = "Delete a YouTube playlist",
-      returnDescription = "A JSON object confirming the deletion",
+      returnDescription = "The job that can be used to track the playlist deletion",
       pathParameters = {
           @RestParameter(name = "playlistId", isRequired = true,
               description = "The YouTube playlist id", type = Type.STRING)
       },
       responses = {
-          @RestResponse(responseCode = SC_OK, description = "The playlist was deleted"),
-          @RestResponse(responseCode = SC_NOT_FOUND, description = "The playlist does not exist"),
-          @RestResponse(responseCode = SC_INTERNAL_SERVER_ERROR, description = "The playlist could not be deleted")
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the job")
       }
   )
   public Response deletePlaylist(@PathParam("playlistId") final String playlistId) {
-    final Response notInitialized = requireInitializedYouTubeService();
-    if (notInitialized != null) {
-      return notInitialized;
-    }
-    logger.info("Deleting YouTube playlist {}", playlistId);
+    final Job job;
     try {
-      final Playlist existing = youTubeApiService.getPlaylistById(playlistId);
-      if (existing == null) {
-        logger.warn("YouTube playlist {} not found for deletion", playlistId);
-        return jsonResponse(Status.NOT_FOUND, obj(p("error", "playlist not found")));
-      }
-      youTubeApiService.removeMyPlaylist(playlistId);
-      logger.info("Deleted YouTube playlist {}", playlistId);
-      return jsonResponse(Status.OK, obj(p("ok", true)));
+      job = service.deletePlaylist(playlistId);
     } catch (Exception e) {
       logger.warn("Error deleting YouTube playlist '{}'", playlistId, e);
-      return jsonResponse(Status.INTERNAL_SERVER_ERROR, obj(p("error", errorMessage(e))));
+      return serverError();
     }
-  }
-
-  /**
-   * Adds a video to a playlist, retrying transient YouTube API errors (HTTP 409, or reason ABORTED /
-   * SERVICE_UNAVAILABLE) up to {@link #MAX_ADD_PLAYLIST_ITEM_ATTEMPTS} times, waiting
-   * {@link #ADD_PLAYLIST_ITEM_RETRY_DELAY_MILLIS} between attempts.
-   */
-  private PlaylistItem addPlaylistItemWithRetry(final String playlistId, final String videoId) throws IOException {
-    for (int attempt = 1; attempt <= MAX_ADD_PLAYLIST_ITEM_ATTEMPTS; attempt++) {
-      try {
-        return youTubeApiService.addPlaylistItem(playlistId, videoId);
-      } catch (GoogleJsonResponseException e) {
-        if (!isTransientPlaylistError(e) || attempt == MAX_ADD_PLAYLIST_ITEM_ATTEMPTS) {
-          throw e;
-        }
-        logger.warn("Transient error adding video '{}' to YouTube playlist '{}' (attempt {}/{}), retrying",
-            videoId, playlistId, attempt, MAX_ADD_PLAYLIST_ITEM_ATTEMPTS, e);
-        try {
-          Thread.sleep(ADD_PLAYLIST_ITEM_RETRY_DELAY_MILLIS);
-        } catch (InterruptedException ie) {
-          Thread.currentThread().interrupt();
-          throw new IOException("Interrupted while retrying YouTube playlist item insert", ie);
-        }
-      }
-    }
-    throw new IllegalStateException("unreachable");
-  }
-
-  private static boolean isTransientPlaylistError(final GoogleJsonResponseException e) {
-    if (e.getStatusCode() == 409) {
-      return true;
-    }
-    final GoogleJsonError details = e.getDetails();
-    if (details == null || details.getErrors() == null) {
-      return false;
-    }
-    for (final GoogleJsonError.ErrorInfo error : details.getErrors()) {
-      final String reason = error.getReason();
-      if ("aborted".equalsIgnoreCase(reason) || "serviceUnavailable".equalsIgnoreCase(reason)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private static String errorMessage(final Exception e) {
-    return StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName());
-  }
-
-  private Response requireInitializedYouTubeService() {
-    if (youTubeApiService == null || !youTubeApiService.isInitialized()) {
-      logger.warn("YouTube playlist endpoint called, but the YouTube publication service is not configured");
-      return jsonResponse(Status.INTERNAL_SERVER_ERROR,
-          obj(p("error", "YouTube publication service is not configured")));
-    }
-    return null;
-  }
-
-  private static Response jsonResponse(final Status status, final Jsons.Obj json) {
-    return Response.status(status).entity(json.toJson()).type(MediaType.APPLICATION_JSON_TYPE).build();
+    return Response.ok(new JaxbJob(job)).build();
   }
 
 }

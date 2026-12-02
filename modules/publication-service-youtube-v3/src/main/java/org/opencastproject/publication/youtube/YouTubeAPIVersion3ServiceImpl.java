@@ -57,6 +57,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 
 public class YouTubeAPIVersion3ServiceImpl implements YouTubeAPIVersion3Service {
 
@@ -136,7 +137,7 @@ public class YouTubeAPIVersion3ServiceImpl implements YouTubeAPIVersion3Service 
     final PlaylistSnippet playlistSnippet = new PlaylistSnippet();
     playlistSnippet.setTitle(title);
     playlistSnippet.setDescription(description);
-    return insertPlaylist(playlistSnippet, PrivacyStatus.valueOf(privacyStatus.toUpperCase()));
+    return insertPlaylist(playlistSnippet, PrivacyStatus.valueOf(privacyStatus.toUpperCase(Locale.ROOT)));
   }
 
   /**
@@ -211,10 +212,14 @@ public class YouTubeAPIVersion3ServiceImpl implements YouTubeAPIVersion3Service 
   }
 
   @Override
-  public void removeVideoFromPlaylist(final String playlistId, final String videoId) throws IOException {
+  public boolean removeVideoFromPlaylist(final String playlistId, final String videoId) throws IOException {
     final PlaylistItem playlistItem = findPlaylistItem(playlistId, videoId);
+    if (playlistItem == null) {
+      return false;
+    }
     final YouTube.PlaylistItems.Delete deleteRequest = youTube.playlistItems().delete(playlistItem.getId());
     execute(deleteRequest);
+    return true;
   }
 
   @Override
