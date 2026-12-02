@@ -22,6 +22,7 @@
 package org.opencastproject.capture.admin.impl;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -276,7 +277,7 @@ public class CaptureAgentStateServiceImplTest {
   }
 
   @Test
-  public void agentRegistration2x() {
+  public void agentRegistration2x() throws NotFoundException {
     Properties bare1xAgent = new Properties();
 
     Properties bare2xAgent = new Properties();
@@ -301,59 +302,58 @@ public class CaptureAgentStateServiceImplTest {
     verifyAgentCapabilities("agent3", IDLE, agentCaps2x);
 
     // Iterate through each of the required fields, and make them too long or missing
-    // this should result in a 1x agent, since the required field now fails validation
+    // this should result in a 400, since the required field now fails validation
     List<String> reqFields = List.of(CaptureParameters.VENDOR_FIRMWARE, CaptureParameters.VENDOR_HARDWARE,
-        CaptureParameters.VENDOR_NAME, CaptureParameters.VENDOR_MODEL, CaptureParameters.AGENT_VERSION);
+        CaptureParameters.VENDOR_NAME, CaptureParameters.VENDOR_MODEL);
     for (String field : reqFields) {
       Properties agentReg = new Properties();
       agentReg.putAll(agentRegistration2x);
 
-      Properties agent4Caps = new Properties();
-      Properties agent4Conf = new Properties();
-      // Similar to above, we're adding the registration data (the vendor keys), but not the generated caps
-      agent4Conf.putAll(agentRegistration2x);
-      agent4Conf.put(CaptureParameters.AGENT_VERSION, AgentVersion.VERSION_1.toString());
-
+      // A field being missing gets you a 400
       agentReg.remove(field);
-      // If there's no agent version field in agentReg (the data POSTed to the core), then it's a 1.x agent
-      // which is set above, and thus should not be removed from agent4Conf (the core's return data)
-      agent4Conf.remove(field);
+      assert2xAgentException("agent4", IDLE, agentReg);
 
-      //We set this state once, then vary the config.
-      service.setAgentState("agent4", IDLE);
-
-      // Test what happens if the required field is completely missing
-      // This should spit out a 1.x agent with the rest of the keys
-      service.setAgentConfiguration("agent4", agentReg);
-      verifyAgentCapabilities("agent4", IDLE, agent4Caps);
-      verifyAgentConfiguration("agent4", IDLE, agent4Conf);
-
-      // Test what happens when the required field is blank
-      // This should spit out a 1.x agent with the keys, even the blank one
-      agentReg.putAll(agentRegistration2x);
-      agentReg.put(field, "");
-      if (!CaptureParameters.AGENT_VERSION.equals(field)) {
-        agent4Conf.put(field, "");
-      } else {
-        agent4Conf.put(field, AgentVersion.VERSION_1.toString());
-      }
-
-      service.setAgentConfiguration("agent4", agentReg);
-      verifyAgentCapabilities("agent4", IDLE, agent4Caps);
-      verifyAgentConfiguration("agent4", IDLE, agent4Conf);
-
-      // Now we test strings which are too long
-      // This should spit out a 1.x agent with all of the keys
-      agentReg.putAll(agentRegistration2x);
-      agentReg.put(field, "a".repeat(257));
-      if (!CaptureParameters.AGENT_VERSION.equals(field)) {
-        agent4Conf.put(field, "a".repeat(257));
-      }
-
-      service.setAgentConfiguration("agent4", agentReg);
-      verifyAgentCapabilities("agent4", IDLE, agent4Caps);
-      verifyAgentConfiguration("agent4", IDLE, agent4Conf);
+      // A field being too long also get a 400
+      agentReg.setProperty(field, "a".repeat(257));
+      assert2xAgentException("agent4", IDLE, agentReg);
     }
+
+    // Now we test what happens if we have everything *except* the agent version specified
+    // This should get you a 1.x agent
+    Properties agent5 =  new Properties();
+    agent5.putAll(agentRegistration2x);
+
+    agent5.remove(CaptureParameters.AGENT_VERSION);
+
+    service.setAgentState("agent5", IDLE);
+    service.setAgentConfiguration("agent5", agent5);
+
+    Agent a5 = service.getAgent("agent5");
+    assertEquals("Agent 5 must be a 1.x agent", AgentVersion.VERSION_1, a5.getVersion());
+    // 1.x agents don't get their version added to their config or caps
+    assertFalse("Agent version not must be in the configuration",
+        a5.getConfiguration().containsKey(CaptureParameters.AGENT_VERSION));
+    assertFalse("Agent version not must be in the capabilities",
+        a5.getCapabilities().containsKey(CaptureParameters.AGENT_VERSION));
+
+    // Now we test what happens if we explicitly ask to be a 1.x agent
+    // This should get you a 1.x agent
+    Properties agent6 =  new Properties();
+    agent6.putAll(agentRegistration2x);
+
+    agent6.put(CaptureParameters.AGENT_VERSION, AgentVersion.VERSION_1.toString());
+
+    service.setAgentState("agent6", IDLE);
+    service.setAgentConfiguration("agent6", agent6);
+
+    Agent a6 = service.getAgent("agent6");
+    assertEquals("Agent 6 must be a 1.x agent", AgentVersion.VERSION_1, a5.getVersion());
+    // 1.x agents don't get their version added to their config or caps
+    assertEquals("Agent version must be in the configuration because we manually put it there",
+        AgentVersion.VERSION_1.toString(),
+        a6.getConfiguration().getProperty(CaptureParameters.AGENT_VERSION));
+    assertFalse("Agent version not must be in the capabilities because 1.x agent don't do that",
+        a6.getCapabilities().containsKey(CaptureParameters.AGENT_VERSION));
   }
 
   @Test
@@ -379,7 +379,7 @@ public class CaptureAgentStateServiceImplTest {
     downgraded.put(CaptureParameters.AGENT_VERSION, AgentVersion.VERSION_1.toString());
     downgraded.setProperty(CaptureParameters.VENDOR_NAME, "");
 
-    service.setAgentConfiguration("agent1", agentRegistration2x);
+    service.setAgentConfiguration("agent1", downgraded);
     verifyAgentCapabilities("agent1", IDLE, bare1xAgent);
     verifyAgentConfiguration("agent1", IDLE, downgraded);
 

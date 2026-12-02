@@ -569,9 +569,8 @@ public class AgentImpl implements Agent {
     configurationProperties = new Properties();
     configurationProperties.putAll(configuration);
 
-    AgentVersion detectedVersion = getVersion(configuration);
     AgentVersion desiredVersion = AgentVersion.fromVersion(configuration.getProperty(AGENT_VERSION));
-    if (detectedVersion.equals(AgentVersion.VERSION_2) && desiredVersion.equals(AgentVersion.VERSION_2)) {
+    if (desiredVersion.equals(AgentVersion.VERSION_2)) {
       set2xAgentConfiguration(configuration);
       configurationProperties.putAll(capabilitiesProperties);
     } else {
@@ -631,6 +630,11 @@ public class AgentImpl implements Agent {
     // Figure out the capabilities variables
 
     capabilitiesProperties = new Properties();
+
+    AgentVersion detectedVersion = getVersion(configuration);
+    if (!detectedVersion.equals(AgentVersion.VERSION_2)) {
+      throw new IllegalArgumentException("One or more configs keys are missing, refusing to register a 2.x agent");
+    }
 
     // Parse names
     if (!configuration.containsKey(CAPTURE_DEVICE_NAMES)) {
