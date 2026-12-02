@@ -28,7 +28,7 @@ Tags and flavors can be used in combination.
 | match-value        | "Joe Bloggs"                         | the Dublin Core term value to check for                                                            | EMPTY         |
 | default-value      | "Anon"                               | the implied value if the dubincore term is not present or has no value in the catalog              | EMPTY         |
 | *configProperty*   | true / false                         | a configuration property and the value it will be given if a match is found                        | EMPTY         |
-| check-regex        | "true" or "false"                    | enables regex matching for the dcterm value against match-value when set to true.                  | FALSE         |
+| check-regex        | true / false                       | enables regex matching for the dcterm value against match-value when set to true.                  | FALSE         |
 ### dccatalog
 
 The flavor subtype of Dublin Core catalog in which to look for the `dcterm`. This will usually be `episode` or `series`.
