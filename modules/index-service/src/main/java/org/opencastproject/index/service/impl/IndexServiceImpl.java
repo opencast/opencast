@@ -1046,9 +1046,9 @@ public class IndexServiceImpl implements IndexService {
           caProperties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, position);
         }
 
-        String content = sourceMetadata.getProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT);
+        String content = sourceMetadata.getProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG);
         if (null != content) {
-          caProperties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, content);
+          caProperties.put(CaptureParameters.CAPTURE_CONTENT_CONFIG, content);
 
           // If there is a content configuration specified, we override the user's input and select *all* inputs.
           // This is a fallback for cases where a 1.x agent gets subbed into for a 2.x agent.

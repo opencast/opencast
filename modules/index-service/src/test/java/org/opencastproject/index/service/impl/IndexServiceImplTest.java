@@ -181,8 +181,8 @@ public class IndexServiceImplTest {
     agent2Properties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT, "b");
     agent2Properties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, "d, e, f");
     agent2Properties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "e");
-    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, "g, h, i");
-    agent2Properties.put(CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT, "h");
+    agent2Properties.put(CaptureParameters.CAPTURE_CONTENT_CONFIG, "g, h, i");
+    agent2Properties.put(CaptureParameters.CAPTURE_CONTENT_CONFIG_DEFAULT, "h");
 
     //I'm honestly not sure if this mock is cleaner than just standing the impl up...
     Agent agent2 = EasyMock.createNiceMock(Agent.class);
@@ -206,9 +206,9 @@ public class IndexServiceImplTest {
     EasyMock.expect(agent2.defaultDevicePosition()).andReturn(
         agent2Properties.getProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT)).anyTimes();
     EasyMock.expect(agent2.contentConfigurations()).andReturn(
-        Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT).split(","))).anyTimes();
+        Set.of(agent2Properties.getProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG).split(","))).anyTimes();
     EasyMock.expect(agent2.defaultContentConfiguration()).andReturn(
-        agent2Properties.getProperty(CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT)).anyTimes();
+        agent2Properties.getProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG_DEFAULT)).anyTimes();
     EasyMock.expect(agent2.getVersion()).andReturn(
         AgentVersion.fromVersion(agent2Properties.getProperty(CaptureParameters.AGENT_VERSION))).anyTimes();
     EasyMock.replay(agent2);
@@ -1515,7 +1515,7 @@ public class IndexServiceImplTest {
     expectedConfig.put(CaptureParameters.CAPTURE_STREAM_AUTOSTART, "true");
     expectedConfig.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "b");
     expectedConfig.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, "e");
-    expectedConfig.put(CaptureParameters.CAPTURE_DEVICE_CONTENT, "i");
+    expectedConfig.put(CaptureParameters.CAPTURE_CONTENT_CONFIG, "i");
     assertTrue("Capture agent config must contain these keys: "
             + String.join(",",
                 expectedConfig.stringPropertyNames().stream()

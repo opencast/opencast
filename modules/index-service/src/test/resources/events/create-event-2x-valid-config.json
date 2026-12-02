@@ -315,7 +315,7 @@
          "capture.stream.autostart": "true",
          "capture.stream.configuration": "b",
          "capture.ptz.positions": "e",
-         "capture.device.content": "i"
+         "capture.content.config": "i"
       }
    }
 }

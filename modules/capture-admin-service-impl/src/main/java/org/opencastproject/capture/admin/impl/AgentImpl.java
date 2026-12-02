@@ -22,8 +22,8 @@
 package org.opencastproject.capture.admin.impl;
 
 import static org.opencastproject.capture.CaptureParameters.AGENT_VERSION;
-import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_CONTENT;
-import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_CONTENT_DEFAULT;
+import static org.opencastproject.capture.CaptureParameters.CAPTURE_CONTENT_CONFIG;
+import static org.opencastproject.capture.CaptureParameters.CAPTURE_CONTENT_CONFIG_DEFAULT;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_NAMES;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_DEVICE_PREFIX;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_EXTENSION_PREFIX;
@@ -485,7 +485,7 @@ public class AgentImpl implements Agent {
    */
   @Override
   public Set<String> contentConfigurations() {
-    return Arrays.stream(capabilitiesProperties.getProperty(CAPTURE_DEVICE_CONTENT, "")
+    return Arrays.stream(capabilitiesProperties.getProperty(CAPTURE_CONTENT_CONFIG, "")
             .split(","))
         .collect(Collectors.toSet());
   }
@@ -497,7 +497,7 @@ public class AgentImpl implements Agent {
    */
   @Override
   public String defaultContentConfiguration() {
-    return capabilitiesProperties.getProperty(CAPTURE_DEVICE_CONTENT_DEFAULT);
+    return capabilitiesProperties.getProperty(CAPTURE_CONTENT_CONFIG_DEFAULT);
   }
 
 
@@ -741,10 +741,10 @@ public class AgentImpl implements Agent {
       capabilitiesProperties.setProperty(CAPTURE_PTZ_POSITIONS_DEFAULT, defaultPosition.trim());
     }
 
-    if (configuration.containsKey(CAPTURE_DEVICE_CONTENT)) {
+    if (configuration.containsKey(CAPTURE_CONTENT_CONFIG)) {
       //GDLGDL: Do we want to define a maximum number of options here?
       List<String> agentContent =
-          Arrays.stream(configuration.getProperty(CAPTURE_DEVICE_CONTENT, "")
+          Arrays.stream(configuration.getProperty(CAPTURE_CONTENT_CONFIG, "")
                   .split(","))
               .map(String::trim)
               .toList();
@@ -755,7 +755,7 @@ public class AgentImpl implements Agent {
         throw new IllegalArgumentException("Content configs have a configuration which is too long");
       }
 
-      String defaultContent = configuration.getProperty(CAPTURE_DEVICE_CONTENT_DEFAULT);
+      String defaultContent = configuration.getProperty(CAPTURE_CONTENT_CONFIG_DEFAULT);
       if (null == defaultContent) {
         throw new IllegalArgumentException("Content configuration has no default");
       } else if (defaultContent.isBlank()) {
@@ -764,9 +764,9 @@ public class AgentImpl implements Agent {
         throw new IllegalArgumentException("Specified content configuration default does not exist in the options");
       }
 
-      capabilitiesProperties.setProperty(CAPTURE_DEVICE_CONTENT,
+      capabilitiesProperties.setProperty(CAPTURE_CONTENT_CONFIG,
           String.join(",", agentContent));
-      capabilitiesProperties.setProperty(CAPTURE_DEVICE_CONTENT_DEFAULT, defaultContent.trim());
+      capabilitiesProperties.setProperty(CAPTURE_CONTENT_CONFIG_DEFAULT, defaultContent.trim());
     }
 
     // These, assuming they match the regex, are passed through unmodified since they're vendor tools

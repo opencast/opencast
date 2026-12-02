@@ -99,11 +99,11 @@ only capture from input B, then input A's data *MUST* not be recorded.  Note tha
 configure different inputs for different capture outputs.  For example, a configuration indicating to capture all
 inputs to separate files, but only stream a single input is something your device is allowed to support.  If your agent
 supports this it should provide a set of comma delimited plain text strings, each no longer than 256 utf8 characters,
-under the `capture.device.content` agent configuration key.  These strings are vendor specific, but you should expect
+under the `capture.content.config` agent configuration key.  These strings are vendor specific, but you should expect
 these to be directly visible to Opencast administrative users and thus be clear for end users.
 
-If your agent supports onboard frame composition, it must also specify a `capture.device.content.default` value,
-and this value MUST be present in the `capture.device.content` list.  This value is presented to the
+If your agent supports onboard frame composition, it must also specify a `capture.content.config.default` value,
+and this value MUST be present in the `capture.content.config` list.  This value is presented to the
 user as the chosen by default value in the scheduling UI.  Agents MUST use this default in cases where the scheduling
 data received from Opencast contains a position not currently present on the device.
 

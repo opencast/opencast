@@ -151,15 +151,15 @@ public interface CaptureParameters {
   String CAPTURE_PTZ_POSITIONS_DEFAULT = "capture.ptz.positions.default";
 
   /** A comma delimited list of frame composition options supported by the CA. */
-  String CAPTURE_DEVICE_CONTENT = "capture.device.content";
+  String CAPTURE_CONTENT_CONFIG = "capture.content.config";
 
   /**
    * The default content config that should be displayed to the user.  This must match one of the content configs listed
-   * in the {@link CAPTURE_DEVICE_CONTENT}, and will cause a registration failure if it does not.  In the case
+   * in the {@link CAPTURE_CONTENT_CONFIG}, and will cause a registration failure if it does not.  In the case
    * that an agent receives calendaring data with a selected content config which does not lie within its options, it
    * must fall back to using its default content config.
    */
-  String CAPTURE_DEVICE_CONTENT_DEFAULT = "capture.device.content.default";
+  String CAPTURE_CONTENT_CONFIG_DEFAULT = "capture.content.config.default";
 
   /** The vendor specific extension prefix for anything a CA might need that's not otherwise defined */
   String CAPTURE_EXTENSION_PREFIX = "X-";
