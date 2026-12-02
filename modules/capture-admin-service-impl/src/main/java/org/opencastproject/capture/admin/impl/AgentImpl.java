@@ -348,19 +348,18 @@ public class AgentImpl implements Agent {
 
   private Properties parseCapabilities(Properties configuration) {
     Properties deviceCaps = new Properties();
-    String names = configuration.getProperty(CAPTURE_DEVICE_NAMES);
-    deviceCaps.put(CAPTURE_DEVICE_NAMES, names);
+    Set<String> deviceNames = getInputs();
+    deviceCaps.put(CAPTURE_DEVICE_NAMES, String.join(",", deviceNames));
     // Get the names and setup a hash map of them
-    String[] friendlyNames = deviceCaps.getProperty(CAPTURE_DEVICE_NAMES).split(",");
     HashMap<String, Integer> propertyCounts = new HashMap<String, Integer>();
-    for (String name : friendlyNames) {
+    for (String name : deviceNames) {
       propertyCounts.put(name, 0);
     }
 
     // For each key
     for (String key : configuration.stringPropertyNames()) {
       // For each device
-      for (String name : friendlyNames) {
+      for (String name : deviceNames) {
         String check = CAPTURE_DEVICE_PREFIX + name;
         // If the key looks like a device prefix + the name, copy it
         if (key.startsWith(check)) {

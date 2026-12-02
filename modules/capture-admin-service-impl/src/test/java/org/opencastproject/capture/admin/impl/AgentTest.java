@@ -34,6 +34,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Properties;
+import java.util.Set;
 
 public class AgentTest {
   private Agent agent = null;
@@ -91,5 +92,39 @@ public class AgentTest {
         capabilities.getProperty(CaptureParameters.CAPTURE_DEVICE_PREFIX + "CAMERA.src"));
     Assert.assertFalse("A key merely containing the device prefix must not become a capability",
         capabilities.containsKey("legacy." + CaptureParameters.CAPTURE_DEVICE_PREFIX + "CAMERA.src"));
+  }
+
+  @Test
+  public void capsTrimDeviceNames() {
+    Properties configuration = new Properties();
+    Properties configurationOnly = new Properties();
+    configurationOnly.setProperty(CaptureParameters.AGENT_VERSION, "2");
+    configurationOnly.setProperty(CaptureParameters.VENDOR_NAME, "test");
+    configurationOnly.setProperty(CaptureParameters.VENDOR_MODEL, "test");
+    configurationOnly.setProperty(CaptureParameters.VENDOR_HARDWARE, "test");
+    configurationOnly.setProperty(CaptureParameters.VENDOR_FIRMWARE, "test");
+    Properties capabilitiesOnly = new Properties();
+    capabilitiesOnly.setProperty(CaptureParameters.CAPTURE_LOCAL_CAPABLE, "true");
+    capabilitiesOnly.setProperty(CaptureParameters.CAPTURE_DEVICE_NAMES, " CAMERA, mic");
+    capabilitiesOnly.setProperty(CaptureParameters.CAPTURE_DEVICE_PREFIX + "CAMERA.src", "/dev/video0");
+    configuration.putAll(configurationOnly);
+    configuration.putAll(capabilitiesOnly);
+
+    Properties returnedCapabilities = new Properties();
+    returnedCapabilities.putAll(capabilitiesOnly);
+    returnedCapabilities.setProperty(CaptureParameters.CAPTURE_DEVICE_NAMES, "mic,CAMERA");
+    returnedCapabilities.setProperty(CaptureParameters.CAPTURE_LOCAL_CANSTARTPAUSED, "false");
+    returnedCapabilities.setProperty(CaptureParameters.CAPTURE_STREAM_CAPABLE, "false");
+    returnedCapabilities.setProperty(CaptureParameters.AGENT_VERSION, "2");
+
+    Properties returnedConfiguration = new Properties();
+    returnedConfiguration.putAll(configurationOnly);
+    returnedConfiguration.putAll(returnedCapabilities);
+
+    agent.setConfiguration(configuration);
+
+    Assert.assertEquals("Device names must be trimmed via getInputs", Set.of("CAMERA", "mic"), agent.getInputs());
+    Assert.assertEquals("Device names must be trimmed and not ", returnedCapabilities, agent.getCapabilities());
+    Assert.assertEquals("Device names must be trimmed via getInputs", returnedConfiguration, agent.getConfiguration());
   }
 }
