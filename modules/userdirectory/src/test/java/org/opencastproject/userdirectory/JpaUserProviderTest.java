@@ -22,6 +22,7 @@
 package org.opencastproject.userdirectory;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -159,6 +160,55 @@ public class JpaUserProviderTest {
     JpaUser newUser = createUserWithRoles(org1, "org_admin2", org1.getAdminRole());
     provider.addUser(newUser);
     fail("The current user shouldn't able to create an global admin user.");
+  }
+
+  @Test
+  public void testAddUserWithSudoRoleAsGlobalAdmin() throws Exception {
+    JpaUser newUser = createUserWithRoles(org1, "sudo1", SecurityConstants.GLOBAL_SUDO_ROLE);
+    provider.addUser(newUser);
+    User loadedUser = provider.loadUser(newUser.getUsername());
+    assertNotNull("The currently added user isn't loaded as expected", loadedUser);
+    assertEquals(newUser.getRoles(), loadedUser.getRoles());
+  }
+
+  @Test(expected = UnauthorizedException.class)
+  public void testAddUserWithSudoRoleNotAllowedAsNonAdminUser() throws Exception {
+    provider.setSecurityService(mockSecurityServiceWithUser(
+            createUserWithRoles(org1, "user1", "ROLE_USER", "ROLE_UI_USERS_EDIT")));
+    JpaUser newUser = createUserWithRoles(org1, "sudo2", SecurityConstants.GLOBAL_SUDO_ROLE);
+    provider.addUser(newUser);
+    fail("The current user shouldn't be able to create a user with the sudo role.");
+  }
+
+  @Test(expected = UnauthorizedException.class)
+  public void testAddUserWithSudoRoleNotAllowedAsOrgAdmin() throws Exception {
+    provider.setSecurityService(mockSecurityServiceWithUser(
+            createUserWithRoles(org1, "org1_admin", org1.getAdminRole())));
+    JpaUser newUser = createUserWithRoles(org1, "sudo2", org1.getAdminRole(), SecurityConstants.GLOBAL_SUDO_ROLE);
+    provider.addUser(newUser);
+    fail("An organization admin shouldn't be able to create a user with the sudo role.");
+  }
+
+  @Test
+  public void testUserManagerCannotGrantItselfSudoRole() throws Exception {
+    JpaUser userManager = createUserWithRoles(org1, "manager", "ROLE_USER", "ROLE_UI_USERS_EDIT");
+    provider.addUser(userManager);
+
+    provider.setSecurityService(mockSecurityServiceWithUser(userManager));
+    JpaUser escalated = createUserWithRoles(org1, "manager", "ROLE_USER", "ROLE_UI_USERS_EDIT",
+            SecurityConstants.GLOBAL_SUDO_ROLE);
+    try {
+      provider.updateUser(escalated);
+      fail("A user manager shouldn't be able to grant itself the sudo role.");
+    } catch (UnauthorizedException e) {
+      // expected
+    }
+
+    Set<String> roles = provider.loadUser("manager").getRoles().stream()
+            .map(Role::getName)
+            .collect(Collectors.toSet());
+    assertTrue(roles.contains("ROLE_UI_USERS_EDIT"));
+    assertFalse("The sudo role must not have been persisted", roles.contains(SecurityConstants.GLOBAL_SUDO_ROLE));
   }
 
   @Test
