@@ -31,6 +31,7 @@ import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.security.util.SecurityContext;
 import org.opencastproject.series.api.SeriesService;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.workspace.api.Workspace;
 
 import org.apache.commons.io.FileUtils;
@@ -127,9 +128,6 @@ public class InboxScannerService implements ArtifactInstaller, ManagedService {
   public static final String INBOX_SCHEDULE_MATCH = "inbox.schedule.match";
   public static final String INBOX_SCHEDULE_MATCH_THRESHOLD = "inbox.schedule.match.threshold";
 
-  public static final String FFPROBE_BINARY_CONFIG = "org.opencastproject.inspection.ffprobe.path";
-  public static final String FFPROBE_BINARY_DEFAULT = "ffprobe";
-
   private IngestService ingestService;
   private SecurityService securityService;
   private UserDirectoryService userDir;
@@ -203,7 +201,7 @@ public class InboxScannerService implements ArtifactInstaller, ManagedService {
                     .toFormatter())
             .orElse(DateTimeFormatter.ISO_DATE_TIME);
     var ffprobe = BooleanUtils.toBoolean((String) properties.get(INBOX_METADATA_FFPROBE))
-            ? Objects.toString(cc.getBundleContext().getProperty(FFPROBE_BINARY_CONFIG), FFPROBE_BINARY_DEFAULT)
+            ? FFmpegUtil.ffprobeBinary(cc.getBundleContext())
             : null;
     var matchSchedule = BooleanUtils.toBoolean((String) properties.get(INBOX_SCHEDULE_MATCH));
     var matchThreshold = NumberUtils.toFloat((String) properties.get(INBOX_SCHEDULE_MATCH_THRESHOLD), -1F);
