@@ -166,7 +166,6 @@ nav:
       - User Statistics and Privacy Configuration: "configuration/user-statistics.and.privacy.md"
       - Video Editor:
           - Overview: "configuration/videoeditor.overview.md"
-          - Architecture: "configuration/videoeditor.architecture.md"
           - Frontend: "configuration/videoeditor.frontend.md"
           - Workflow Operations: "configuration/videoeditor.workflow-operation.md"
       - Video Segmentation: "configuration/videosegmentation.md"

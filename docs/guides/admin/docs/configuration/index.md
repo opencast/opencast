@@ -111,7 +111,6 @@ A list of everything.
     - [Whisper](transcription.configuration/whisper.md)
 - [User Statistics and Privacy Configuration](user-statistics.and.privacy.md)
 - [Video Editor Overview](videoeditor.overview.md)
-    - [Architecture](videoeditor.architecture.md)
     - [Frontend](videoeditor.frontend.md)
     - [Workflow Operations](videoeditor.workflow-operation.md)
 - [Video Segmentation](videosegmentation.md)

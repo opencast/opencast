@@ -104,6 +104,7 @@ nav:
    - Scheduler: 'architecture/scheduler.md'
    - Statistics: 'architecture/statistics.md'
    - Stream security: 'architecture/stream-security.md'
+   - Video editor: 'architecture/video-editor.md'
 - Licenses and Legal Matters: 'license.md'
 - Glossary: 'glossary.md'
 

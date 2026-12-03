@@ -2,9 +2,17 @@
 
 ## Modules Of The Video Editor
 
-The Video Editor consists of the following modules. Additional to this there is a Workflow Operation Handler within the
-Conductor module that provides the UI elements for the Video Editor.
+The Video Editor consists of the following modules.
 
+* editor
+    * The editor frontend, built from the [opencast/editor](https://github.com/opencast/editor) repository.
+* editor-service-api
+    * API for the editor backend, which the editor frontend talks to.
+* editor-service
+    * Implementation of the editor backend. It provides the editing data of an event, stores the cutting information
+      and starts the selected workflow.
+* editor-service-remote
+    * Remote implementation of the editor backend to enable load balancing in a distributed setup.
 * silencedetection-api
     * API for the silence detection
 * silencedetection-impl
@@ -22,9 +30,11 @@ Conductor module that provides the UI elements for the Video Editor.
     * The API for the Video Editor which takes a SMIL file as an input to create a cut version of the media files.
 * videoeditor-ffmpeg-impl
     * The Video Editor service creates new media files that will be cut based on the information provided in a SMIL
-      file. In the current implementation GStreamer with the gnonlin module is used to process the files.
+      file. FFmpeg is used to process the files.
 * videoeditor-remote
     * Remote implementation of the video editor service to enable load balancing in a distributed setup.
+* smil-workflowoperation, videoeditor-workflowoperation
+    * Workflow operations using the services above, e.g. to process SMIL files and to cut media.
 
 Several other changes have been made on other Opencast modules to provide a better user experience for the video
 editor (i.e. byte-range request on the working-file-repository).
