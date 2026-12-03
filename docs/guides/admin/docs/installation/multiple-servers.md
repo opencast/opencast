@@ -14,9 +14,9 @@ kinds of nodes are basically only defined by the existence or absence of specifi
 Opencast comes with a set of pre-defined distributions for these node types, like `admin`, `presentation` and `worker`.
 Both installation methods provide them:
 
-- The [Debian/Ubuntu](debs.md) and [RHEL](rpm-el.md) repositories have one package per distribution, which also
-  installs all dependencies for that node type. For example, to install an Opencast worker node, you would install the
-  package `opencast-worker`.
+- The [Debian/Ubuntu](debs.md) and [RHEL/Rocky/AlmaLinux](rpm-el.md) repositories have one package per distribution,
+  which also installs all dependencies for that node type. For example, to install an Opencast worker node, you would
+  install the package `opencast-worker`.
 - There is one [container image](docker-local.md#multiple-servers) per distribution, e.g.
   `quay.io/opencast/worker`.
 

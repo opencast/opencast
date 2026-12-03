@@ -12,15 +12,15 @@ your Opencast installation can grow with the needs of your institution.
 This guide describes Opencast {{ opencast_major_version() }}.
 
 
-Getting Started
----------------
+First Steps
+-----------
 
 If you are new to Opencast, follow these steps:
 
 1. **Install Opencast.**
    Check the [requirements](installation/server-requirements.md), then
-   [choose an installation method](installation/index.md): packages for Debian, Ubuntu and Red Hat based distributions,
-   or container images.
+   [choose an installation method](installation/index.md): packages for Debian/Ubuntu and RHEL/Rocky/AlmaLinux, or
+   container images.
 2. **Do the basic configuration.**
    Set the server URL and credentials in the [basic configuration](configuration/basic.md), set up a
    [database](configuration/database.md) and [HTTPS](configuration/https/index.md), and configure your
@@ -31,8 +31,8 @@ If you are new to Opencast, follow these steps:
 Please also consider [registering your Opencast instance](registration.md)!
 
 
-Configuring Opencast
---------------------
+Adapting Opencast
+-----------------
 
 Once Opencast is running, the [configuration guides](configuration/index.md) help you to adapt it to your needs, for
 example to connect your user management, to set up transcription or to publish to other platforms.
@@ -41,8 +41,8 @@ Media is processed by workflows. The [workflow guide](configuration/workflow.md)
 [operation reference](workflowoperationhandlers/index.md) describes every available workflow operation.
 
 
-Upgrading
----------
+Existing Installations
+----------------------
 
 If you are already running Opencast and want to upgrade to Opencast {{ opencast_major_version() }}, take a look at:
 

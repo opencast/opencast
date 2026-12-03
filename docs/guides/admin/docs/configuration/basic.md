@@ -107,8 +107,8 @@ Finish Installation
 If you came here as part of an installation, please head back to the section on starting Opencast in the installation
 guide you used:
 
-- [Debian, Ubuntu](../installation/debs.md#start-opencast)
-- [Red Hat Enterprise Linux and derivatives](../installation/rpm-el.md#start-opencast)
+- [Debian/Ubuntu](../installation/debs.md#start-opencast)
+- [RHEL/Rocky/AlmaLinux](../installation/rpm-el.md#start-opencast)
 - [Containers](../installation/docker-local.md#running-in-production)
 
 

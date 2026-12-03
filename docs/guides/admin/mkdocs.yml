@@ -40,7 +40,7 @@ nav:
       - Choosing an Installation: "installation/index.md"
       - Requirements: "installation/server-requirements.md"
       - Install on Debian/Ubuntu: "installation/debs.md"
-      - Install on RHEL/Rocky/Alma: "installation/rpm-el.md"
+      - Install on RHEL/Rocky/AlmaLinux: "installation/rpm-el.md"
       - Install via Containers: "installation/docker-local.md"
       - Basic Configuration: "configuration/basic.md"
       - Database: "configuration/database.md"

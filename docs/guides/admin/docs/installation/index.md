@@ -6,11 +6,11 @@ Before installing Opencast, take a look at the [requirements](server-requirement
 There are two supported ways of installing Opencast. Both give you a pre-built Opencast and all tools it needs, and
 both are suitable for test systems as well as for production:
 
-- **Packages** for Debian, Ubuntu and Red Hat based distributions.
+- **Packages** for Debian/Ubuntu and RHEL/Rocky/AlmaLinux.
   Opencast is installed and updated like any other software on the server and runs as a system service.
   Choose this if you manage your servers with the distribution's package manager.
     - [Install on Debian/Ubuntu](debs.md)
-    - [Install on Red Hat Enterprise Linux, Rocky Linux, AlmaLinux, CentOS Stream](rpm-el.md)
+    - [Install on RHEL/Rocky/AlmaLinux](rpm-el.md)
 - **Container images** for Docker, Podman or other container engines.
   Choose this if you already run services in containers, or if you want to try out Opencast on your own machine with
   a single command.

@@ -26,8 +26,8 @@ Operating System
 Opencast runs on Linux.
 Which distributions and versions are supported depends on the installation method:
 
-- [Debian and Ubuntu packages](debs.md)
-- [Red Hat Enterprise Linux and derivatives packages](rpm-el.md)
+- [Debian/Ubuntu packages](debs.md)
+- [RHEL/Rocky/AlmaLinux packages](rpm-el.md)
 - [Container images](docker-local.md)
 
 

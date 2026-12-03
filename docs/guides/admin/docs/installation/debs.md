@@ -1,7 +1,7 @@
-Install from Repository (Debian, Ubuntu)
-===========================================================================
+Install on Debian/Ubuntu
+========================
 
-There is a Debian software repository (DEB) available for Debian-based Linux distributions provided by Greg Logan, and
+There is a Debian software repository (DEB) available for Debian and Ubuntu provided by Greg Logan, and
 hosted at University of Münster. This repository provides prebuilt Opencast installations, including all
 3rd-Party-Tools. Using this method, you do not have to compile the software by yourself, but you still need to configure
 it.
