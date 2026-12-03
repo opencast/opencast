@@ -40,6 +40,7 @@ import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClient;
 import org.opencastproject.security.api.TrustedHttpClientException;
+import org.opencastproject.serviceregistry.api.HostRegistration;
 import org.opencastproject.serviceregistry.api.ServiceRegistration;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
@@ -140,6 +141,12 @@ public final class WorkspaceImpl implements Workspace {
 
   /** The path of the files of the asset manager, relative to the path of the service */
   private static final String ASSET_MANAGER_FILES_PATH = "/assets/";
+
+  /**
+   * The path every node serves the files of its download directory from, which are the files published there. This is
+   * the path of the servlet, which does not depend on the configured download URL.
+   */
+  private static final String STATIC_FILES_PATH = "/static/";
 
   /** Unknown file name string */
   private static final String UNKNOWN_FILENAME = "unknown";
@@ -652,9 +659,10 @@ public final class WorkspaceImpl implements Workspace {
 
   /**
    * Whether a URL is one of Opencast's own files, ie whether it is located below the working file repository, the
-   * asset manager or the download server of one of Opencast's own hosts. These are the locations the workspace
-   * downloads from in normal operation, and the only ones which need the credentials of the system account. Their path
-   * must be plain (see {@link UrlFetchGuard#hasPlainPath(URI)}), so that it cannot be read differently by the server.
+   * asset manager or the download server of one of Opencast's own hosts, or among the published files of one of the
+   * nodes of this cluster. These are the locations the workspace downloads from in normal operation, and the only
+   * ones which need the credentials of the system account. Their path must be plain (see
+   * {@link UrlFetchGuard#hasPlainPath(URI)}), so that it cannot be read differently by the server.
    */
   boolean isOpencastFile(URI uri) {
     if (!UrlFetchGuard.hasPlainPath(uri)) {
@@ -692,8 +700,38 @@ public final class WorkspaceImpl implements Workspace {
           UrlFetchGuard.getWorkingFileRepositoryUrls(organizationDirectoryService));
       complete &= addFileLocations(locations, ASSET_MANAGER_SERVICE_TYPE, ASSET_MANAGER_FILES_PATH,
           UrlFetchGuard.getAssetManagerUrls(organizationDirectoryService));
+      complete &= addStaticFileLocations(locations);
     }
     return complete;
+  }
+
+  /**
+   * Add the locations the nodes of this cluster serve published files from.
+   *
+   * <p>A node which distributes a file gives it a location below its own download URL, which by default is that of
+   * the node itself and hence differs from the download URL of this node. Other nodes read such a file later on, eg to
+   * add a published event to the search index, and need to authenticate for it like the node which distributed it.
+   * The node serving the file decides about the request based on the user it is made for, see
+   * {@link org.opencastproject.security.api.StaticFileAuthorization}.
+   *
+   * @return whether the locations could be determined
+   */
+  private boolean addStaticFileLocations(Set<String> locations) {
+    try {
+      final List<HostRegistration> hosts = serviceRegistry.getHostRegistrations();
+      if (hosts == null) {
+        return true;
+      }
+      for (HostRegistration host : hosts) {
+        locations.add(toFileLocation(host.getBaseUrl(), STATIC_FILES_PATH));
+      }
+      return true;
+    } catch (ServiceRegistryException e) {
+      // Leave them out rather than authenticating requests to locations which could not be verified. Those known
+      // from before are kept.
+      logger.warn("Unable to determine the locations of the published files of the nodes", e);
+      return false;
+    }
   }
 
   /**
