@@ -1522,7 +1522,17 @@ public class IndexServiceImplTest {
                     .filter(Predicate.not(caPropertiesCapture.getValue()::containsKey))
                     .collect(Collectors.toSet())),
         caPropertiesCapture.getValue().keySet().containsAll(expectedConfig.stringPropertyNames()));
-    assertTrue("Capture agent config must contain these parameters",
+    // These configs can get very hairy, so let's help future debuggers by saying what *exactly* went wrong
+    List<String> mismatches =
+    caPropertiesCapture.getValue().entrySet().stream()
+        .filter(stringStringEntry ->
+            expectedConfig.containsKey(stringStringEntry.getKey())
+            && !expectedConfig.getProperty(stringStringEntry.getKey()).equals(stringStringEntry.getValue())
+        ).map(stringStringEntry ->
+            stringStringEntry.getKey() + ": is " + stringStringEntry.getValue()
+                + " not " + expectedConfig.getProperty(stringStringEntry.getKey()))
+        .toList();
+    assertTrue("Capture agent config has invalid matches: " + mismatches,
         caPropertiesCapture.getValue().entrySet().containsAll(expectedConfig.entrySet()));
   }
 

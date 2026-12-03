@@ -1036,24 +1036,41 @@ public class IndexServiceImpl implements IndexService {
           caProperties.put(CaptureParameters.CAPTURE_STREAM_AUTOSTART, Boolean.toString(streamStartPaused));
         }
 
-        String stream = sourceMetadata.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION);
-        if (null != stream) {
-          caProperties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, stream);
+        // Reminder: defaults are required, so if there is a default we should consider what to do
+        // and if there *isn't* a default, then the agent does not support this
+        if (caProperties.containsKey(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT)) {
+          String stream = sourceMetadata.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION);
+          if (null != stream) {
+            caProperties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, stream);
+          } else {
+            caProperties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION,
+                caProperties.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT));
+          }
         }
 
-        String position = sourceMetadata.getProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS);
-        if (null != position) {
-          caProperties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, position);
+        if (caProperties.containsKey(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT)) {
+          String position = sourceMetadata.getProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS);
+          if (null != position) {
+            caProperties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, position);
+          } else {
+            caProperties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS,
+                caProperties.getProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT));
+          }
         }
 
-        String content = sourceMetadata.getProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG);
-        if (null != content) {
-          caProperties.put(CaptureParameters.CAPTURE_CONTENT_CONFIG, content);
+        if (caProperties.containsKey(CaptureParameters.CAPTURE_CONTENT_CONFIG_DEFAULT)) {
+          String content = sourceMetadata.getProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG);
+          if (null != content) {
+            caProperties.put(CaptureParameters.CAPTURE_CONTENT_CONFIG, content);
 
-          // If there is a content configuration specified, we override the user's input and select *all* inputs.
-          // This is a fallback for cases where a 1.x agent gets subbed into for a 2.x agent.
-          // This is obviously not optimal, but it's the least-bad option.
-          caProperties.put(CaptureParameters.CAPTURE_DEVICE_NAMES, String.join(",", agent.getInputs()));
+            // If there is a content configuration specified, we override the user's input and select *all* inputs.
+            // This is a fallback for cases where a 1.x agent gets subbed into for a 2.x agent.
+            // This is obviously not optimal, but it's the least-bad option.
+            caProperties.put(CaptureParameters.CAPTURE_DEVICE_NAMES, String.join(",", agent.getInputs()));
+          } else {
+            caProperties.put(CaptureParameters.CAPTURE_CONTENT_CONFIG,
+                caProperties.getProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG_DEFAULT));
+          }
         }
 
         sourceMetadata.stringPropertyNames().stream()

@@ -43,7 +43,6 @@ import static org.opencastproject.capture.CaptureParameters.VENDOR_NAME;
 import static org.opencastproject.capture.admin.api.CaptureAgentStateService.BOOLEAN_OFF;
 import static org.opencastproject.capture.admin.api.CaptureAgentStateService.BOOLEAN_ON;
 
-import org.opencastproject.capture.CaptureParameters;
 import org.opencastproject.capture.admin.api.Agent;
 import org.opencastproject.capture.admin.api.AgentVersion;
 
