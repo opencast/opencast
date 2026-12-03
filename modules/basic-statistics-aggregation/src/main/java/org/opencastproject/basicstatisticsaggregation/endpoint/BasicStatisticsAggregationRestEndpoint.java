@@ -205,16 +205,20 @@ public class BasicStatisticsAggregationRestEndpoint {
   }
 
   @POST
-  @Path("reaggregate")
+  @Path("{itemType}/reaggregate")
   @Produces(MediaType.APPLICATION_JSON)
   @RestQuery(
       name = "reaggregate",
-      description = "Re-aggregate view/watchtime data for one video over a range of days (or, if from/to are "
+      description = "Re-aggregate view/watchtime data for one item over a range of days (or, if from/to are "
           + "omitted, all recorded history). Admin only.",
       returnDescription = "A JSON object with the number of days recomputed.",
+      pathParameters = {
+          @RestParameter(name = "itemType", isRequired = true, type = STRING, defaultValue = "video",
+              description = "The item's type, e.g. video."),
+      },
       restParameters = {
           @RestParameter(name = "itemId", isRequired = true, type = STRING,
-              description = "The video's id."),
+              description = "The item's id."),
           @RestParameter(name = "from", isRequired = false, type = STRING,
               description = "The first day to re-aggregate, as an ISO date, e.g. 2026-01-01. If omitted, starts "
                   + "from the beginning of recorded history."),
@@ -224,16 +228,18 @@ public class BasicStatisticsAggregationRestEndpoint {
       },
       responses = {
           @RestResponse(description = "Re-aggregation completed.", responseCode = SC_OK),
-          @RestResponse(description = "itemId is missing, or from/to is malformed.", responseCode = SC_BAD_REQUEST),
+          @RestResponse(description = "itemType is unknown, itemId is missing, or from/to is malformed.",
+              responseCode = SC_BAD_REQUEST),
           @RestResponse(description = "The current user is not an organization or system administrator.",
               responseCode = SC_FORBIDDEN),
           @RestResponse(description = "Re-aggregation failed.", responseCode = SC_INTERNAL_SERVER_ERROR),
       })
-  public Response reaggregate(@QueryParam("itemId") String itemId, @QueryParam("from") String fromParam,
-      @QueryParam("to") String toParam) {
+  public Response reaggregate(@PathParam("itemType") String itemTypeParam, @QueryParam("itemId") String itemId,
+      @QueryParam("from") String fromParam, @QueryParam("to") String toParam) {
     if (!currentUserIsAdmin()) {
       return Response.status(Response.Status.FORBIDDEN).build();
     }
+    ItemType itemType = parseItemType(itemTypeParam);
     if (itemId == null || itemId.isBlank()) {
       return Response.status(Response.Status.BAD_REQUEST)
           .entity("itemId is required")
@@ -256,7 +262,7 @@ public class BasicStatisticsAggregationRestEndpoint {
     }
 
     try {
-      int itemDaysReaggregated = basicStatisticsAggregationService.reaggregate(itemId, from, to);
+      int itemDaysReaggregated = basicStatisticsAggregationService.reaggregate(itemType, itemId, from, to);
       return Response.ok(GSON.toJson(new ReaggregationResultDto(itemDaysReaggregated)), MediaType.APPLICATION_JSON)
           .build();
     } catch (BasicStatisticsDatabaseException | BasicStatisticsAggregationDatabaseException e) {
