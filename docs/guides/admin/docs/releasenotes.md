@@ -2,8 +2,22 @@
 
 ## Opencast 20.8
 
-This version fixes the login redirect for anonymous users opening protected `index.html` pages, e.g. of the editor or
-Studio. Instead of being sent to the login page, they got an HTTP 403 error
+In addition to some bug fixes, this version contains fixes for a number of security issues, one of which is
+rated as critical. The fixes are listed in order of severity rating:
+
+- [[GHSA-r564-vg65-44h9](https://github.com/opencast/opencast/security/advisories/GHSA-r564-vg65-44h9)] -
+  Tenant administrator can escalate to global administrator
+- [[GHSA-363f-fqxp-8h5g](https://github.com/opencast/opencast/security/advisories/GHSA-363f-fqxp-8h5g)] -
+  Arbitrary process execution on the media worker via the VideoGrid REST endpoint
+- [[GHSA-qcxr-w4w3-6xgr](https://github.com/opencast/opencast/security/advisories/GHSA-qcxr-w4w3-6xgr)] -
+  Anonymous disclosure of series metadata and access control lists due to a defunct permission check
+- [[GHSA-4w8f-xx35-m736](https://github.com/opencast/opencast/security/advisories/GHSA-4w8f-xx35-m736)] -
+  Privilege escalation to ROLE_SUDO via missing system-role check
+- [[GHSA-pr67-6vm7-2xx9](https://github.com/opencast/opencast/security/advisories/GHSA-pr67-6vm7-2xx9)] -
+  Missing ownership check lets authenticated users attach their jobs to other users' job trees
+
+This version also fixes the login redirect for anonymous users opening protected `index.html` pages, e.g. of the editor
+or Studio. Instead of being sent to the login page, they got an HTTP 403 error
 ([#8368](https://github.com/opencast/opencast/issues/8368)).
 If you maintain your own security configuration in `etc/security/`, change the entry `**/index.html` in the list
 `redirectingPathPatterns` to `/**/index.html`.
