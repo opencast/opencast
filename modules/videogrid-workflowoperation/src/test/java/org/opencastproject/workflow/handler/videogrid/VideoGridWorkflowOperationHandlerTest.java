@@ -42,6 +42,7 @@ import org.opencastproject.mediapackage.Track;
 import org.opencastproject.mediapackage.identifier.IdImpl;
 import org.opencastproject.mediapackage.track.TrackImpl;
 import org.opencastproject.mediapackage.track.VideoStreamImpl;
+import org.opencastproject.videogrid.api.VideoGridSection;
 import org.opencastproject.videogrid.api.VideoGridService;
 import org.opencastproject.workflow.api.WorkflowInstance;
 import org.opencastproject.workflow.api.WorkflowOperationInstance;
@@ -51,6 +52,7 @@ import org.opencastproject.workspace.api.Workspace;
 import com.google.gson.Gson;
 
 import org.easymock.EasyMock;
+import org.easymock.IAnswer;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -138,8 +140,14 @@ public class VideoGridWorkflowOperationHandlerTest {
     videoGridJob.setPayload(gson.toJson(trackURI));
     VideoGridService videoGridService = EasyMock.createMock(VideoGridService.class);
     // Mocking the same function multiple times because of varargs
-    EasyMock.expect(videoGridService.createPartialTrack(anyObject())).andReturn(videoGridJob).anyTimes();
-    EasyMock.expect(videoGridService.createPartialTrack(anyObject(), anyObject())).andReturn(videoGridJob).anyTimes();
+    // Make sure the handler only ever sends valid sections
+    IAnswer<Job> validatingAnswer = () -> {
+      ((VideoGridSection) EasyMock.getCurrentArguments()[0]).validate();
+      return videoGridJob;
+    };
+    EasyMock.expect(videoGridService.createPartialTrack(anyObject())).andAnswer(validatingAnswer).anyTimes();
+    EasyMock.expect(videoGridService.createPartialTrack(anyObject(), anyObject())).andAnswer(validatingAnswer)
+        .anyTimes();
 
     Job inspectJob = new JobImpl(1);
     inspectTrack = new TrackImpl();

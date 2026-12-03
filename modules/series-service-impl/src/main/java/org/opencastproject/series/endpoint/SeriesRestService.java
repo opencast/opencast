@@ -34,6 +34,7 @@ import static javax.ws.rs.core.Response.Status.CREATED;
 import static javax.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR;
 import static javax.ws.rs.core.Response.Status.NOT_FOUND;
 import static javax.ws.rs.core.Response.Status.NO_CONTENT;
+import static javax.ws.rs.core.Response.Status.UNAUTHORIZED;
 import static org.opencastproject.metadata.dublincore.DublinCore.PROPERTY_IDENTIFIER;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.TEXT;
@@ -286,8 +287,7 @@ public class SeriesRestService {
     } catch (NotFoundException e) {
       return Response.status(Response.Status.NOT_FOUND).build();
     } catch (UnauthorizedException e) {
-      logger.warn("permission exception retrieving series");
-      // TODO this should be an 403 (Forbidden) if the user is logged in
+      logger.warn("permission exception retrieving series: {}", e.getMessage());
       throw new WebApplicationException(Response.Status.UNAUTHORIZED);
     } catch (Exception e) {
       logger.error("Could not retrieve series: {}", e.getMessage());
@@ -322,8 +322,7 @@ public class SeriesRestService {
     } catch (NotFoundException e) {
       return Response.status(Response.Status.NOT_FOUND).build();
     } catch (UnauthorizedException e) {
-      logger.warn("permission exception retrieving series");
-      // TODO this should be an 403 (Forbidden) if the user is logged in
+      logger.warn("permission exception retrieving series: {}", e.getMessage());
       throw new WebApplicationException(Response.Status.UNAUTHORIZED);
     } catch (Exception e) {
       logger.error("Could not retrieve series: {}", e.getMessage());
@@ -343,7 +342,11 @@ public class SeriesRestService {
       },
       responses = {
           @RestResponse(responseCode = SC_OK, description = "The access control list."),
-          @RestResponse(responseCode = SC_NOT_FOUND, description = "No series with this identifier was found.")
+          @RestResponse(responseCode = SC_NOT_FOUND, description = "No series with this identifier was found."),
+          @RestResponse(
+              responseCode = SC_UNAUTHORIZED,
+              description = "You do not have permission to view the ACL of this series. Authentication required."
+          )
       }
   )
   public Response getSeriesAccessControlListXml(@PathParam("seriesID") String seriesID) {
@@ -362,7 +365,11 @@ public class SeriesRestService {
       },
       responses = {
           @RestResponse(responseCode = SC_OK, description = "The access control list."),
-          @RestResponse(responseCode = SC_NOT_FOUND, description = "No series with this identifier was found.")
+          @RestResponse(responseCode = SC_NOT_FOUND, description = "No series with this identifier was found."),
+          @RestResponse(
+              responseCode = SC_UNAUTHORIZED,
+              description = "You do not have permission to view the ACL of this series. Authentication required."
+          )
       }
   )
   public Response getSeriesAccessControlListJson(@PathParam("seriesID") String seriesID) {
@@ -467,6 +474,9 @@ public class SeriesRestService {
       return Response.ok(acl).build();
     } catch (NotFoundException e) {
       return Response.status(NOT_FOUND).build();
+    } catch (UnauthorizedException e) {
+      logger.warn("permission exception retrieving series ACL: {}", e.getMessage());
+      throw new WebApplicationException(Response.Status.UNAUTHORIZED);
     } catch (SeriesException e) {
       logger.error("Could not retrieve series ACL: {}", e.getMessage());
     }
@@ -792,7 +802,8 @@ public class SeriesRestService {
           .entity(newSeries.toXmlString())
           .build();
     } catch (UnauthorizedException e) {
-      throw e;
+      logger.warn("permission exception updating series: {}", e.getMessage());
+      return Response.status(UNAUTHORIZED).entity("You do not have permission to update series").build();
     } catch (Exception e) {
       logger.error("Could not add/update series", e);
     }
@@ -871,6 +882,9 @@ public class SeriesRestService {
       return Response.status(CREATED).build();
     } catch (NotFoundException e) {
       return Response.status(NOT_FOUND).build();
+    } catch (UnauthorizedException e) {
+      logger.warn("permission exception updating series: {}", e.getMessage());
+      throw new WebApplicationException(Response.Status.UNAUTHORIZED);
     } catch (SeriesException e) {
       logger.warn("Could not update ACL for {}: {}", seriesID, e.getMessage());
     }

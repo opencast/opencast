@@ -1,6 +1,25 @@
 Opencast 20 Changelog
 ---------------------
 
+## Opencast 20.8 (2026-12-03)
+
+- [[GHSA-r564-vg65-44h9](https://github.com/opencast/opencast/security/advisories/GHSA-r564-vg65-44h9)] -
+  Tenant administrator can escalate to global administrator
+- [[GHSA-363f-fqxp-8h5g](https://github.com/opencast/opencast/security/advisories/GHSA-363f-fqxp-8h5g)] -
+  Arbitrary process execution on the media worker via the VideoGrid REST endpoint
+- [[GHSA-qcxr-w4w3-6xgr](https://github.com/opencast/opencast/security/advisories/GHSA-qcxr-w4w3-6xgr)] -
+  Anonymous disclosure of series metadata and access control lists due to a defunct permission check
+- [[GHSA-4w8f-xx35-m736](https://github.com/opencast/opencast/security/advisories/GHSA-4w8f-xx35-m736)] -
+  Privilege escalation to ROLE_SUDO via missing system-role check
+- [[GHSA-pr67-6vm7-2xx9](https://github.com/opencast/opencast/security/advisories/GHSA-pr67-6vm7-2xx9)] -
+  Missing ownership check lets authenticated users attach their jobs to other users' job trees
+- [[#8375](https://github.com/opencast/opencast/pull/8375)] -
+  Fix login redirect pattern for index.html pages
+- [[#8317](https://github.com/opencast/opencast/pull/8317)] -
+  Don't stop event deletion prematurely
+- [[#8314](https://github.com/opencast/opencast/pull/8314)] -
+  Update the dependencies for paella and other plugins
+
 ## Opencast 20.7 (2026-11-23)
 
 - [[#8313](https://github.com/opencast/opencast/pull/8313)] -

@@ -1,6 +1,47 @@
 Opencast 21 Changelog
 ---------------------
 
+## Opencast 21.1 (2026-12-03)
+
+### Opencast Core changes
+#### 🚀 Features, Enhancements, and API changes
+
+- [[#7840](https://github.com/opencast/opencast/pull/7840)] - Add regex support for match value in ConfigureByDublinCoreTermWOH
+
+#### 🐛 Fixes
+
+- [[#8313](https://github.com/opencast/opencast/pull/8313)] - Fix deletion of events for admins
+- [[#8317](https://github.com/opencast/opencast/pull/8317)] - Don't stop event deletion prematurely
+
+#### Maintenance
+
+- [[#8311](https://github.com/opencast/opencast/pull/8311)] - Fix outdated names in LTI documentation
+
+<details>
+<summary>Uncategorized</summary>
+
+- [[#8303](https://github.com/opencast/opencast/pull/8303)] - Invalidate cached users after group changes are persisted
+- [[#8329](https://github.com/opencast/opencast/pull/8329)] - Remove invalid null_value from search index mapping
+- [[#8320](https://github.com/opencast/opencast/pull/8320)] - Make max-attempts of publish-engage take effect
+- [[#8339](https://github.com/opencast/opencast/pull/8339)] - Don't fail ingest with 500 if a media URL can't be fetched
+- [[#8375](https://github.com/opencast/opencast/pull/8375)] - Fix login redirect pattern for index.html pages
+- [[#8314](https://github.com/opencast/opencast/pull/8314)] - Update the dependencies for paella and other plugins ((r/20.x)
+- [[#8315](https://github.com/opencast/opencast/pull/8315)] - Update the @asicupv/opencast-engage-paella-player dependency (r/21.x)
+
+</details>
+
+### Admin Interface submodule changes
+
+- no changes
+
+### Editor submodules changes
+
+- no changes
+
+### Studio submodule changes
+
+- no changes
+
 ## Opencast 21.0 (2026-11-18)
 
 ### Opencast Core changes

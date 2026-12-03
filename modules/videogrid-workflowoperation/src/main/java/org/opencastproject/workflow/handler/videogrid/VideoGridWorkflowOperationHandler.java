@@ -43,6 +43,7 @@ import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.smil.api.util.SmilUtil;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.util.data.Tuple;
+import org.opencastproject.videogrid.api.VideoGridSection;
 import org.opencastproject.videogrid.api.VideoGridService;
 import org.opencastproject.videogrid.api.VideoGridServiceException;
 import org.opencastproject.workflow.api.AbstractWorkflowOperationHandler;
@@ -71,15 +72,12 @@ import org.w3c.dom.smil.SMILMediaElement;
 import org.w3c.dom.smil.SMILParElement;
 import org.xml.sax.SAXException;
 
-import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -117,18 +115,6 @@ public class VideoGridWorkflowOperationHandler extends AbstractWorkflowOperation
 
   /** Constants */
   private static final String NODE_TYPE_VIDEO = "video";
-
-  // TODO: Make ffmpeg commands more "opencasty"
-  private static final String[] FFMPEG = {"ffmpeg", "-y", "-v", "warning", "-nostats", "-max_error_rate", "1.0"};
-  private static final String FFMPEG_WF_CODEC = "h264"; //"mpeg2video";
-  private static final int FFMPEG_WF_FRAMERATE = 24;
-  private static final String[] FFMPEG_WF_ARGS = {
-      "-an", "-codec", FFMPEG_WF_CODEC,
-      "-q:v", "2",
-      "-g", Integer.toString(FFMPEG_WF_FRAMERATE * 10),
-      "-pix_fmt", "yuv420p",
-      "-r", Integer.toString(FFMPEG_WF_FRAMERATE)
-  };
 
   /** Services */
   private VideoGridService videoGridService = null;
@@ -278,32 +264,6 @@ public class VideoGridWorkflowOperationHandler extends AbstractWorkflowOperation
       this(aspectRatioHeight, aspectRatioWidth);
       this.video = video;
       this.startTime = startTime;
-    }
-  }
-
-  /**
-   * Pair class for readability
-   */
-  class Offset {
-    private int x = 16;
-    private int y = 9;
-
-    public int getX() {
-      return x;
-    }
-    public void setX(int x) {
-      this.x = x;
-    }
-    public int getY() {
-      return y;
-    }
-    public void setY(int y) {
-      this.y = y;
-    }
-
-    Offset(int x, int y) {
-      this.x = x;
-      this.y = y;
     }
   }
 
@@ -567,32 +527,33 @@ public class VideoGridWorkflowOperationHandler extends AbstractWorkflowOperation
       videoEdl.get(i).nextTimeStamp = videoEdl.get(i + 1).timeStamp;
     }
 
-    // Create ffmpeg command for each section
-    List<List<String>> commands = new ArrayList<>();          // FFmpeg command
-    List<List<Track>> tracksForCommands = new ArrayList<>();  // Tracks used in the FFmpeg command
+    // Create a description for each section. The video grid service builds the actual encoding command from it.
+    List<VideoGridSection> sections = new ArrayList<>();
+    List<List<Track>> tracksForSections = new ArrayList<>();  // Tracks used in the section
     for (EditDecisionListSection edl : videoEdl) {
       // A too small duration will result in ffmpeg producing a faulty video, so avoid any section smaller than 50ms
       if (edl.nextTimeStamp - edl.timeStamp < 50) {
         logger.info("Skipping {}-length edl entry", edl.nextTimeStamp - edl.timeStamp);
         continue;
       }
-      // Create command for section
-      commands.add(compositeSection(layoutArea, edl));
-      tracksForCommands.add(edl.getAreas().stream().map(m -> m.getVideo()).collect(Collectors.toList()));
+      // Create description for section
+      sections.add(createSection(layoutArea, edl));
+      tracksForSections.add(edl.getAreas().stream().map(m -> m.getVideo()).collect(Collectors.toList()));
     }
 
     // Create video tracks for each section
     List<URI> uris = new ArrayList<>();
-    for (int i = 0; i < commands.size(); i++) {
-      logger.info("Sending command {} of {} to service. Command: {}", i + 1, commands.size(), commands.get(i));
+    for (int i = 0; i < sections.size(); i++) {
+      logger.info("Sending section {} of {} to service", i + 1, sections.size());
 
       Job job;
       try {
         job = videoGridService.createPartialTrack(
-            commands.get(i),
-            tracksForCommands.get(i).toArray(new Track[tracksForCommands.get(i).size()])
+            sections.get(i),
+            tracksForSections.get(i).toArray(new Track[tracksForSections.get(i).size()])
         );
-      } catch (VideoGridServiceException | org.apache.commons.codec.EncoderException | MediaPackageException e) {
+      } catch (VideoGridServiceException | org.apache.commons.codec.EncoderException | MediaPackageException
+               | IllegalArgumentException e) {
         throw new WorkflowOperationException(e);
       }
 
@@ -670,242 +631,25 @@ public class VideoGridWorkflowOperationHandler extends AbstractWorkflowOperation
   }
 
   /**
-   * Create a ffmpeg command that generates a video for the given section
-   *
-   * The videos passed as part of <code>videoEdl</code> are arranged in a grid layout.
-   * The grid layout is calculated in a way  that maximizes area usage (i.e. minimizes the areas where the background
-   * color has to be shown) by checking the area usage for each combination of vertical and horizontal rows, based
-   * on the resolution of the layout area. The number of tiles per row/column is then used to genrate a complex
-   * ffmpeg filter.
-   *
+   * Create the description of a section of the final video which can be passed to the video grid service.
    *
    * @param layoutArea
    *          General layout information for the video
    * @param videoEdl
    *          The edit decision list for the current cut
-   * @return A command line ready ffmpeg command
+   * @return The section description
    */
-  private List<String> compositeSection(LayoutArea layoutArea, EditDecisionListSection videoEdl) {
-    // Duration for this cut
+  private VideoGridSection createSection(LayoutArea layoutArea, EditDecisionListSection videoEdl) {
     long duration = videoEdl.nextTimeStamp - videoEdl.timeStamp;
     logger.info("Cut timeStamp {}, duration {}", videoEdl.timeStamp, duration);
 
-    // Declare ffmpeg command
-    String ffmpegFilter = String.format("color=c=%s:s=%dx%d:r=24", layoutArea.bgColor,
-        layoutArea.width, layoutArea.height);
+    List<VideoGridSection.Tile> tiles = videoEdl.areas.stream()
+        .map(video -> new VideoGridSection.Tile(video.getVideo().getIdentifier(), video.aspectRatioWidth,
+            video.aspectRatioHeight, video.startTime))
+        .collect(Collectors.toList());
 
-    List<VideoInfo> videos = videoEdl.areas;
-    int videoCount = videoEdl.areas.size();
-
-    logger.info("Laying out {} videos in {}", videoCount, layoutArea.name);
-
-
-    if (videoCount > 0) {
-      int tilesH = 0;
-      int tilesV = 0;
-      int tileWidth = 0;
-      int tileHeight = 0;
-      int totalArea = 0;
-
-      // Do and exhaustive search to maximize video areas
-      for (int tmpTilesV = 1; tmpTilesV < videoCount + 1; tmpTilesV++) {
-        int tmpTilesH = (int) Math.ceil((videoCount / (float)tmpTilesV));
-        int tmpTileWidth = (int) (2 * Math.floor((float)layoutArea.width / tmpTilesH / 2));
-        int tmpTileHeight = (int) (2 * Math.floor((float)layoutArea.height / tmpTilesV / 2));
-
-        if (tmpTileWidth <= 0 || tmpTileHeight <= 0) {
-          continue;
-        }
-
-        int tmpTotalArea = 0;
-        for (VideoInfo video: videos) {
-          int videoWidth = video.aspectRatioWidth;
-          int videoHeight = video.aspectRatioHeight;
-          VideoInfo videoScaled = aspectScale(videoWidth, videoHeight, tmpTileWidth, tmpTileHeight);
-          tmpTotalArea += videoScaled.aspectRatioWidth * videoScaled.aspectRatioHeight;
-        }
-
-        if (tmpTotalArea > totalArea) {
-          tilesH = tmpTilesH;
-          tilesV = tmpTilesV;
-          tileWidth = tmpTileWidth;
-          tileHeight = tmpTileHeight;
-          totalArea = tmpTotalArea;
-        }
-      }
-
-
-      int tileX = 0;
-      int tileY = 0;
-
-      logger.info("Tiling in a {}x{} grid", tilesH, tilesV);
-
-      ffmpegFilter += String.format("[%s_in];", layoutArea.name);
-
-      for (VideoInfo video : videos) {
-        //Get videoinfo
-        logger.info("tile location ({}, {})", tileX, tileY);
-        int videoWidth = video.aspectRatioWidth;
-        int videoHeight = video.aspectRatioHeight;
-        logger.info("original aspect: {}x{}", videoWidth, videoHeight);
-
-        VideoInfo videoScaled = aspectScale(videoWidth, videoHeight, tileWidth, tileHeight);
-        logger.info("scaled size: {}x{}", videoScaled.aspectRatioWidth, videoScaled.aspectRatioHeight);
-
-        Offset offset = padOffset(videoScaled.aspectRatioWidth, videoScaled.aspectRatioHeight, tileWidth, tileHeight);
-        logger.info("offset: left: {}, top: {}", offset.x, offset.y);
-
-        // TODO: Get a proper value instead of the badly hardcoded 0
-        // Offset in case the pts is greater than 0
-        long seekOffset = 0;
-        logger.info("seek offset: {}", seekOffset);
-
-        // Webcam videos are variable, low fps; it might be that there's
-        // no frame until some time after the seek point. Start decoding
-        // 10s before the desired point to avoid this issue.
-        long seek = video.startTime - 10000;
-        if (seek < 0) {
-          seek = 0;
-        }
-
-        String padName = String.format("%s_x%d_y%d", layoutArea.name, tileX, tileY);
-
-        // Apply the video start time offset to seek to the correct point.
-        // Only actually apply the offset if we're already seeking so we
-        // don't start seeking in a file where we've overridden the seek
-        // behaviour.
-        if (seek > 0) {
-          seek = seek + seekOffset;
-        }
-        // Instead of adding the filepath here, we put a placeholder.
-        // This is so that the videogrid service can later replace it, after it put the files in it's workspace
-        ffmpegFilter += String.format("movie=%s:sp=%s", "#{" + video.getVideo().getIdentifier() + "}", msToS(seek));
-        // Subtract away the offset from the timestamps, so the trimming
-        // in the fps filter is accurate
-        ffmpegFilter += String.format(",setpts=PTS-%s/TB", msToS(seekOffset));
-        // fps filter fills in frames up to the desired start point, and
-        // cuts the video there
-        ffmpegFilter += String.format(",fps=%d:start_time=%s", FFMPEG_WF_FRAMERATE, msToS(video.startTime));
-        // Reset the timestamps to start at 0 so that everything is synced
-        // for the video tiling, and scale to the desired size.
-        ffmpegFilter += String.format(",setpts=PTS-STARTPTS,scale=%d:%d,setsar=1",
-            videoScaled.aspectRatioWidth, videoScaled.aspectRatioHeight);
-        // And finally, pad the video to the desired aspect ratio
-        ffmpegFilter += String.format(",pad=w=%d:h=%d:x=%d:y=%d:color=%s", tileWidth, tileHeight,
-            offset.x, offset.y, layoutArea.bgColor);
-        ffmpegFilter += String.format("[%s_movie];", padName);
-
-        // In case the video was shorter than expected, we might have to pad
-        // it to length. do that by concatenating a video generated by the
-        // color filter. (It would be nice to repeat the last frame instead,
-        // but there's no easy way to do that.)
-        ffmpegFilter += String.format("color=c=%s:s=%dx%d:r=%d", layoutArea.bgColor, tileWidth,
-            tileHeight, FFMPEG_WF_FRAMERATE);
-        ffmpegFilter += String.format("[%s_pad];", padName);
-        ffmpegFilter += String.format("[%s_movie][%s_pad]concat=n=2:v=1:a=0[%s];", padName, padName, padName);
-
-        tileX += 1;
-        if (tileX >= tilesH) {
-          tileX = 0;
-          tileY += 1;
-        }
-      }
-
-      // Create the video rows
-      int remaining = videoCount;
-      for (tileY = 0; tileY < tilesV; tileY++) {
-        int thisTilesH = Math.min(tilesH, remaining);
-        remaining -= thisTilesH;
-
-        for (tileX = 0; tileX < thisTilesH; tileX++) {
-          ffmpegFilter += String.format("[%s_x%d_y%d]", layoutArea.name, tileX, tileY);
-        }
-        if (thisTilesH > 1) {
-          ffmpegFilter += String.format("hstack=inputs=%d,", thisTilesH);
-        }
-        ffmpegFilter += String.format("pad=w=%d:h=%d:color=%s", layoutArea.width, tileHeight, layoutArea.bgColor);
-        ffmpegFilter += String.format("[%s_y%d];", layoutArea.name, tileY);
-      }
-
-      // Stack the video rows
-      for (tileY = 0; tileY < tilesV; tileY++) {
-        ffmpegFilter += String.format("[%s_y%d]", layoutArea.name, tileY);
-      }
-      if (tilesV > 1) {
-        ffmpegFilter += String.format("vstack=inputs=%d,", tilesV);
-      }
-      ffmpegFilter += String.format("pad=w=%d:h=%d:color=%s", layoutArea.width, layoutArea.height, layoutArea.bgColor);
-      ffmpegFilter += String.format("[%s];", layoutArea.name);
-      ffmpegFilter += String.format("[%s_in][%s]overlay=x=%d:y=%d", layoutArea.name,
-          layoutArea.name, layoutArea.x, layoutArea.y);
-
-      // Here would be the end of the layoutArea Loop
-    }
-
-    ffmpegFilter += String.format(",trim=end=%s", msToS(duration));
-
-    List<String> ffmpegCmd = new ArrayList<String>(Arrays.asList(FFMPEG));
-    ffmpegCmd.add("-filter_complex");
-    ffmpegCmd.add(ffmpegFilter);
-    ffmpegCmd.addAll(Arrays.asList(FFMPEG_WF_ARGS));
-
-    logger.info("Final command:");
-    logger.info(String.join(" ", ffmpegCmd));
-
-    return ffmpegCmd;
-  }
-
-  /**
-   * Scale the video resolution to fit the new resolution while maintaining aspect ratio
-   * @param oldWidth
-   *          Width of the video
-   * @param oldHeight
-   *          Height of the video
-   * @param newWidth
-   *          Intended new width of the video
-   * @param newHeight
-   *          Intended new height of the video
-   * @return
-   *          Actual new width and height of the video, guaranteed to be the same or smaller as the intended values
-   */
-  private VideoInfo aspectScale(int oldWidth, int oldHeight, int newWidth, int newHeight) {
-    if ((float)oldWidth / oldHeight > (float)newWidth / newHeight) {
-      newHeight = (int) (2 * Math.round((float)oldHeight * newWidth / oldWidth / 2));
-    } else {
-      newWidth = (int) (2 * Math.round((float)oldWidth * newHeight / oldHeight / 2));
-    }
-    return new VideoInfo(newHeight, newWidth);
-  }
-
-  /**
-   * Calculate video offset from borders for ffmpeg pad operation
-   * @param videoWidth
-   *          Width of the video
-   * @param videoHeight
-   *          Height of the video
-   * @param areaWidth
-   *          Width of the area
-   * @param areaHeight
-   *          Width of the area
-   * @return
-   *          The position of the video within the padded area
-   */
-  private Offset padOffset(int videoWidth, int videoHeight, int areaWidth, int areaHeight) {
-    int padX = (int) (2 * Math.round((float)(areaWidth - videoWidth) / 4));
-    int padY = (int) (2 * Math.round((float)(areaHeight - videoHeight) / 4));
-    return new Offset(padX, padY);
-  }
-
-  /**
-   * Converts milliseconds to seconds and to string
-   * @param timestamp
-   *          Time in milliseconds, e.g. 12567
-   * @return
-   *          Time in seconds, e.g. "12.567"
-   */
-  private String msToS(long timestamp) {
-    double s = (double)timestamp / 1000;
-    return String.format(Locale.US, "%.3f", s);   // Locale.US to get a . instead of a ,
+    return new VideoGridSection(layoutArea.x, layoutArea.y, layoutArea.width, layoutArea.height,
+        layoutArea.bgColor, duration, tiles);
   }
 
   /**
@@ -982,28 +726,6 @@ public class VideoGridWorkflowOperationHandler extends AbstractWorkflowOperation
     }
 
     return Tuple.tuple(track, dimension);
-  }
-
-  /**
-   * Returns the absolute path of the track
-   *
-   * @param track
-   *          Track whose path you want
-   * @return {@String} containing the absolute path of the given track
-   * @throws WorkflowOperationException
-   */
-  private String getTrackPath(Track track) throws WorkflowOperationException {
-    File mediaFile;
-    try {
-      mediaFile = workspace.get(track.getURI());
-    } catch (NotFoundException e) {
-      throw new WorkflowOperationException(
-              "Error finding the media file in the workspace", e);
-    } catch (IOException e) {
-      throw new WorkflowOperationException(
-              "Error reading the media file in the workspace", e);
-    }
-    return mediaFile.getAbsolutePath();
   }
 
   /**
