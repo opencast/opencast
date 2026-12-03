@@ -21,6 +21,7 @@
 
 package org.opencastproject.capture.admin.impl;
 
+import static org.opencastproject.capture.CaptureParameters.AGENT_ADDRESS;
 import static org.opencastproject.capture.CaptureParameters.AGENT_VERSION;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_CONTENT_CONFIG;
 import static org.opencastproject.capture.CaptureParameters.CAPTURE_CONTENT_CONFIG_DEFAULT;
@@ -42,6 +43,7 @@ import static org.opencastproject.capture.CaptureParameters.VENDOR_NAME;
 import static org.opencastproject.capture.admin.api.CaptureAgentStateService.BOOLEAN_OFF;
 import static org.opencastproject.capture.admin.api.CaptureAgentStateService.BOOLEAN_ON;
 
+import org.opencastproject.capture.CaptureParameters;
 import org.opencastproject.capture.admin.api.Agent;
 import org.opencastproject.capture.admin.api.AgentVersion;
 
@@ -51,6 +53,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -634,6 +637,13 @@ public class AgentImpl implements Agent {
     AgentVersion detectedVersion = getVersion(configuration);
     if (!detectedVersion.equals(AgentVersion.VERSION_2)) {
       throw new IllegalArgumentException("One or more configs keys are missing, refusing to register a 2.x agent");
+    }
+
+    // Very basic validation is very and basic, but if your CA is injecting the admin UI you've got other issues
+    if (configuration.containsKey(AGENT_ADDRESS)
+        && !configuration.getProperty(AGENT_ADDRESS).isBlank()) {
+      URI agentAddress = URI.create(configuration.getProperty(AGENT_ADDRESS));
+      setUrl(agentAddress.toString());
     }
 
     // Parse names

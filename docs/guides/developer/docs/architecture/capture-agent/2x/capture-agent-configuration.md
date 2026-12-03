@@ -20,6 +20,17 @@ A CA API 2.x agent *MUST* populate the following keys with human readable string
 
 Agent which do not populate all of these keys will be treated as CA API 1.x agents.
 
+Suggested Configuration Keys
+----------------------------
+
+Agents *SHOULD* at their discretion, include the following keys
+
+- `address`: Set to the URL of the capture agent's web UI, if any.  This will be visible in the admin UI, though it may
+  not be directly accessible for admins due to network configurations.
+- `capture.device.timezone`: Set to the agent's local timezone.  This is added to the dublincore metadata as the agent's
+  timezone and used for conflict detection during scheduling.  Agents which do not send this will default to the core's
+  timezone.  Parsed with Java's `TimeZone.getTimeZone`.
+
 Capture Mode Keys
 -----------------
 

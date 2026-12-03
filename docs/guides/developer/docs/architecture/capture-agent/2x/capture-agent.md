@@ -20,6 +20,7 @@ Basic Rules
 - The agent *MUST* must capture with all available inputs if no inputs are selected
 - The agent *MUST* send its capabilities to the core when they change
 - The agent *SHOULD* send its state to the core on a semi regular basis
+- The agent *MAY* tell the core the address of its web interface
 
 
 Quick Overview
@@ -127,10 +128,17 @@ can be added. This can be done by sending an HTTP POST request to:
 …including the following data fields:
 
     state=idle
+    address=http(s)://<ca-web-ui>
 
 
 The name has to be a unique identifier of a single capture agent. Using the same name for several agents would mean
 sharing the same schedule and status which in general should be avoided.
+
+Sending this request will register the capture agent. After this, the capture agent should appear in the admin interface
+and schedules can be added for this agent.
+
+Setting `address` here is optional. It can be used to link an administrative web interface of a capture agent, and is
+better done as part of the configuration section below.
 
 
 ### Setting Agent Capabilities

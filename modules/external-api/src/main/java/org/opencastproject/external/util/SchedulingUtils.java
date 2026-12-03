@@ -416,7 +416,7 @@ public final class SchedulingUtils {
 
     if (schedulingInfo.getRrule().isPresent()) {
       final Agent agent = agentStateService.getAgent(schedulingInfo.getAgentId().get());
-      String timezone = agent.getConfiguration().getProperty("capture.device.timezone");
+      String timezone = agent.getConfiguration().getProperty(CaptureParameters.AGENT_TIMEZONE);
       if (StringUtils.isBlank(timezone)) {
         timezone = TimeZone.getDefault().getID();
         logger.warn("No 'capture.device.timezone' set on agent {}. The default server timezone {} will be used.",

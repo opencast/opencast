@@ -974,7 +974,7 @@ public class IndexServiceImpl implements IndexService {
       }
 
       // Create timezone based on CA's reported TZ.
-      String agentTimeZone = agent.getConfiguration().getProperty("capture.device.timezone");
+      String agentTimeZone = agent.getConfiguration().getProperty(CaptureParameters.AGENT_TIMEZONE);
       if (StringUtils.isNotBlank(agentTimeZone)) {
         tz = TimeZone.getTimeZone(agentTimeZone);
         dc.set(DublinCores.OC_PROPERTY_AGENT_TIMEZONE, tz.getID());

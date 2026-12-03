@@ -41,6 +41,12 @@ public interface CaptureParameters {
   /** The key for the workflow definition, if any, in the capture properties attached to the iCal event */
   String INGEST_WORKFLOW_DEFINITION = "org.opencastproject.workflow.definition";
 
+  /** The url for the capture agent's web UI, if present */
+  String AGENT_ADDRESS = "address";
+
+  /** The local timezone for the agent */
+  String AGENT_TIMEZONE = "capture.agent.timezone";
+
   /** The key for the capture agent vendor's name */
   String VENDOR_NAME = "vendor.name";
 
