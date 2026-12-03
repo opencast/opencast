@@ -1893,6 +1893,9 @@ public class IndexServiceImpl implements IndexService {
           throw new IllegalStateException("Unable to retrieve series ACL for series " + oldSeriesId, e);
         } catch (NotFoundException e) {
           logger.debug("There is no ACL set for the series {}", mp.getSeries());
+        } catch (UnauthorizedException e) {
+          throw new IllegalArgumentException("permission exception retrieving series ACL for the series "
+              + mp.getSeries(), e);
         }
         // add updated series extended metadata to the media package
         try {

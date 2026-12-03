@@ -28,6 +28,7 @@ import org.opencastproject.mediapackage.Track;
 import org.opencastproject.security.api.TrustedHttpClient;
 import org.opencastproject.serviceregistry.api.RemoteBase;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
+import org.opencastproject.videogrid.api.VideoGridSection;
 import org.opencastproject.videogrid.api.VideoGridService;
 import org.opencastproject.videogrid.api.VideoGridServiceException;
 
@@ -68,23 +69,26 @@ public class VideoGridServiceRemoteImpl extends RemoteBase implements VideoGridS
   }
 
   @Override
-  public Job createPartialTrack(List<String> command, Track... tracks)
+  public Job createPartialTrack(VideoGridSection section, Track... tracks)
           throws VideoGridServiceException, EncoderException {
 
+    // fail early on invalid input
+    section.validate();
+
     // serialize arguments and metadata
-    String commandJson = gson.toJson(command);
+    String sectionJson = gson.toJson(section);
 
     // Build form parameters
     List<NameValuePair> params = new ArrayList<>();
     try {
-      params.add(new BasicNameValuePair("command", commandJson));
+      params.add(new BasicNameValuePair("section", sectionJson));
       params.add(
               new BasicNameValuePair("sourceTracks", MediaPackageElementParser.getArrayAsXml(Arrays.asList(tracks))));
     } catch (Exception e) {
       throw new EncoderException(e);
     }
 
-    logger.info("Video-gridding {}", commandJson);
+    logger.info("Video-gridding {}", sectionJson);
     HttpResponse response = null;
     try {
       HttpPost post = new HttpPost("/videogrid");
@@ -94,7 +98,7 @@ public class VideoGridServiceRemoteImpl extends RemoteBase implements VideoGridS
         throw new VideoGridServiceException("No response from service");
       }
       Job receipt = JobParser.parseJob(response.getEntity().getContent());
-      logger.info("Completed video-gridding {}", command);
+      logger.info("Completed video-gridding {}", sectionJson);
       return receipt;
     } catch (IOException e) {
       throw new VideoGridServiceException("Failed building service request", e);

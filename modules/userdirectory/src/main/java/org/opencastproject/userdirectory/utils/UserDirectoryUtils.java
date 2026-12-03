@@ -28,6 +28,7 @@ import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.User;
 import org.opencastproject.security.util.SecurityUtil;
 
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.Strings;
 
 import java.util.Set;
@@ -42,12 +43,18 @@ public final class UserDirectoryUtils {
   private UserDirectoryUtils() { }
 
   /**
-   * Return false if the current user hasn't an admin role and the roles list contain same role, true otherwise
+   * Check whether the current user may create, update or delete a user or group with the given roles.
+   * <p>
+   * The global system roles ({@link SecurityConstants#GLOBAL_SYSTEM_ROLES}) may only be handled by global
+   * administrators. The administrator role of the current user's organization may only be handled by global
+   * administrators and administrators of that organization. All other roles may be handled by anyone.
+   * <p>
+   * Every role is checked. The result does not depend on the order of the given roles.
    *
    * @param securityService the SecurityService
    * @param roles roles list to test
-   * @return true if the roles list doesn't contain an admin role
-   *            or if the current user is allowed to create, update or delete users or groups with the given roles
+   * @return true if the current user is allowed to create, update or delete users or groups with all of the given
+   *         roles, false otherwise
    */
   public static boolean isCurrentUserAuthorizedHandleRoles(SecurityService securityService, Set<Role> roles) {
     User user = securityService.getUser();
@@ -56,14 +63,16 @@ public final class UserDirectoryUtils {
     }
 
     Organization org = user.getOrganization();
+    boolean isGlobalAdmin = SecurityUtil.isGlobalAdmin(user);
+    boolean isOrgAdmin = isGlobalAdmin || (org != null && SecurityUtil.isOrganizationAdmin(user, org));
 
     for (Role role : roles) {
-      if (Strings.CS.equals(SecurityConstants.GLOBAL_ADMIN_ROLE, role.getName())) {
-        return SecurityUtil.isGlobalAdmin(user);
+      if (!isGlobalAdmin && ArrayUtils.contains(SecurityConstants.GLOBAL_SYSTEM_ROLES, role.getName())) {
+        return false;
       }
 
-      if (org != null && Strings.CS.equals(org.getAdminRole(), role.getName())) {
-        return SecurityUtil.isAdmin(user, org);
+      if (!isOrgAdmin && org != null && Strings.CS.equals(org.getAdminRole(), role.getName())) {
+        return false;
       }
     }
     return true;

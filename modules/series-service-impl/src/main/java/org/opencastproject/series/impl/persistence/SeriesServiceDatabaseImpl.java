@@ -206,7 +206,7 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
    */
   @Override
   public void deleteSeriesProperty(String seriesId, String propertyName)
-          throws SeriesServiceDatabaseException, NotFoundException {
+          throws SeriesServiceDatabaseException, NotFoundException, UnauthorizedException {
     try {
       db.execTxChecked(em -> {
         Optional<SeriesEntity> entity = getSeriesEntity(seriesId).apply(em);
@@ -231,6 +231,8 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
         em.merge(entity.get());
       });
     } catch (NotFoundException e) {
+      throw e;
+    } catch (UnauthorizedException e) {
       throw e;
     } catch (Exception e) {
       logger.error("Could not delete property for series '{}'", seriesId, e);
@@ -260,12 +262,16 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
    */
   @Override
   public AccessControlList getAccessControlList(String seriesId)
-          throws NotFoundException, SeriesServiceDatabaseException {
+          throws NotFoundException, SeriesServiceDatabaseException, UnauthorizedException {
     try {
       return db.execChecked(em -> {
         Optional<SeriesEntity> entity = getSeriesEntity(seriesId).apply(em);
         if (entity.isEmpty()) {
           throw new NotFoundException("Could not found series with ID " + seriesId);
+        }
+        if (!userHasReadAccess(entity.get())) {
+          throw new UnauthorizedException(
+              securityService.getUser() + " is not authorized to get ACL for series " + seriesId);
         }
         if (entity.get().getAccessControl() == null) {
           return null;
@@ -274,6 +280,8 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
         }
       });
     } catch (NotFoundException e) {
+      throw e;
+    } catch (UnauthorizedException e) {
       throw e;
     } catch (Exception e) {
       logger.error("Could not retrieve ACL for series '{}'", seriesId, e);
@@ -341,6 +349,8 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
         }
         return newSeries;
       });
+    } catch (UnauthorizedException e) {
+      throw e;
     } catch (Exception e) {
       logger.error("Could not update series", e);
       throw new SeriesServiceDatabaseException(e);
@@ -353,7 +363,8 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
    * @see org.opencastproject.series.impl.SeriesServiceDatabase#getSeries(java.lang.String)
    */
   @Override
-  public DublinCoreCatalog getSeries(String seriesId) throws NotFoundException, SeriesServiceDatabaseException {
+  public DublinCoreCatalog getSeries(String seriesId)
+          throws NotFoundException, SeriesServiceDatabaseException, UnauthorizedException {
     try {
       return db.execTxChecked(em -> {
         Optional<SeriesEntity> entity = getSeriesEntity(seriesId).apply(em);
@@ -361,12 +372,15 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
           throw new NotFoundException("No series with id=" + seriesId + " exists");
         }
         // Ensure this user is allowed to read this series
-        if (entity == null) {
-          throw new NotFoundException("No series with id=" + seriesId + " exists");
+        if (!userHasReadAccess(entity.get())) {
+          throw new UnauthorizedException(
+              securityService.getUser() + " is not authorized to read series " + seriesId);
         }
         return dcService.load(IOUtils.toInputStream(entity.get().getDublinCoreXML(), "UTF-8"));
       });
     } catch (NotFoundException e) {
+      throw e;
+    } catch (UnauthorizedException e) {
       throw e;
     } catch (Exception e) {
       logger.error("Could not retrieve series with ID '{}'", seriesId, e);
@@ -438,7 +452,7 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
    */
   @Override
   public Map<String, String> getSeriesProperties(String seriesId)
-          throws NotFoundException, SeriesServiceDatabaseException {
+          throws NotFoundException, SeriesServiceDatabaseException, UnauthorizedException {
     try {
       return db.execTxChecked(em -> {
         Optional<SeriesEntity> entity = getSeriesEntity(seriesId).apply(em);
@@ -453,6 +467,8 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
       });
     } catch (NotFoundException e) {
       throw e;
+    } catch (UnauthorizedException e) {
+      throw e;
     } catch (Exception e) {
       logger.error("Could not retrieve properties of series '{}'", seriesId, e);
       throw new SeriesServiceDatabaseException(e);
@@ -466,7 +482,7 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
    */
   @Override
   public String getSeriesProperty(String seriesId, String propertyName)
-          throws NotFoundException, SeriesServiceDatabaseException {
+          throws NotFoundException, SeriesServiceDatabaseException, UnauthorizedException {
     try {
       return db.execTxChecked(em -> {
         Optional<SeriesEntity> entity = getSeriesEntity(seriesId).apply(em);
@@ -485,6 +501,8 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
         return entity.get().getProperties().get(propertyName);
       });
     } catch (NotFoundException e) {
+      throw e;
+    } catch (UnauthorizedException e) {
       throw e;
     } catch (Exception e) {
       logger.error("Could not retrieve property '{}' of series '{}'", propertyName, seriesId, e);
@@ -531,7 +549,7 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
    */
   @Override
   public boolean storeSeriesAccessControl(String seriesId, AccessControlList accessControl)
-          throws NotFoundException, SeriesServiceDatabaseException {
+          throws NotFoundException, SeriesServiceDatabaseException, UnauthorizedException {
     if (accessControl == null) {
       logger.error("Access control parameter is <null> for series '{}'", seriesId);
       throw new IllegalArgumentException("Argument for updating ACL for series " + seriesId + " is null");
@@ -573,6 +591,8 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
       });
     } catch (NotFoundException e) {
       throw e;
+    } catch (UnauthorizedException e) {
+      throw e;
     } catch (Exception e) {
       logger.error("Could not store ACL for series '{}'", seriesId, e);
       throw new SeriesServiceDatabaseException(e);
@@ -591,7 +611,7 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
 
   @Override
   public void updateSeriesProperty(String seriesId, String propertyName, String propertyValue)
-          throws NotFoundException, SeriesServiceDatabaseException {
+          throws NotFoundException, SeriesServiceDatabaseException, UnauthorizedException {
     try {
       db.execTxChecked(em -> {
         Optional<SeriesEntity> entity = getSeriesEntity(seriesId).apply(em);
@@ -611,6 +631,8 @@ public class SeriesServiceDatabaseImpl implements SeriesServiceDatabase {
         em.merge(entity.get());
       });
     } catch (NotFoundException e) {
+      throw e;
+    } catch (UnauthorizedException e) {
       throw e;
     } catch (Exception e) {
       logger.error("Couldn't update series {} with property: {}:{} because", seriesId, propertyName, propertyValue, e);

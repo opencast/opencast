@@ -21,8 +21,6 @@
 
 package org.opencastproject.videogrid.endpoint;
 
-import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
-
 import org.opencastproject.job.api.JaxbJob;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.JobProducer;
@@ -36,12 +34,12 @@ import org.opencastproject.util.doc.rest.RestParameter;
 import org.opencastproject.util.doc.rest.RestQuery;
 import org.opencastproject.util.doc.rest.RestResponse;
 import org.opencastproject.util.doc.rest.RestService;
+import org.opencastproject.videogrid.api.VideoGridSection;
 import org.opencastproject.videogrid.api.VideoGridService;
 import org.opencastproject.videogrid.api.VideoGridServiceException;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonSyntaxException;
-import com.google.gson.reflect.TypeToken;
+import com.google.gson.JsonParseException;
 
 import org.apache.commons.codec.EncoderException;
 import org.osgi.service.component.annotations.Component;
@@ -126,16 +124,17 @@ public class VideoGridServiceEndpoint extends AbstractJobProducerEndpoint {
       description = "Create a section of the final video grid",
       restParameters = {
           @RestParameter(
-              name = "command",
-              isRequired = true,
-              type = STRING,
-              description = "An ffmpeg command as a list. File paths are replaced by track identifiers."
-          ),
-          @RestParameter(
-              name = "tracks",
+              name = "section",
               isRequired = true,
               type = RestParameter.Type.TEXT,
-              description = "The source tracks to concat as XML"
+              description = "JSON description of the section to render: x, y, width, height, bgColor (0xRRGGBB), "
+                  + "duration (ms) and a list of tiles, each with trackId, width, height and startTime (ms)."
+          ),
+          @RestParameter(
+              name = "sourceTracks",
+              isRequired = true,
+              type = RestParameter.Type.TEXT,
+              description = "The source tracks referenced by the tiles as XML"
           )
       },
       responses = {
@@ -146,20 +145,21 @@ public class VideoGridServiceEndpoint extends AbstractJobProducerEndpoint {
       returnDescription = "Returns the path to the generated video for the grid"
   )
   public Response createPartialTrack(
-          @FormParam("command") String commandString,
+          @FormParam("section") String sectionJson,
           @FormParam("sourceTracks") String tracksXml) throws MediaPackageException, EncoderException {
     Gson gson = new Gson();
     try {
-      List<String> command = gson.fromJson(commandString, new TypeToken<List<String>>() { }.getType());
+      VideoGridSection section = gson.fromJson(sectionJson, VideoGridSection.class);
       List<? extends MediaPackageElement> tracks = MediaPackageElementParser.getArrayFromXml(tracksXml);
       logger.debug("Start videogrid");
-      Job job = videoGridService.createPartialTrack(command, tracks.toArray(new Track[tracks.size()]));
+      Job job = videoGridService.createPartialTrack(section, tracks.toArray(new Track[tracks.size()]));
       return Response.ok(new JaxbJob(job)).build();
-    } catch (JsonSyntaxException | NullPointerException e) {
-      logger.debug("Invalid data passed to REST endpoint:\ncommand: {}", commandString);
+    } catch (JsonParseException | IllegalArgumentException | NullPointerException | ClassCastException
+             | ArrayStoreException e) {
+      logger.debug("Invalid data passed to REST endpoint:\nsection: {}", sectionJson, e);
       return Response.status(Response.Status.BAD_REQUEST).build();
     } catch (VideoGridServiceException e) {
-      logger.error("Error generating videos {}", commandString, e);
+      logger.error("Error generating videos {}", sectionJson, e);
       return Response.serverError().build();
     }
   }
