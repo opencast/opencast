@@ -45,6 +45,7 @@ import static org.opencastproject.util.RestUtil.R.forbidden;
 import static org.opencastproject.util.RestUtil.R.notFound;
 import static org.opencastproject.util.RestUtil.R.ok;
 import static org.opencastproject.util.RestUtil.R.serverError;
+import static org.opencastproject.util.RestUtil.R.unauthorized;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.BOOLEAN;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.INTEGER;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
@@ -329,7 +330,9 @@ public class SeriesEndpoint {
           @RestResponse(responseCode = SC_BAD_REQUEST, description = "The required form params were missing in the "
               + "request."),
           @RestResponse(responseCode = SC_NOT_FOUND, description = "If the series has not been found."),
-          @RestResponse(responseCode = SC_OK, description = "The access information ")
+          @RestResponse(responseCode = SC_OK, description = "The access information "),
+          @RestResponse(responseCode = SC_UNAUTHORIZED, description = "If the current user is not authorized to "
+              + "perform this action")
       })
   public Response getSeriesAccessInformation(@PathParam("seriesId") String seriesId) throws NotFoundException {
     if (StringUtils.isBlank(seriesId)) {
@@ -357,6 +360,8 @@ public class SeriesEndpoint {
     } catch (SeriesException e) {
       logger.error("Unable to get ACL from series {}", seriesId, e);
       return RestUtil.R.serverError();
+    } catch (UnauthorizedException e) {
+      return unauthorized(String.format("Unauthorized to access series %s", seriesId));
     }
 
     JSONObject jsonReturnObj = new JSONObject();

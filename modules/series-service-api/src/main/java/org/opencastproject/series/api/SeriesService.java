@@ -136,7 +136,8 @@ public interface SeriesService {
    * @throws SeriesException
    *           if exception occurred
    */
-  AccessControlList getSeriesAccessControl(String seriesID) throws NotFoundException, SeriesException;
+  AccessControlList getSeriesAccessControl(String seriesID) throws NotFoundException, SeriesException,
+          UnauthorizedException;
 
   /**
    * Returns all series (including deleted ones!) that have been modified in the

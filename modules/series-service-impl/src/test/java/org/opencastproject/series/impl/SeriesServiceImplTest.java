@@ -47,6 +47,7 @@ import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.Permissions;
 import org.opencastproject.security.api.SecurityConstants;
 import org.opencastproject.security.api.SecurityService;
+import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.security.api.User;
 import org.opencastproject.series.impl.persistence.SeriesServiceDatabaseImpl;
 import org.opencastproject.util.NotFoundException;
@@ -65,6 +66,7 @@ import org.osgi.service.component.ComponentContext;
 import java.io.File;
 import java.io.InputStream;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -80,6 +82,7 @@ public class SeriesServiceImplTest {
   private String root;
 
   private SeriesServiceImpl seriesService;
+  private User currentUser;
 
   private DublinCoreCatalog testCatalog;
   private DublinCoreCatalog testCatalog2;
@@ -97,11 +100,11 @@ public class SeriesServiceImplTest {
 
     // Mock up a security service
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
-    var user = new JaxbUser("admin", "password", "Administrator", "admin@example.org",
+    currentUser = new JaxbUser("admin", "password", "Administrator", "admin@example.org",
         "test", new DefaultOrganization(),
         Collections.singleton(new JaxbRole(SecurityConstants.GLOBAL_ADMIN_ROLE, new DefaultOrganization())));
     EasyMock.expect(securityService.getOrganization()).andReturn(new DefaultOrganization()).anyTimes();
-    EasyMock.expect(securityService.getUser()).andReturn(user).anyTimes();
+    EasyMock.expect(securityService.getUser()).andAnswer(() -> currentUser).anyTimes();
     EasyMock.replay(securityService);
 
     seriesDatabase = new SeriesServiceDatabaseImpl();
@@ -358,5 +361,92 @@ public class SeriesServiceImplTest {
     assertTrue(seriesService.deleteSeriesElement(seriesId, ELEMENT_TYPE));
     assertFalse(seriesService.deleteSeriesElement(seriesId, ELEMENT_TYPE));
     assertEquals(Optional.empty(), seriesService.getSeriesElementData(seriesId, ELEMENT_TYPE));
+  }
+
+  private User createUser(String username, String role) {
+    return new JaxbUser(username, "password", username, username + "@example.org",
+        "test", new DefaultOrganization(),
+        Collections.singleton(new JaxbRole(role, new DefaultOrganization())));
+  }
+
+  private String setUpSeriesWithAcl() throws Exception {
+    seriesService.updateSeries(testCatalog);
+    String seriesId = testCatalog.getFirst(DublinCore.PROPERTY_IDENTIFIER);
+    seriesService.updateSeriesProperty(seriesId, "testProp", "testValue");
+    AccessControlList acl = new AccessControlList(
+        new AccessControlEntry("ROLE_READER", Permissions.Action.READ.toString(), true),
+        new AccessControlEntry("ROLE_WRITER", Permissions.Action.WRITE.toString(), true));
+    seriesService.updateAccessControl(seriesId, acl);
+    return seriesId;
+  }
+
+  @Test
+  public void testUnauthorizedGetSeries() throws Exception {
+    String seriesId = setUpSeriesWithAcl();
+    currentUser = createUser("other", "ROLE_OTHER");
+
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.getSeries(seriesId));
+  }
+
+  @Test
+  public void testUnauthorizedGetSeriesAccessControl() throws Exception {
+    String seriesId = setUpSeriesWithAcl();
+    currentUser = createUser("other", "ROLE_OTHER");
+
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.getSeriesAccessControl(seriesId));
+  }
+
+  @Test
+  public void testUnauthorizedGetAllForAdministrativeRead() throws Exception {
+    setUpSeriesWithAcl();
+    currentUser = createUser("reader", "ROLE_READER");
+
+    Assert.assertThrows(UnauthorizedException.class,
+        () -> seriesService.getAllForAdministrativeRead(new Date(0), Optional.empty(), 10));
+  }
+
+  @Test
+  public void testUnauthorizedUpdateSeries() throws Exception {
+    setUpSeriesWithAcl();
+    testCatalog.set(DublinCore.PROPERTY_TITLE, "Updated title");
+
+    currentUser = createUser("other", "ROLE_OTHER");
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.updateSeries(testCatalog));
+
+    currentUser = createUser("reader", "ROLE_READER");
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.updateSeries(testCatalog));
+  }
+
+  @Test
+  public void testUnauthorizedUpdateAccessControl() throws Exception {
+    String seriesId = setUpSeriesWithAcl();
+    AccessControlList newAcl = new AccessControlList(
+        new AccessControlEntry("ROLE_OTHER", Permissions.Action.READ.toString(), true));
+
+    currentUser = createUser("other", "ROLE_OTHER");
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.updateAccessControl(seriesId, newAcl));
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.updateAccessControl(seriesId, newAcl, true));
+
+    currentUser = createUser("reader", "ROLE_READER");
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.updateAccessControl(seriesId, newAcl));
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.updateAccessControl(seriesId, newAcl, true));
+  }
+
+  @Test
+  public void testUnauthorizedSeriesProperties() throws Exception {
+    String seriesId = setUpSeriesWithAcl();
+
+    currentUser = createUser("other", "ROLE_OTHER");
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.getSeriesProperties(seriesId));
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.getSeriesProperty(seriesId, "testProp"));
+    Assert.assertThrows(UnauthorizedException.class,
+        () -> seriesService.updateSeriesProperty(seriesId, "testProp", "newValue"));
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.deleteSeriesProperty(seriesId, "testProp"));
+
+    currentUser = createUser("reader", "ROLE_READER");
+    Assert.assertEquals("testValue", seriesService.getSeriesProperty(seriesId, "testProp"));
+    Assert.assertThrows(UnauthorizedException.class,
+        () -> seriesService.updateSeriesProperty(seriesId, "testProp", "newValue"));
+    Assert.assertThrows(UnauthorizedException.class, () -> seriesService.deleteSeriesProperty(seriesId, "testProp"));
   }
 }
