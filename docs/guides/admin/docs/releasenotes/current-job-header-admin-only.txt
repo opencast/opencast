@@ -1,0 +1,8 @@
+The HTTP request header `X-Opencast-Matterhorn-Current-Job-Id` is now only honored for requests that have the
+global admin role (`ROLE_ADMIN`). For all other requests the header is ignored. Opencast uses this header for
+its own requests between the nodes of a cluster, which are authenticated as the system user and keep working
+as before. An invalid value in this header is now ignored as well instead of causing an HTTP 500 response.
+
+No action is required unless a custom integration sends this header with a non-admin account.
+
+No database schema or search index changes.
