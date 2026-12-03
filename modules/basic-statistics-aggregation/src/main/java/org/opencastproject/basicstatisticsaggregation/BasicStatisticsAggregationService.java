@@ -51,6 +51,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashSet;
@@ -189,18 +190,18 @@ public class BasicStatisticsAggregationService {
    *
    * @return the number of days recomputed
    */
-  public int reaggregate(String itemId, LocalDate from, LocalDate to)
+  public int reaggregate(ItemType itemType, String itemId, LocalDate from, LocalDate to)
           throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException {
     String organization = securityService.getOrganization().getId();
     Instant rangeStart = from != null ? from.atStartOfDay(ZoneOffset.UTC).toInstant() : Instant.EPOCH;
     Instant rangeEnd = to != null ? to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant() : Instant.now();
 
-    List<RawEvent> events = rawEventDatabase.getRawEvents(organization, ItemType.VIDEO, itemId, rangeStart,
+    List<RawEvent> events = rawEventDatabase.getRawEvents(organization, itemType, itemId, rangeStart,
         rangeEnd);
 
     Set<ItemDay> touched = new HashSet<>();
     for (RawEvent event : events) {
-      touched.add(new ItemDay(organization, ItemType.VIDEO, itemId,
+      touched.add(new ItemDay(organization, itemType, itemId,
           event.getTimestamp().atZone(ZoneOffset.UTC).toLocalDate()));
     }
 
@@ -212,13 +213,18 @@ public class BasicStatisticsAggregationService {
   }
 
   /**
-   * Run one aggregation tick: find items with new raw video activity since the last tick, and fully recompute the
+   * Run one aggregation tick: find items with new raw activity since the last tick, and fully recompute the
    * affected days.
    */
   void runTick() {
     try {
       long cursor = aggregationDatabase.getCursor();
-      List<RawEvent> newEvents = rawEventDatabase.getRawEventsSince(ItemType.VIDEO, cursor);
+      // The cursor is a raw event id, assigned from a single sequence shared by all item types, so one cursor
+      // position is meaningful across all of them; only the lookup itself needs to be repeated per type.
+      List<RawEvent> newEvents = new ArrayList<>();
+      for (ItemType itemType : ItemType.values()) {
+        newEvents.addAll(rawEventDatabase.getRawEventsSince(itemType, cursor));
+      }
       if (newEvents.isEmpty()) {
         return;
       }

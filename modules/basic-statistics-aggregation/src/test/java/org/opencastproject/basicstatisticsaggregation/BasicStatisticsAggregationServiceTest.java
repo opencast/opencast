@@ -90,7 +90,7 @@ public class BasicStatisticsAggregationServiceTest {
         // 35s claimed, 15s after play: within the 2.5x rate cap (37s), so fully counted.
         rawEvent(EventType.VIDEO_WATCHED, play.plusSeconds(15), "{\"from\":0,\"to\":35000}")));
 
-    int daysRecomputed = service.reaggregate(ITEM_ID, DAY, DAY);
+    int daysRecomputed = service.reaggregate(ItemType.VIDEO, ITEM_ID, DAY, DAY);
 
     assertEquals(1, daysRecomputed);
 
@@ -109,7 +109,7 @@ public class BasicStatisticsAggregationServiceTest {
     Instant fetch = DAY.atStartOfDay(ZoneOffset.UTC).plusSeconds(10 * 3600).toInstant();
     rawEventDatabase.createRawEvents(List.of(rawEvent(EventType.FETCH_FILE, fetch, null)));
 
-    int daysRecomputed = service.reaggregate(ITEM_ID, DAY, DAY);
+    int daysRecomputed = service.reaggregate(ItemType.VIDEO, ITEM_ID, DAY, DAY);
 
     assertEquals(1, daysRecomputed);
     assertNull(aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY));
@@ -124,7 +124,7 @@ public class BasicStatisticsAggregationServiceTest {
         rawEvent(EventType.VIDEO_PLAY, play1, null),
         rawEvent(EventType.FETCH_FILE, play1.plusSeconds(5), null),
         rawEvent(EventType.VIDEO_WATCHED, play1.plusSeconds(15), "{\"from\":0,\"to\":35000}")));
-    service.reaggregate(ITEM_ID, DAY, DAY);
+    service.reaggregate(ItemType.VIDEO, ITEM_ID, DAY, DAY);
 
     AggregatedTotal afterFirst = aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID);
     assertEquals(1, afterFirst.getTotalViews());
@@ -137,7 +137,7 @@ public class BasicStatisticsAggregationServiceTest {
         rawEvent(2L, EventType.FETCH_FILE, play2.plusSeconds(5), null),
         rawEvent(2L, EventType.VIDEO_WATCHED, play2.plusSeconds(15), "{\"from\":0,\"to\":35000}")));
 
-    service.reaggregate(ITEM_ID, DAY, DAY);
+    service.reaggregate(ItemType.VIDEO, ITEM_ID, DAY, DAY);
 
     AggregatedEvent event = aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY);
     assertEquals(1, event.getViews()[10]);
