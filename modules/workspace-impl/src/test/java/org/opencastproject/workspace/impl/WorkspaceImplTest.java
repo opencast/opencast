@@ -29,6 +29,7 @@ import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClient;
 import org.opencastproject.security.api.TrustedHttpClientException;
+import org.opencastproject.serviceregistry.api.HostRegistration;
 import org.opencastproject.serviceregistry.api.ServiceRegistration;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.util.NotFoundException;
@@ -70,6 +71,7 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -766,6 +768,82 @@ public class WorkspaceImplTest {
     }) {
       Assertions.assertFalse(workspace.isOpencastFile(URI.create(location)), location);
     }
+  }
+
+  /** Registers the nodes of a cluster with the given base URLs. */
+  private void registerNodes(String... baseUrls) throws Exception {
+    final List<HostRegistration> nodes = new ArrayList<>();
+    for (String baseUrl : baseUrls) {
+      final HostRegistration node = EasyMock.createNiceMock(HostRegistration.class);
+      expect(node.getBaseUrl()).andReturn(baseUrl).anyTimes();
+      EasyMock.replay(node);
+      nodes.add(node);
+    }
+    final ServiceRegistry serviceRegistry = EasyMock.createNiceMock(ServiceRegistry.class);
+    expect(serviceRegistry.getHostRegistrations()).andReturn(nodes).anyTimes();
+    expect(serviceRegistry.getServiceRegistrationsByType(EasyMock.anyString())).andReturn(List.of()).anyTimes();
+    EasyMock.replay(serviceRegistry);
+    workspace.setServiceRegistry(serviceRegistry);
+  }
+
+  /**
+   * A node which distributes a file gives it a location below its own download URL. The other nodes of the cluster
+   * read such files as well, eg when adding a published event to the search index, so the published files of every
+   * node count as Opencast's own files. Nothing else on these nodes does, and neither does the same path elsewhere.
+   */
+  @Test
+  public void testPublishedFilesOfOtherNodes() throws Exception {
+    prepareDownloads(EasyMock.createNiceMock(TrustedHttpClient.class));
+    registerNodes("http://localhost:8080", "http://localhost:8081", "https://presentation.example.org");
+
+    for (String location : new String[] {
+        "http://localhost:8081/static/org1/engage-player/mp/el/dublincore.xml",
+        "http://localhost:8080/static/org1/engage-player/mp/el/dublincore.xml",
+        "https://presentation.example.org/static/org1/api/mp/el/a.mp4",
+    }) {
+      Assertions.assertTrue(workspace.isOpencastFile(URI.create(location)), location);
+    }
+
+    for (String location : new String[] {
+        // Other endpoints of these nodes
+        "http://localhost:8081/admin-ng/users/users.json",
+        "http://localhost:8081/search/episode.json",
+        "http://localhost:8081/static",
+        "http://localhost:8081/staticfiles/a.txt",
+        // Paths which may be read differently by the server
+        "http://localhost:8081/static/../admin-ng/users/users.json",
+        "http://localhost:8081/static/%2e%2e/admin-ng/users/users.json",
+        "http://localhost:8081/static/..;/admin-ng/users/users.json",
+        // Another port or scheme
+        "http://localhost:8082/static/org1/engage-player/mp/el/dublincore.xml",
+        "http://presentation.example.org/static/org1/api/mp/el/a.mp4",
+        // Hosts which are not part of the cluster
+        "http://www.example.org/static/org1/engage-player/mp/el/dublincore.xml",
+    }) {
+      Assertions.assertFalse(workspace.isOpencastFile(URI.create(location)), location);
+    }
+  }
+
+  /**
+   * Published files of another node are requested with authentication, but not if a location elsewhere redirects
+   * there, and not on a host which is not a node of the cluster.
+   */
+  @Test
+  public void testPublishedFilesOfOtherNodesAreAuthenticated() throws Exception {
+    prepareDownloads(EasyMock.createNiceMock(TrustedHttpClient.class));
+    registerNodes("http://localhost:8080", "http://localhost:8081");
+    workspace.setHostResolver(host -> new InetAddress[] {
+        InetAddresses.forString("localhost".equals(host) ? "127.0.0.1" : PUBLIC_ADDRESS) });
+
+    final String published = "http://localhost:8081/static/org1/engage-player/mp/el/dublincore.xml";
+    Assertions.assertEquals(List.of(true), authentications(published, response(200, null, "content")));
+
+    Assertions.assertEquals(List.of(false), authentications(
+        "http://www.example.org/static/org1/engage-player/mp/el/dublincore.xml", response(200, null, "content")));
+    Assertions.assertEquals(List.of(false, false), authentications("http://www.example.org/a.xml",
+        response(302, published, ""), response(200, null, "content")));
+    Assertions.assertEquals(List.of(false), authentications("http://localhost:8081/search/episode.json",
+        response(200, null, "content")));
   }
 
   private static Organization organization(Map<String, String> properties) {
