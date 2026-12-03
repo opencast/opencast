@@ -34,6 +34,7 @@ import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.LoadUtil;
 import org.opencastproject.util.NotFoundException;
@@ -85,19 +86,13 @@ public class WaveformServiceImpl extends AbstractJobProducer implements Waveform
   protected static final Logger logger = LoggerFactory.getLogger(WaveformServiceImpl.class);
 
   /** Path to the executable */
-  protected String binary = DEFAULT_FFMPEG_BINARY;
+  protected String binary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
 
   /** The key to look for in the service configuration file to override the DEFAULT_WAVEFORM_JOB_LOAD */
   public static final String WAVEFORM_JOB_LOAD_CONFIG_KEY = "job.load.waveform";
 
   /** The default job load of a waveform job */
   public static final float DEFAULT_WAVEFORM_JOB_LOAD = 0.1f;
-
-  /** The key to look for in the service configuration file to override the DEFAULT_FFMPEG_BINARY */
-  public static final String FFMPEG_BINARY_CONFIG_KEY = "org.opencastproject.composer.ffmpeg.path";
-
-  /** The default path to the ffmpeg binary */
-  public static final String DEFAULT_FFMPEG_BINARY = "ffmpeg";
 
   /** The number of trailing ffmpeg output lines included in the error message of a failed run */
   private static final int FFMPEG_OUTPUT_TAIL_LINES = 20;
@@ -189,8 +184,7 @@ public class WaveformServiceImpl extends AbstractJobProducer implements Waveform
   public void activate(ComponentContext cc, Map<String, Object> properties) throws ConfigurationException {
     super.activate(cc);
     logger.info("Activate ffmpeg waveform service");
-    final String path = cc.getBundleContext().getProperty(FFMPEG_BINARY_CONFIG_KEY);
-    binary = (path == null ? DEFAULT_FFMPEG_BINARY : path);
+    binary = FFmpegUtil.ffmpegBinary(cc.getBundleContext());
     logger.debug("ffmpeg binary set to {}", binary);
     updated(properties);
   }
