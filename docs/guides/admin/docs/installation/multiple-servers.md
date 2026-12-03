@@ -11,24 +11,20 @@ Step 1: Install Opencast
 Opencast consists of a large set of modules which together build the whole system. In a distributed set-up, different
 kinds of nodes are basically only defined by the existence or absence of specific modules.
 
-While it is possible to stick together a system module by module, opencast comes with a set of pre-defined distribution
-which can directly be built and installed. To build these distributions, you would compile Opencast just like it is
-outlined in the basic installation guides and will then find a set of different distributions, both as archive and in a
-separate directory.
+Opencast comes with a set of pre-defined distributions for these node types, like `admin`, `presentation` and `worker`.
+Both installation methods provide them:
 
-You will find a list of all available distributions attached to each release.
-Take a look at [the latest release on GitHub](https://github.com/opencast/opencast/releases/latest) to see the
-currently available distributions.
-
-The same distributions can be found in the packages provided in the Opencast RPM and Debian repositories.
-These packages will automatically install all dependencies for a given node type.
-For example, to install an Opencast worker node, you would install the package `opencast-worker`.
+- The [Debian/Ubuntu](debs.md) and [RHEL](rpm-el.md) repositories have one package per distribution, which also
+  installs all dependencies for that node type. For example, to install an Opencast worker node, you would install the
+  package `opencast-worker`.
+- There is one [container image](docker-local.md#multiple-servers) per distribution, e.g.
+  `quay.io/opencast/worker`.
 
 The following list describes possible set-ups:
 
 ### All-In-One
 
-This is the default set-up described in the basic installation guides. It works fine for testing purposes. It should
+This is the default set-up described in the installation guides. It works fine for testing purposes. It should
 usually not be used in production. It is not distributed but is listed here to have a comprehensive list of predefined
 distributions.
 
@@ -38,12 +34,16 @@ distributions.
 This set-up is the minimum set-up recommended for productive use. It will separate the video processing from the rest of
 the system, making the user-facing parts of your system much less affected by heavier loads.
 
+Distributions: `adminpresentation` and `worker`
+
 
 ### Three (or more) Server Set-up
 
-While in the last example we have created one combined node for both the administrative tools and the workers, in this
-example we will split it into dedicated worker and admin nodes. Using this set-up it is easy to increase the systems
-performance simply by adding further worker nodes to the system.
+While in the last example we have created one combined node for both the administrative tools and the presentation, in
+this example we will split it into dedicated admin and presentation nodes. Using this set-up it is easy to increase the
+systems performance simply by adding further worker nodes to the system.
+
+Distributions: `admin`, `presentation` and one or more `worker`
 
 
 
@@ -124,7 +124,7 @@ First make sure to follow the [regular database set-up](../configuration/databas
 Do not forget to set the user also for the remote servers and grant them the necessary rights. Additionally, you need to
 configure your firewall:
 
-    -A INPUT -p tcp -s 131.173.172.190 --dport 3306 -m state --state NEW,ESTABLISHED -j ACCEPT
+    -A INPUT -p tcp -s 198.51.100.42 --dport 3306 -m state --state NEW,ESTABLISHED -j ACCEPT
 
 
 

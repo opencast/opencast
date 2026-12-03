@@ -3,44 +3,27 @@ Install Opencast
 
 Before installing Opencast, take a look at the [requirements](server-requirements.md).
 
+There are two supported ways of installing Opencast. Both give you a pre-built Opencast and all tools it needs, and
+both are suitable for test systems as well as for production:
 
-Installation from Repository
-----------------------------
+- **Packages** for Debian, Ubuntu and Red Hat based distributions.
+  Opencast is installed and updated like any other software on the server and runs as a system service.
+  Choose this if you manage your servers with the distribution's package manager.
+    - [Install on Debian/Ubuntu](debs.md)
+    - [Install on Red Hat Enterprise Linux, Rocky Linux, AlmaLinux, CentOS Stream](rpm-el.md)
+- **Container images** for Docker, Podman or other container engines.
+  Choose this if you already run services in containers, or if you want to try out Opencast on your own machine with
+  a single command.
+    - [Install via Containers](docker-local.md)
 
-There are package repositories available for multiple operating systems. It provides packages containing pre-configured and
-pre-built Opencast installations.
-
-* [Red Hat 9/10 based](rpm-el.md)
-    * [RedHat Enterprise Linux](rpm-el.md)
-    * [CentOS Stream](rpm-el.md)
-    * …
-* [Debian based](debs.md)
-    * [Debian](debs.md)
-    * [Ubuntu](debs.md)
-
-
-Installation with Docker
-----------------------------
-
-You can also use Docker to quickly install or test Opencast. There are multiple Docker images available for installing
-Opencast on either a single or multiple server.
-
-* [Testing Locally with Docker](docker-local.md)
+After the installation, continue with the [basic configuration](../configuration/basic.md).
 
 
-Installation Across Multiple Servers
-------------------------------------
+Production Systems
+------------------
 
-For production systems, it is recommended to install Opencast across multiple servers to separate the processing,
-management and presentation layer, so that, for example, even if the processing layer is under full load, users can
-still watch recordings unaffected since the presentation layer is running on a separate machine.
+An installation on a single server is fine for testing and smaller set-ups. For production systems, it is recommended
+to install Opencast across multiple servers to separate the processing, management and presentation layer. That way,
+users can still watch recordings unaffected, even if the processing layer is under full load:
 
-* [Installation Across Multiple Servers](multiple-servers.md)
-
-
-Prerelease repository testing
-----------------------------
-
-We build nightly packages in all of our packaging types.  The [prerelease documentation](prereleases.md) documents how
-to enable it.  This packaging is only for experts and should not be used by anyone aside from an experienced Opencast
-adopter.
+- [Installation Across Multiple Servers](multiple-servers.md)
