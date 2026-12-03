@@ -108,8 +108,6 @@ guide you used:
 
 - [Debian, Ubuntu](../installation/debs.md#start-opencast)
 - [Red Hat Enterprise Linux and derivatives](../installation/rpm-el.md#start-opencast)
-- [Source install on Linux](../installation/source-linux.md#running-opencast)
-- [Source install on macOS](../installation/source-macosx.md#running-opencast)
 
 
 Checking That Opencast Is Working

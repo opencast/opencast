@@ -36,16 +36,6 @@ Opencast on either a single or multiple server.
 * [Testing Locally with Docker](docker-local.md)
 
 
-Installation from Source
-------------------------
-
-These guides will help you to build Opencast, including all necessary third party tools.
-This method will most likely work on all Unix-like systems and should be very similar on undocumented systems.
-
-* [Linux](source-linux.md)
-* [macOS](source-macosx.md) (no official support)
-
-
 Installation Across Multiple Servers
 ------------------------------------
 
@@ -55,14 +45,6 @@ still watch recordings unaffected since the presentation layer is running on a s
 
 * [Installation Across Multiple Servers](multiple-servers.md)
 
-
-Installation via Script
------------------------
-
-We provide configuration scripts to install and configure Opencast automatically.  These scripts rely on the
-packages from the repository above.
-
-* [Ansible](ansible.md)
 
 Prerelease repository testing
 ----------------------------
