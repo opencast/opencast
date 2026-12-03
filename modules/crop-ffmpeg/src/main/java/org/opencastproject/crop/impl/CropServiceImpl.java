@@ -34,6 +34,7 @@ import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.LoadUtil;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.workspace.api.Workspace;
@@ -98,9 +99,6 @@ public class CropServiceImpl extends AbstractJobProducer implements CropService 
    * Path to the executable
    */
   protected String binary;
-
-  public static final String FFMPEG_BINARY_CONFIG = "org.opencastproject.composer.ffmpeg.path";
-  public static final String FFMPEG_BINARY_DEFAULT = "ffmpeg";
 
   /**
    * The load introduced on the system by creating a caption job
@@ -201,16 +199,15 @@ public class CropServiceImpl extends AbstractJobProducer implements CropService 
    */
   public CropServiceImpl() {
     super(JOB_TYPE);
-    this.binary = FFMPEG_BINARY_DEFAULT;
+    this.binary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
     this.regexPattern = Pattern.compile(DEFAULT_CROP_FFMPEG_REGEX);
   }
 
   @Activate
   public void activate(ComponentContext cc, Map<String, Object> properties) throws ConfigurationException {
     super.activate(cc);
-    final String path = cc.getBundleContext().getProperty(FFMPEG_BINARY_CONFIG);
-    this.binary = StringUtils.defaultIfBlank(path, FFMPEG_BINARY_DEFAULT);
-    logger.debug("Configuration {}: {}", FFMPEG_BINARY_CONFIG, binary);
+    this.binary = FFmpegUtil.ffmpegBinary(cc.getBundleContext());
+    logger.debug("ffmpeg binary set to {}", binary);
     updated(properties);
   }
 

@@ -36,6 +36,7 @@ import org.opencastproject.mediapackage.TrackSupport;
 import org.opencastproject.mediapackage.VideoStream;
 import org.opencastproject.util.Checksum;
 import org.opencastproject.util.ChecksumType;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.MimeType;
 import org.opencastproject.workspace.api.Workspace;
 
@@ -60,11 +61,11 @@ public class MediaInspectionServiceImplTest {
   @BeforeAll
   public static void setupClass() {
     try {
-      Process p = new ProcessBuilder(FFmpegAnalyzer.FFPROBE_BINARY_DEFAULT, "-version").start();
+      Process p = new ProcessBuilder(FFmpegUtil.FFPROBE_BINARY_DEFAULT, "-version").start();
       if (p.waitFor() != 0) {
         throw new IllegalStateException();
       }
-      ffprobePath = Optional.of(FFmpegAnalyzer.FFPROBE_BINARY_DEFAULT);
+      ffprobePath = Optional.of(FFmpegUtil.FFPROBE_BINARY_DEFAULT);
     } catch (Throwable t) {
       logger.warn("Skipping composer tests due to missing ffprobe binary");
       ffprobePath = Optional.empty();

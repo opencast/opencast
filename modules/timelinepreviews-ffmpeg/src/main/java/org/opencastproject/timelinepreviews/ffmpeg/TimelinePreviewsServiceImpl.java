@@ -37,6 +37,7 @@ import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.timelinepreviews.api.TimelinePreviewsException;
 import org.opencastproject.timelinepreviews.api.TimelinePreviewsService;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.LoadUtil;
 import org.opencastproject.util.MimeTypes;
@@ -91,13 +92,7 @@ public class TimelinePreviewsServiceImpl extends AbstractJobProducer implements
   }
 
   /** Path to the executable */
-  protected String binary = FFMPEG_BINARY_DEFAULT;
-
-  /** The key to look for in the service configuration file to override the DEFAULT_FFMPEG_BINARY */
-  public static final String FFMPEG_BINARY_CONFIG = "org.opencastproject.composer.ffmpeg.path";
-
-  /** The default path to the FFmpeg binary */
-  public static final String FFMPEG_BINARY_DEFAULT = "ffmpeg";
+  protected String binary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
 
   /** Name of the constant used to retrieve the horizontal resolution */
   public static final String OPT_RESOLUTION_X = "resolutionX";
@@ -170,16 +165,14 @@ public class TimelinePreviewsServiceImpl extends AbstractJobProducer implements
    */
   public TimelinePreviewsServiceImpl() {
     super(JOB_TYPE);
-    this.binary = FFMPEG_BINARY_DEFAULT;
   }
 
   @Activate
   public void activate(ComponentContext cc, Map<String, Object> properties) {
     super.activate(cc);
     logger.info("Activate ffmpeg timeline previews service");
-    final String path = cc.getBundleContext().getProperty(FFMPEG_BINARY_CONFIG);
-    this.binary = path == null ? FFMPEG_BINARY_DEFAULT : path;
-    logger.debug("Configuration {}: {}", FFMPEG_BINARY_CONFIG, this.binary);
+    this.binary = FFmpegUtil.ffmpegBinary(cc.getBundleContext());
+    logger.debug("ffmpeg binary set to {}", this.binary);
     try {
       updated(properties);
     } catch (ConfigurationException e) {
