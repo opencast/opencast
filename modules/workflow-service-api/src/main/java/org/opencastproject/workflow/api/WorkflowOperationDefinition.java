@@ -83,4 +83,31 @@ public interface WorkflowOperationDefinition extends Configurable {
    * @return the maximum number of retries before failing
    */
   int getMaxAttempts();
+
+  /**
+   * Checks that the retry strategy and the maximum number of attempts fit together. Either both are set, with a retry
+   * strategy of {@link RetryStrategy#RETRY} or {@link RetryStrategy#HOLD} and at least two attempts, or neither is,
+   * leaving the retry strategy {@link RetryStrategy#NONE} with a single attempt.
+   *
+   * @throws IllegalArgumentException
+   *           if the retry configuration is incomplete or contradictory
+   */
+  default void checkRetryConfiguration() throws IllegalArgumentException {
+    RetryStrategy retryStrategy = getRetryStrategy() == null ? RetryStrategy.NONE : getRetryStrategy();
+    int maxAttempts = getMaxAttempts();
+    if (maxAttempts < 1) {
+      throw new IllegalArgumentException(String.format(
+          "Operation '%s' sets max-attempts to %d, but it must be at least 1", getId(), maxAttempts));
+    }
+    if (retryStrategy == RetryStrategy.NONE && maxAttempts > 1) {
+      throw new IllegalArgumentException(String.format(
+          "Operation '%s' sets max-attempts to %d without a retry-strategy. To retry the operation, also set "
+              + "retry-strategy to 'retry' or 'hold'. Otherwise, remove max-attempts.", getId(), maxAttempts));
+    }
+    if (retryStrategy != RetryStrategy.NONE && maxAttempts < 2) {
+      throw new IllegalArgumentException(String.format(
+          "Operation '%s' sets retry-strategy '%s' without max-attempts. Also set max-attempts to 2 or more, or "
+              + "remove retry-strategy.", getId(), retryStrategy.toString().toLowerCase()));
+    }
+  }
 }

@@ -5,6 +5,7 @@ combination also logs a warning on every workflow run. The operation now additio
 `retry-strategy: retry`, so `max-attempts` takes effect as intended and the warning is gone.
 
 If you use customized copies of these workflows, or other workflows that set `max-attempts` without a
-`retry-strategy`, you may want to apply the same change. Otherwise `max-attempts` stays without effect.
+`retry-strategy`, you need to fix them as well: Opencast no longer installs workflows that set only one of the two
+options.
 
 There are no database schema or search index changes.

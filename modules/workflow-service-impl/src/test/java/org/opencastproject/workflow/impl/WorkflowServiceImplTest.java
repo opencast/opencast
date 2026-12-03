@@ -462,6 +462,7 @@ public class WorkflowServiceImplTest {
     WorkflowOperationDefinitionImpl opDef = new WorkflowOperationDefinitionImpl("failOneTime", "fails once",
         null, true);
     opDef.setRetryStrategy(RetryStrategy.RETRY);
+    opDef.setMaxAttempts(2);
     def.add(opDef);
 
     MediaPackage mp = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew();
