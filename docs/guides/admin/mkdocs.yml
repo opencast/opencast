@@ -66,8 +66,7 @@ nav:
           - Opencast 2.x: "changelog/older-versions/opencast-2.x.md"
   - Installation:
       - Overview: "installation/index.md"
-      - Hardware Requirements: installation/server-requirements.md
-      - Java Versions: installation/java-version.md
+      - Requirements: installation/server-requirements.md
       - Installation from Package:
           - Debian/Ubuntu: "installation/debs.md"
           - RHEL/Rocky/CentOS: "installation/rpm-el.md"
