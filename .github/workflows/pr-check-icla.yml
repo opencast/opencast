@@ -13,24 +13,19 @@ jobs:
     if: github.event.pull_request.user.login != 'dependabot[bot]' &&
         github.event.pull_request.user.login != 'opencastproject'
     runs-on: ubuntu-24.04
+    env:
+      ICLA_USER: ${{ github.event.pull_request.user.login == 'Copilot' && github.event.sender.login || github.event.pull_request.user.login }}
     steps:
-      - name: Determine ICLA user
-        run: echo "ICLA_USER=${{ github.event.pull_request.user.login == 'Copilot' && github.event.sender.login || github.event.pull_request.user.login }}" >> "$GITHUB_ENV"
-
-      - uses: actions/setup-python@v7
-
-      - name: Install Python module
-        run: pip install --break-system-packages apereocla
-
       - name: Check Apereo ICLA for GitHub user
-        run: apereocla -g "${{ env.ICLA_USER }}"
+        run: pipx run --spec apereocla==2 apereocla -g "$ICLA_USER"
 
       - name: Comment if no CLA has been filed
-        if: ${{ failure() }}
-        uses: thollander/actions-comment-pull-request@v3
-        with:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          message: >
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMENT: >
             Hi @${{ env.ICLA_USER }}
 
             Thank you for contributing to Opencast.
@@ -44,3 +39,4 @@ jobs:
             worry about this message!
 
             Please let us know if you have any questions regarding the CLA.
+        run: gh pr comment "$PR_NUMBER" --body "$COMMENT"
