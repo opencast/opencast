@@ -65,13 +65,15 @@ public interface CaptureParameters {
    * local capable Opencast will not assume that local captures are available.
    * <br/>
    * This key is used by the agent to indicated to Opencast whether it supports local capture (true), or not (false).
+   * This key is required when registering an agent.
    */
   String CAPTURE_LOCAL_CAPABLE = "capture.local.capable";
 
   /**
    * A binary flag indicating that the device can start recording in a paused state.  This would prime any local
    * encoding pipelines, but *not* start actually storing data locally until a manual, vendor specific start signal
-   * (ie, button press, or some other vendor specific input) occurs.
+   * (ie, button press, or some other vendor specific input) occurs.  When registering an agent, if this is omitted it
+   * is assumed to be false (ie, feature is not supported)!
    * <br/>
    * This key is used by the agent to indicate to Opencast whether it supports starting local capture in a paused state
    * (true), or not (false).
@@ -102,6 +104,7 @@ public interface CaptureParameters {
    * explicitly informed during agent registration.
    * <br/>
    * This key is used by the agent to indicated to Opencast whether it supports streaming (true), or not (false).
+   * This key is required when registering an agent.
    */
   String CAPTURE_STREAM_CAPABLE = "capture.stream.capable";
 
@@ -109,7 +112,8 @@ public interface CaptureParameters {
    * A binary flag indicating that the device can start streaming in a paused state.  This would prime any local
    * encoding pipelines, and output connections but *not* start actually sending data until a manual, vendor specific
    * start signal (ie, button press, or some other vendor specific input) occurs.  If your agent supports a waiting
-   * image, it may send the stream containing that image while the event is in the paused state.
+   * image, it may send the stream containing that image while the event is in the paused state.  When registering an
+   * agent, if this is omitted it is assumed to be false (ie, feature is not supported)!
    * <br/>
    * This key is used by the agent to indicate to Opencast whether it supports starting in a paused state (true), or not
    * (false).

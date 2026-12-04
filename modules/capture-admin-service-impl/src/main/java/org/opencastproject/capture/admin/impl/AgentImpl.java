@@ -54,6 +54,7 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.net.URI;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -323,29 +324,21 @@ public class AgentImpl implements Agent {
     this.organization = organization;
   }
 
-  private boolean getKeyBoolean(Properties properties, String key) {
+  private boolean getKeyBoolean(Properties properties, String  key) {
+    return getKeyBoolean(properties, key, null);
+  }
+
+  private boolean getKeyBoolean(Properties properties, String key, Boolean defaultValue) {
     if (!properties.containsKey(key)) {
-      return false;
+      return null != defaultValue && defaultValue;
     }
     // we support true, or false.  No quotes.
-    String value = getKey(properties, key, 5);
+    String value = properties.getProperty(key);
     // If the key is defined, it *must* have a value, and it *must* be one of the two things
     if (value.isEmpty() || !(BOOLEAN_ON.equals(value) || BOOLEAN_OFF.equals(value))) {
       throw new IllegalArgumentException("Invalid value for " + key);
     }
     return BOOLEAN_ON.equals(value);
-  }
-
-  private String getKey(Properties properties, String key) {
-    return getKey(properties, key, 256);
-  }
-
-  private String getKey(Properties properties, String key, int maxLength) {
-    String value = properties.getProperty(key);
-    if (value != null && value.length() > maxLength) {
-      throw new IllegalArgumentException("Maximum length of " + maxLength + " exceeded for key " + key);
-    }
-    return value;
   }
 
   private Properties parseCapabilities(Properties configuration) {
@@ -670,10 +663,10 @@ public class AgentImpl implements Agent {
 
     boolean supportLocalCapture = getKeyBoolean(configuration, CAPTURE_LOCAL_CAPABLE);
     boolean supportLocalStartPaused =
-        supportLocalCapture && getKeyBoolean(configuration, CAPTURE_LOCAL_CANSTARTPAUSED);
+        supportLocalCapture && getKeyBoolean(configuration, CAPTURE_LOCAL_CANSTARTPAUSED, false);
     boolean supportStreaming = getKeyBoolean(configuration, CAPTURE_STREAM_CAPABLE);
     boolean supportStreamStartPaused =
-        supportStreaming && getKeyBoolean(configuration, CAPTURE_STREAM_CANSTARTPAUSED);
+        supportStreaming && getKeyBoolean(configuration, CAPTURE_STREAM_CANSTARTPAUSED, false);
 
     capabilitiesProperties.setProperty(CAPTURE_LOCAL_CAPABLE, supportLocalCapture ? BOOLEAN_ON : BOOLEAN_OFF);
     if (supportLocalCapture) {
