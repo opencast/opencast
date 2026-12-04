@@ -21,12 +21,13 @@
 
 package org.opencastproject.composer.layout;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.opencastproject.composer.layout.Offset.offset;
 
 import org.opencastproject.util.JsonObj;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 public class SerializerTest {
   @Test
@@ -48,8 +49,9 @@ public class SerializerTest {
     assertEquals(hcls, Serializer.horizontalCoverageLayoutSpec(JsonObj.jsonObj(Serializer.json(hcls).toJson())));
   }
 
-  @Test(expected = RuntimeException.class)
+  @Test
   public void testAccessFailure() {
-    JsonObj.jsonObj("{\"x\": [1, 2, 3]}").get(String.class, "x");
+    assertThrows(RuntimeException.class, () ->
+        JsonObj.jsonObj("{\"x\": [1, 2, 3]}").get(String.class, "x"));
   }
 }

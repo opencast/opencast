@@ -29,9 +29,9 @@ import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.User;
 
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.servlet.http.HttpServletRequest;
 
@@ -45,7 +45,7 @@ public class TrustedAnonymousAthenticationFilterTest {
   /**
    * @throws java.lang.Exception
    */
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     securityService = EasyMock.createNiceMock(SecurityService.class);
     User user = new JaxbUser("admin", "test", new DefaultOrganization(), new JaxbRole(
@@ -65,10 +65,10 @@ public class TrustedAnonymousAthenticationFilterTest {
 
     TrustedAnonymousAuthenticationFilter filter = new TrustedAnonymousAuthenticationFilter();
     boolean isAnonymousRequest = filter.applyAnonymousForThisRequest(request);
-    Assert.assertFalse(isAnonymousRequest);
+    Assertions.assertFalse(isAnonymousRequest);
 
     isAnonymousRequest = filter.applyAnonymousForThisRequest(request);
-    Assert.assertTrue(isAnonymousRequest);
+    Assertions.assertTrue(isAnonymousRequest);
   }
 
 }

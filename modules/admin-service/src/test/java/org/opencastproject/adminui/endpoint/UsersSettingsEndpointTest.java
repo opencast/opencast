@@ -33,11 +33,11 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
-import org.junit.AfterClass;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,7 +58,7 @@ public class UsersSettingsEndpointTest {
     JSONArray expectedArray = (JSONArray) expected.get(key);
     JSONArray actualArray = (JSONArray) actual.get(key);
 
-    Assert.assertEquals(expectedArray.size(), actualArray.size());
+    Assertions.assertEquals(expectedArray.size(), actualArray.size());
     JSONObject exObject;
     JSONObject acObject;
     int actualId;
@@ -67,12 +67,12 @@ public class UsersSettingsEndpointTest {
       actualId = Integer.parseInt(acObject.get("id").toString()) - 1;
       exObject = (JSONObject) expectedArray.get(actualId);
       Set exEntrySet = exObject.keySet();
-      Assert.assertEquals(exEntrySet.size(), acObject.size());
+      Assertions.assertEquals(exEntrySet.size(), acObject.size());
 
       for (Object item : exEntrySet) {
         Object exValue = exObject.get(item);
         Object acValue = acObject.get(item);
-        Assert.assertEquals(exValue, acValue);
+        Assertions.assertEquals(exValue, acValue);
       }
 
     }
@@ -133,17 +133,17 @@ public class UsersSettingsEndpointTest {
             .body("value", equalTo(value)).when().put(rt.host("/setting/{settingId}")).asString();
   }
 
-  @Before
+  @BeforeEach
   public void setUp() {
     parser = new JSONParser();
   }
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     rt.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     rt.tearDownServer();
   }

@@ -130,8 +130,8 @@
     </dependency>
     <!-- Testing -->
     <dependency>
-      <groupId>junit</groupId>
-      <artifactId>junit</artifactId>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter-api</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -144,10 +144,6 @@
       <artifactId>Saxon-HE</artifactId>
       <version>9.6.0-4</version>
     </dependency>
-    <!--
-    - Parameterized tests for JUnit
-    - https://github.com/Pragmatists/JUnitParams
-    -->
     <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-reload4j</artifactId>
@@ -176,8 +172,8 @@
     </dependency>
     <!-- for xml matchers equivalence tests -->
     <dependency>
-      <groupId>xmlunit</groupId>
-      <artifactId>xmlunit</artifactId>
+      <groupId>org.xmlunit</groupId>
+      <artifactId>xmlunit-core</artifactId>
       <scope>test</scope>
     </dependency>
     <!-- for xml matchers (org.w3c.dom.ElementTraversal) -->

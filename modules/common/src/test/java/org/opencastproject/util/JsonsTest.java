@@ -23,9 +23,9 @@ package org.opencastproject.util;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.collection.IsIterableContainingInOrder.contains;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.opencastproject.util.Jsons.NULL;
 import static org.opencastproject.util.Jsons.ZERO_ARR;
 import static org.opencastproject.util.Jsons.ZERO_OBJ;
@@ -37,7 +37,7 @@ import static org.opencastproject.util.Jsons.p;
 import static org.opencastproject.util.Jsons.toJson;
 import static org.opencastproject.util.Jsons.v;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
