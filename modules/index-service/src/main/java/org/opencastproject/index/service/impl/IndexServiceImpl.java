@@ -1005,7 +1005,7 @@ public class IndexServiceImpl implements IndexService {
         boolean localCapture = Boolean.parseBoolean(sourceMetadata.getProperty(
             CaptureParameters.CAPTURE_LOCAL_ENABLE, "false"));
         boolean localStartPaused = Boolean.parseBoolean(sourceMetadata.getProperty(
-            CaptureParameters.CAPTURE_LOCAL_AUTOSTART, "true"));
+            CaptureParameters.CAPTURE_LOCAL_AUTOSTART, "false"));
         if (!agent.canCaptureLocal() && localCapture) {
           throw new IllegalArgumentException("Capture device does not support local capture");
         } else if (!agent.canStartLocalPaused() && localStartPaused) {
