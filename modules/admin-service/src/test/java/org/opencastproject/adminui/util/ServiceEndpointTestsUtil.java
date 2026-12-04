@@ -23,7 +23,7 @@ package org.opencastproject.adminui.util;
 
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
-import org.junit.Assert;
+import org.junit.jupiter.api.Assertions;
 
 import java.util.Iterator;
 import java.util.Set;
@@ -40,7 +40,7 @@ public final class ServiceEndpointTestsUtil {
   }
 
   public static void testJSONObjectEquality(JSONObject expected, JSONObject actual) {
-    Assert.assertEquals(expected.size(), actual.size());
+    Assertions.assertEquals(expected.size(), actual.size());
     testSimpleProperty(COUNT, expected, actual);
     testSimpleProperty(TOTAL, expected, actual);
     testSimpleProperty(LIMIT, expected, actual);
@@ -49,14 +49,14 @@ public final class ServiceEndpointTestsUtil {
   }
 
   private static void testSimpleProperty(String key, JSONObject expected, JSONObject actual) {
-    Assert.assertEquals(expected.get(key), actual.get(key));
+    Assertions.assertEquals(expected.get(key), actual.get(key));
   }
 
   private static void testArrayProperty(String key, JSONObject expected, JSONObject actual) {
     JSONArray expectedArray = (JSONArray) expected.get(key);
     JSONArray actualArray = (JSONArray) actual.get(key);
 
-    Assert.assertEquals(expectedArray.size(), actualArray.size());
+    Assertions.assertEquals(expectedArray.size(), actualArray.size());
     JSONObject exObject;
     JSONObject acObject;
 
@@ -64,14 +64,14 @@ public final class ServiceEndpointTestsUtil {
       exObject = (JSONObject) expectedArray.get(i);
       acObject = (JSONObject) actualArray.get(i);
       Set<String> exEntrySet = exObject.keySet();
-      Assert.assertEquals(exEntrySet.size(), acObject.size());
+      Assertions.assertEquals(exEntrySet.size(), acObject.size());
       Iterator<String> exIter = exEntrySet.iterator();
 
       while (exIter.hasNext()) {
         String item = exIter.next();
         Object exValue = exObject.get(item);
         Object acValue = acObject.get(item);
-        Assert.assertEquals(exValue, acValue);
+        Assertions.assertEquals(exValue, acValue);
       }
     }
   }

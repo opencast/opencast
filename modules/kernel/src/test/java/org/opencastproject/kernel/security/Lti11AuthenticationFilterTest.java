@@ -21,10 +21,10 @@
 package org.opencastproject.kernel.security;
 
 import org.easymock.EasyMock;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.service.component.ComponentContext;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -59,7 +59,7 @@ public class Lti11AuthenticationFilterTest {
   private LtiLaunchAuthenticationHandler authenticationHandler;
   private Authentication authentication;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     Hashtable<String, Object> properties = new Hashtable<>();
     properties.put("oauth.consumer.name.1", "moodle");
@@ -81,7 +81,7 @@ public class Lti11AuthenticationFilterTest {
     SecurityContextHolder.clearContext();
   }
 
-  @After
+  @AfterEach
   public void tearDown() {
     SecurityContextHolder.clearContext();
   }
@@ -161,7 +161,7 @@ public class Lti11AuthenticationFilterTest {
     filter.doFilter(request, response, chain);
 
     EasyMock.verify(response, chain, authenticationHandler);
-    Assert.assertNull(SecurityContextHolder.getContext().getAuthentication());
+    Assertions.assertNull(SecurityContextHolder.getContext().getAuthentication());
   }
 
   private void assertAccepted(Map<String, String> parameters) throws Exception {
@@ -176,7 +176,7 @@ public class Lti11AuthenticationFilterTest {
     filter.doFilter(request, response, chain);
 
     EasyMock.verify(response, chain, authenticationHandler);
-    Assert.assertSame(authentication, SecurityContextHolder.getContext().getAuthentication());
+    Assertions.assertSame(authentication, SecurityContextHolder.getContext().getAuthentication());
   }
 
   /** Expect a 403, no authentication and the filter chain not being continued. */
@@ -192,7 +192,7 @@ public class Lti11AuthenticationFilterTest {
     filter.doFilter(request, response, chain);
 
     EasyMock.verify(response, chain, authenticationHandler);
-    Assert.assertNull(SecurityContextHolder.getContext().getAuthentication());
+    Assertions.assertNull(SecurityContextHolder.getContext().getAuthentication());
   }
 
   private static Map<String, String> launchParameters(String consumerKey, String signatureMethod) {

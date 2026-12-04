@@ -35,11 +35,11 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
-import org.junit.AfterClass;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -53,17 +53,17 @@ public class AclEndpointTest {
 
   private JSONParser parser;
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     rt.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     rt.tearDownServer();
   }
 
-  @Before
+  @BeforeEach
   public void setUp() {
     parser = new JSONParser();
   }
@@ -90,7 +90,7 @@ public class AclEndpointTest {
     JSONArray actualArray = (JSONArray) parser.parse(given().expect().statusCode(HttpStatus.SC_OK)
         .contentType(ContentType.JSON).when().get(rt.host("/roles.json")).asString());
 
-    Assert.assertEquals(expectedArray, actualArray);
+    Assertions.assertEquals(expectedArray, actualArray);
   }
 
   @Test
@@ -135,7 +135,7 @@ public class AclEndpointTest {
     JSONArray actualArray = (JSONArray) parser.parse(given().queryParam("limit", limit).queryParam("offset", offset)
         .queryParam("target", target).expect().statusCode(HttpStatus.SC_OK)
         .contentType(ContentType.JSON).when().get(rt.host("/roles.json")).asString());
-    Assert.assertEquals(expectedArray, actualArray);
+    Assertions.assertEquals(expectedArray, actualArray);
   }
 
 }

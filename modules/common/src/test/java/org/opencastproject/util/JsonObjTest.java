@@ -21,17 +21,18 @@
 
 package org.opencastproject.util;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.opencastproject.util.IoSupport.loadFileFromClassPathAsString;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 public class JsonObjTest {
 
   private String jsonString;
 
-  @Before
+  @BeforeEach
   public void setUp() {
     jsonString = loadFileFromClassPathAsString("/org/opencastproject/util/obj-test.json").get();
   }
@@ -47,10 +48,10 @@ public class JsonObjTest {
         JsonVal.asInteger(json.obj("service").arr("array").val(0).get()));
   }
 
-  @Test(expected = Exception.class)
+  @Test
   public void testTypeMismatch() {
     final JsonObj json = JsonObj.jsonObj(jsonString);
-    json.getObj("service").get(String.class, "active");
+    assertThrows(Exception.class, () -> json.getObj("service").get(String.class, "active"));
   }
 
 }

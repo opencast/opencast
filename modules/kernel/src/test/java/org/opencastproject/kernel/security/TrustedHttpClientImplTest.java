@@ -27,9 +27,9 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.isA;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.job.api.Job;
 import org.opencastproject.security.api.DefaultOrganization;
@@ -60,9 +60,9 @@ import org.apache.http.message.BasicStatusLine;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.ComponentContext;
 
@@ -85,7 +85,7 @@ public class TrustedHttpClientImplTest {
   private SecurityService securityService;
   private OrganizationDirectoryService organizationDirectoryService;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     // Setup bundle context for TrustedHttpClientImpl
     bundleContextMock = createNiceMock(BundleContext.class);
@@ -168,7 +168,7 @@ public class TrustedHttpClientImplTest {
     try {
       client.execute(new HttpPost("http://localhost:9/fakeEndpoint"));
       // It should fail without a default http connection factory
-      Assert.fail();
+      Assertions.fail();
     } catch (TrustedHttpClientException e) {
 
     }
@@ -191,22 +191,22 @@ public class TrustedHttpClientImplTest {
     replay(componentContextMock);
     client = new TrustedHttpClientImpl("matterhorn_system_account", "CHANGE_ME");
     client.activate(componentContextMock);
-    Assert.assertEquals(TrustedHttpClientImpl.DEFAULT_NONCE_TIMEOUT_RETRIES, client.getNonceTimeoutRetries());
+    Assertions.assertEquals(TrustedHttpClientImpl.DEFAULT_NONCE_TIMEOUT_RETRIES, client.getNonceTimeoutRetries());
 
     setupNonceRetries(0);
-    Assert.assertEquals(0, client.getNonceTimeoutRetries());
+    Assertions.assertEquals(0, client.getNonceTimeoutRetries());
 
     setupNonceRetries(1);
-    Assert.assertEquals(1, client.getNonceTimeoutRetries());
+    Assertions.assertEquals(1, client.getNonceTimeoutRetries());
 
     setupNonceRetries(100);
-    Assert.assertEquals(100, client.getNonceTimeoutRetries());
+    Assertions.assertEquals(100, client.getNonceTimeoutRetries());
 
     setupNonceRetries(Integer.MAX_VALUE);
-    Assert.assertEquals(Integer.MAX_VALUE, client.getNonceTimeoutRetries());
+    Assertions.assertEquals(Integer.MAX_VALUE, client.getNonceTimeoutRetries());
 
     setupNonceRetries(Integer.MIN_VALUE);
-    Assert.assertEquals(Integer.MIN_VALUE, client.getNonceTimeoutRetries());
+    Assertions.assertEquals(Integer.MIN_VALUE, client.getNonceTimeoutRetries());
   }
 
   private void setupNonceRetries(int retries) {
@@ -245,22 +245,22 @@ public class TrustedHttpClientImplTest {
     replay(componentContextMock);
     client = new TrustedHttpClientImpl("matterhorn_system_account", "CHANGE_ME");
     client.activate(componentContextMock);
-    Assert.assertEquals(TrustedHttpClientImpl.DEFAULT_RETRY_BASE_TIME, client.getRetryBaseDelay());
+    Assertions.assertEquals(TrustedHttpClientImpl.DEFAULT_RETRY_BASE_TIME, client.getRetryBaseDelay());
 
     setupNonceBaseDelay(0);
-    Assert.assertEquals(0, client.getRetryBaseDelay());
+    Assertions.assertEquals(0, client.getRetryBaseDelay());
 
     setupNonceBaseDelay(1);
-    Assert.assertEquals(1, client.getRetryBaseDelay());
+    Assertions.assertEquals(1, client.getRetryBaseDelay());
 
     setupNonceBaseDelay(100);
-    Assert.assertEquals(100, client.getRetryBaseDelay());
+    Assertions.assertEquals(100, client.getRetryBaseDelay());
 
     setupNonceBaseDelay(Integer.MAX_VALUE);
-    Assert.assertEquals(Integer.MAX_VALUE, client.getRetryBaseDelay());
+    Assertions.assertEquals(Integer.MAX_VALUE, client.getRetryBaseDelay());
 
     setupNonceBaseDelay(Integer.MIN_VALUE);
-    Assert.assertEquals(Integer.MIN_VALUE, client.getRetryBaseDelay());
+    Assertions.assertEquals(Integer.MIN_VALUE, client.getRetryBaseDelay());
   }
 
   private void setupNonceBaseDelay(int baseDelay) {
@@ -299,23 +299,23 @@ public class TrustedHttpClientImplTest {
     replay(componentContextMock);
     client = new TrustedHttpClientImpl("matterhorn_system_account", "CHANGE_ME");
     client.activate(componentContextMock);
-    Assert.assertEquals(TrustedHttpClientImpl.DEFAULT_RETRY_MAXIMUM_VARIABLE_TIME,
+    Assertions.assertEquals(TrustedHttpClientImpl.DEFAULT_RETRY_MAXIMUM_VARIABLE_TIME,
         client.getRetryMaximumVariableTime());
 
     setupNonceMaximumVariableDelay(0);
-    Assert.assertEquals(0, client.getRetryMaximumVariableTime());
+    Assertions.assertEquals(0, client.getRetryMaximumVariableTime());
 
     setupNonceMaximumVariableDelay(1);
-    Assert.assertEquals(1, client.getRetryMaximumVariableTime());
+    Assertions.assertEquals(1, client.getRetryMaximumVariableTime());
 
     setupNonceMaximumVariableDelay(100);
-    Assert.assertEquals(100, client.getRetryMaximumVariableTime());
+    Assertions.assertEquals(100, client.getRetryMaximumVariableTime());
 
     setupNonceMaximumVariableDelay(Integer.MAX_VALUE);
-    Assert.assertEquals(Integer.MAX_VALUE, client.getRetryMaximumVariableTime());
+    Assertions.assertEquals(Integer.MAX_VALUE, client.getRetryMaximumVariableTime());
 
     setupNonceMaximumVariableDelay(Integer.MIN_VALUE);
-    Assert.assertEquals(Integer.MIN_VALUE, client.getRetryMaximumVariableTime());
+    Assertions.assertEquals(Integer.MIN_VALUE, client.getRetryMaximumVariableTime());
   }
 
   private void setupNonceMaximumVariableDelay(int maxVariableDelay) {
@@ -373,7 +373,7 @@ public class TrustedHttpClientImplTest {
     HttpPost httpPost = new HttpPost("http://localhost:8080/fake");
 
     HttpResponse response = client.execute(httpPost);
-    Assert.assertEquals(401, response.getStatusLine().getStatusCode());
+    Assertions.assertEquals(401, response.getStatusLine().getStatusCode());
 
     verify(httpClient);
   }
@@ -420,7 +420,7 @@ public class TrustedHttpClientImplTest {
     HttpPost httpPost = new HttpPost("http://localhost:8080/fake");
 
     HttpResponse response = client.execute(httpPost);
-    Assert.assertEquals(401, response.getStatusLine().getStatusCode());
+    Assertions.assertEquals(401, response.getStatusLine().getStatusCode());
   }
 
   @Test
@@ -466,7 +466,7 @@ public class TrustedHttpClientImplTest {
     HttpPost httpPost = new HttpPost("http://localhost:8080/fake");
 
     HttpResponse response = client.execute(httpPost);
-    Assert.assertEquals(200, response.getStatusLine().getStatusCode());
+    Assertions.assertEquals(200, response.getStatusLine().getStatusCode());
   }
 
   @Test
@@ -512,7 +512,7 @@ public class TrustedHttpClientImplTest {
 
     HttpPost httpPost = new HttpPost("http://localhost:8080/fake");
     HttpResponse response = client.execute(httpPost);
-    Assert.assertEquals(200, response.getStatusLine().getStatusCode());
+    Assertions.assertEquals(200, response.getStatusLine().getStatusCode());
   }
 
   @Test
@@ -566,7 +566,7 @@ public class TrustedHttpClientImplTest {
 
     HttpPost httpPost = new HttpPost("http://localhost:8080/fake");
     HttpResponse response = client.execute(httpPost);
-    Assert.assertEquals(200, response.getStatusLine().getStatusCode());
+    Assertions.assertEquals(200, response.getStatusLine().getStatusCode());
   }
 
   @Test
