@@ -36,7 +36,9 @@ import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.entity.UrlEncodedFormEntity;
+import org.apache.http.client.methods.HttpDelete;
 import org.apache.http.client.methods.HttpPost;
+import org.apache.http.client.methods.HttpPut;
 import org.apache.http.message.BasicNameValuePair;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -121,6 +123,128 @@ public class YouTubePublicationServiceRemoteImpl extends RemoteBase implements Y
       closeConnection(response);
     }
     throw new PublicationException("Unable to retract mediapackage " + mediaPackage
+            + " using a remote youtube publication service");
+  }
+
+  @Override
+  public Job createPlaylist(final String title, final String description, final String privacyStatus)
+          throws PublicationException {
+    List<BasicNameValuePair> params = new ArrayList<>();
+    params.add(new BasicNameValuePair("title", title));
+    if (description != null) {
+      params.add(new BasicNameValuePair("description", description));
+    }
+    if (privacyStatus != null) {
+      params.add(new BasicNameValuePair("privacyStatus", privacyStatus));
+    }
+    HttpPost post = new HttpPost("/playlists");
+    HttpResponse response = null;
+    try {
+      post.setEntity(new UrlEncodedFormEntity(params, "UTF-8"));
+      response = getResponse(post);
+      if (response != null) {
+        logger.info("Creating YouTube playlist '{}'", title);
+        return JobParser.parseJob(response.getEntity().getContent());
+      }
+    } catch (Exception e) {
+      throw new PublicationException("Unable to create YouTube playlist '" + title
+              + "' using a remote youtube publication service", e);
+    } finally {
+      closeConnection(response);
+    }
+    throw new PublicationException("Unable to create YouTube playlist '" + title
+            + "' using a remote youtube publication service");
+  }
+
+  @Override
+  public Job addPlaylistItem(final String playlistId, final String videoId) throws PublicationException {
+    List<BasicNameValuePair> params = new ArrayList<>();
+    params.add(new BasicNameValuePair("videoId", videoId));
+    HttpPost post = new HttpPost("/playlists/" + playlistId + "/items");
+    HttpResponse response = null;
+    try {
+      post.setEntity(new UrlEncodedFormEntity(params, "UTF-8"));
+      response = getResponse(post);
+      if (response != null) {
+        logger.info("Adding video {} to YouTube playlist {}", videoId, playlistId);
+        return JobParser.parseJob(response.getEntity().getContent());
+      }
+    } catch (Exception e) {
+      throw new PublicationException("Unable to add video " + videoId + " to YouTube playlist " + playlistId
+              + " using a remote youtube publication service", e);
+    } finally {
+      closeConnection(response);
+    }
+    throw new PublicationException("Unable to add video " + videoId + " to YouTube playlist " + playlistId
+            + " using a remote youtube publication service");
+  }
+
+  @Override
+  public Job updatePlaylist(final String playlistId, final String title, final String description)
+          throws PublicationException {
+    List<BasicNameValuePair> params = new ArrayList<>();
+    if (title != null) {
+      params.add(new BasicNameValuePair("title", title));
+    }
+    if (description != null) {
+      params.add(new BasicNameValuePair("description", description));
+    }
+    HttpPut put = new HttpPut("/playlists/" + playlistId);
+    HttpResponse response = null;
+    try {
+      put.setEntity(new UrlEncodedFormEntity(params, "UTF-8"));
+      response = getResponse(put);
+      if (response != null) {
+        logger.info("Updating YouTube playlist {}", playlistId);
+        return JobParser.parseJob(response.getEntity().getContent());
+      }
+    } catch (Exception e) {
+      throw new PublicationException("Unable to update YouTube playlist " + playlistId
+              + " using a remote youtube publication service", e);
+    } finally {
+      closeConnection(response);
+    }
+    throw new PublicationException("Unable to update YouTube playlist " + playlistId
+            + " using a remote youtube publication service");
+  }
+
+  @Override
+  public Job removePlaylistItem(final String playlistId, final String videoId) throws PublicationException {
+    HttpDelete del = new HttpDelete("/playlists/" + playlistId + "/items/" + videoId);
+    HttpResponse response = null;
+    try {
+      response = getResponse(del);
+      if (response != null) {
+        logger.info("Removing video {} from YouTube playlist {}", videoId, playlistId);
+        return JobParser.parseJob(response.getEntity().getContent());
+      }
+    } catch (Exception e) {
+      throw new PublicationException("Unable to remove video " + videoId + " from YouTube playlist " + playlistId
+              + " using a remote youtube publication service", e);
+    } finally {
+      closeConnection(response);
+    }
+    throw new PublicationException("Unable to remove video " + videoId + " from YouTube playlist " + playlistId
+            + " using a remote youtube publication service");
+  }
+
+  @Override
+  public Job deletePlaylist(final String playlistId) throws PublicationException {
+    HttpDelete del = new HttpDelete("/playlists/" + playlistId);
+    HttpResponse response = null;
+    try {
+      response = getResponse(del);
+      if (response != null) {
+        logger.info("Deleting YouTube playlist {}", playlistId);
+        return JobParser.parseJob(response.getEntity().getContent());
+      }
+    } catch (Exception e) {
+      throw new PublicationException("Unable to delete YouTube playlist " + playlistId
+              + " using a remote youtube publication service", e);
+    } finally {
+      closeConnection(response);
+    }
+    throw new PublicationException("Unable to delete YouTube playlist " + playlistId
             + " using a remote youtube publication service");
   }
 
