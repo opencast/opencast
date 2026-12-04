@@ -9,6 +9,23 @@ The following list contains a list of passed proposals for reference.
 Passed Proposals
 ----------------
 
+### Security Release Communication Policy
+Proposed by Greg Logan<gregorydlogan@gmail.com>, passed on Dec 3, 2026
+```no-highlight
+Considering the current volume of security related issues, and thus releases, we need a clear communication policy.
+This enables adopters to know ahead of time how urgent a given release is, and prioritize finding maintenance windows
+to apply it.  To that end, I propose:
+
+- For releases with major security issues committers will attempt to give about five working days notice on the website
+  as well as in Matrix.
+- For releases with minor security issues committers will attempt to give about three working days notice on Matrix.
+
+Releases without security issues will not see any special notice aside, though these should still be applied as soon as
+possible by adopters.
+
+Proposal passes Dec 3, or whenever the relevant PR is merged.
+```
+
 ### Deprecate Paella 7 in OC 20
 Proposed by Greg Logan <gregorydlogan@gmail.com>, passed on Dec 2, 2025
 ```no-highlight
