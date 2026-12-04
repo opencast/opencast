@@ -98,8 +98,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import javax.servlet.http.HttpServletRequest;
@@ -1003,8 +1005,12 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
     boolean flavorAlreadyUsed = false;
     MediaPackageElementFlavor flavor = null;
     List<String> tags = new ArrayList<>();
+    // Everything stored for the media package is discarded unless it was handed over for processing. Otherwise a
+    // rejected request would leave its uploads behind, and the client does not even learn the media package id.
+    MediaPackage mp = null;
+    boolean ingestStarted = false;
     try {
-      MediaPackage mp = ingestService.createMediaPackage();
+      mp = ingestService.createMediaPackage();
       DublinCoreCatalog dcc = null;
       Map<String, String> workflowProperties = new HashMap<>();
       int seriesDCCatalogNumber = 0;
@@ -1170,6 +1176,8 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
           return badRequest("Rejected ingest without episode metadata. At least provide a title.", null);
         }
 
+        // From here on, the files belong to the ingest, even if it fails
+        ingestStarted = true;
         WorkflowInstance workflow = (wdID == null)
             ? ingestService.ingest(mp)
             : ingestService.ingest(mp, wdID, workflowProperties);
@@ -1185,7 +1193,60 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
     } catch (Exception e) {
       logger.warn("Unable to add mediapackage", e);
       return Response.serverError().status(Status.INTERNAL_SERVER_ERROR).build();
+    } finally {
+      if (mp != null && !ingestStarted) {
+        discardQuietly(mp);
+      }
     }
+  }
+
+  /**
+   * Discards all elements stored for a rejected media package, logging instead of throwing if that fails.
+   * <p>
+   * Elements are stored under the media package identifier in effect when they are added. Since the request may have
+   * changed the identifier since (form field {@code identifier} or an episode catalog), each element is discarded under
+   * the identifier it was actually stored under.
+   *
+   * @param mp
+   *          the media package to discard
+   */
+  private void discardQuietly(MediaPackage mp) {
+    Map<String, Set<String>> elementIdsByStorageId = new HashMap<>();
+    for (MediaPackageElement element : mp.getElements()) {
+      elementIdsByStorageId.computeIfAbsent(storageId(mp, element), id -> new HashSet<>()).add(element.getIdentifier());
+    }
+    for (Map.Entry<String, Set<String>> entry : elementIdsByStorageId.entrySet()) {
+      try {
+        MediaPackage stored = (MediaPackage) mp.clone();
+        stored.setIdentifier(new IdImpl(entry.getKey()));
+        for (MediaPackageElement element : stored.getElements()) {
+          if (!entry.getValue().contains(element.getIdentifier())) {
+            stored.remove(element);
+          }
+        }
+        ingestService.discardMediaPackage(stored);
+      } catch (Exception e) {
+        logger.warn("Unable to discard elements of rejected media package {} stored under {}", mp.getIdentifier(),
+            entry.getKey(), e);
+      }
+    }
+  }
+
+  /**
+   * Returns the media package identifier an element is stored under, taken from its working file repository URI
+   * ({@code .../mediapackage/<media package id>/<element id>/<file name>}). Falls back to the current media package
+   * identifier if the URI does not have that form.
+   */
+  private static String storageId(MediaPackage mp, MediaPackageElement element) {
+    if (element.getURI() != null && element.getURI().getPath() != null) {
+      String[] segments = element.getURI().getPath().split("/");
+      for (int i = 1; i < segments.length; i++) {
+        if (segments[i].equals(element.getIdentifier()) && !segments[i - 1].isEmpty()) {
+          return segments[i - 1];
+        }
+      }
+    }
+    return mp.getIdentifier().toString();
   }
 
   @Deprecated
