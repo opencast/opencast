@@ -21,7 +21,7 @@
 
 package org.opencastproject.usertracking.impl;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.JaxbRole;
@@ -35,8 +35,8 @@ import org.opencastproject.usertracking.api.UserTrackingService;
 import org.opencastproject.usertracking.endpoint.UserTrackingRestService;
 
 import org.easymock.EasyMock;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.ComponentContext;
 
@@ -55,7 +55,7 @@ public class UserTrackingRestServiceTest {
 
   private UserTrackingRestService service;
 
-  @Before
+  @BeforeEach
   public void setUp() throws UserTrackingException {
     SecurityService security = EasyMock.createMock(SecurityService.class);
     EasyMock.expect(security.getUser())

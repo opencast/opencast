@@ -36,9 +36,9 @@ import org.opencastproject.util.NotFoundException;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
@@ -64,7 +64,7 @@ public class CurrentJobFilterTest {
   /** All jobs handed to {@link ServiceRegistry#setCurrentJob(Job)}, in order */
   private Capture<Job> currentJobs;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     job = EasyMock.createNiceMock(Job.class);
     EasyMock.expect(job.getId()).andReturn(JOB_ID).anyTimes();
@@ -111,16 +111,16 @@ public class CurrentJobFilterTest {
   /** Asserts that the given job was set during the request and that the current job was reset afterwards. */
   private void assertJobSet(Job expected) {
     List<Job> values = currentJobs.getValues();
-    Assert.assertEquals(2, values.size());
-    Assert.assertSame(expected, values.get(0));
-    Assert.assertNull(values.get(1));
+    Assertions.assertEquals(2, values.size());
+    Assertions.assertSame(expected, values.get(0));
+    Assertions.assertNull(values.get(1));
   }
 
   /** Asserts that no job was set during the request and that the current job was reset afterwards. */
   private void assertNoJobSet() {
     List<Job> values = currentJobs.getValues();
-    Assert.assertEquals(1, values.size());
-    Assert.assertNull(values.get(0));
+    Assertions.assertEquals(1, values.size());
+    Assertions.assertNull(values.get(0));
   }
 
   @Test

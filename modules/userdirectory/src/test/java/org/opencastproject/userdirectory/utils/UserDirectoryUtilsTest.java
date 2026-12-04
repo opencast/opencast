@@ -21,8 +21,8 @@
 
 package org.opencastproject.userdirectory.utils;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.security.api.JaxbOrganization;
 import org.opencastproject.security.api.JaxbRole;
@@ -33,7 +33,7 @@ import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.User;
 
 import org.easymock.EasyMock;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -71,9 +71,9 @@ public class UserDirectoryUtilsTest {
   public void testNonAdminMayNotHandleSystemRoles() {
     User user = user("ROLE_USER", "ROLE_UI_USERS_EDIT", "ROLE_UI_GROUPS_EDIT");
     for (String systemRole : SecurityConstants.GLOBAL_SYSTEM_ROLES) {
-      assertFalse(systemRole, isAuthorized(user, systemRole));
-      assertFalse(systemRole, isAuthorized(user, "ROLE_USER", systemRole));
-      assertFalse(systemRole, isAuthorized(user, systemRole, "ROLE_USER"));
+      assertFalse(isAuthorized(user, systemRole), systemRole);
+      assertFalse(isAuthorized(user, "ROLE_USER", systemRole), systemRole);
+      assertFalse(isAuthorized(user, systemRole, "ROLE_USER"), systemRole);
     }
   }
 
@@ -98,9 +98,9 @@ public class UserDirectoryUtilsTest {
   public void testOrgAdminMayNotHandleSystemRolesRegardlessOfOrder() {
     User orgAdmin = user(ORG_ADMIN_ROLE);
     for (String systemRole : SecurityConstants.GLOBAL_SYSTEM_ROLES) {
-      assertFalse(systemRole, isAuthorized(orgAdmin, systemRole));
-      assertFalse(systemRole, isAuthorized(orgAdmin, ORG_ADMIN_ROLE, systemRole));
-      assertFalse(systemRole, isAuthorized(orgAdmin, systemRole, ORG_ADMIN_ROLE));
+      assertFalse(isAuthorized(orgAdmin, systemRole), systemRole);
+      assertFalse(isAuthorized(orgAdmin, ORG_ADMIN_ROLE, systemRole), systemRole);
+      assertFalse(isAuthorized(orgAdmin, systemRole, ORG_ADMIN_ROLE), systemRole);
     }
   }
 
