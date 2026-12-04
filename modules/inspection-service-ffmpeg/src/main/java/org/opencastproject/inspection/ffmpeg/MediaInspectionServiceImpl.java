@@ -34,6 +34,7 @@ import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.LoadUtil;
 import org.opencastproject.workspace.api.Workspace;
 
@@ -105,15 +106,8 @@ public class MediaInspectionServiceImpl extends AbstractJobProducer implements M
   public void activate(ComponentContext cc) {
     super.activate(cc);
     /* Configure analyzer */
-    final String path = cc.getBundleContext().getProperty(FFmpegAnalyzer.FFPROBE_BINARY_CONFIG);
-    final String ffprobeBinary;
-    if (path == null) {
-      logger.debug("DEFAULT " + FFmpegAnalyzer.FFPROBE_BINARY_CONFIG + ": " + FFmpegAnalyzer.FFPROBE_BINARY_DEFAULT);
-      ffprobeBinary = FFmpegAnalyzer.FFPROBE_BINARY_DEFAULT;
-    } else {
-      logger.debug("FFprobe config binary: {}", path);
-      ffprobeBinary = path;
-    }
+    final String ffprobeBinary = FFmpegUtil.ffprobeBinary(cc.getBundleContext());
+    logger.debug("ffprobe binary set to {}", ffprobeBinary);
     inspector = new MediaInspector(workspace, ffprobeBinary);
   }
 

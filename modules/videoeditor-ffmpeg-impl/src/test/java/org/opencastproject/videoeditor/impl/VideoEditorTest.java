@@ -26,7 +26,6 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.opencastproject.inspection.api.MediaInspectionException;
-import org.opencastproject.inspection.ffmpeg.FFmpegAnalyzer;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.JobImpl;
 import org.opencastproject.mediapackage.MediaPackageElementFlavor;
@@ -54,6 +53,7 @@ import org.opencastproject.smil.entity.media.container.api.SmilMediaContainer;
 import org.opencastproject.smil.entity.media.element.api.SmilMediaElement;
 import org.opencastproject.smil.entity.media.param.api.SmilMediaParam;
 import org.opencastproject.smil.entity.media.param.api.SmilMediaParamGroup;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.MimeTypes;
 import org.opencastproject.videoeditor.api.ProcessFailedException;
 import org.opencastproject.workspace.api.Workspace;
@@ -337,7 +337,7 @@ public class VideoEditorTest {
     logger.info("storageDir: {}", storageDir);
     EasyMock.expect(bc.getProperty("org.opencastproject.storage.dir")).andReturn(storageDir.getPath()).anyTimes();
     EasyMock.expect(bc.getProperty("org.opencastproject.composer.ffmpegpath")).andReturn(FFMPEG_BINARY).anyTimes();
-    EasyMock.expect(bc.getProperty(FFmpegAnalyzer.FFPROBE_BINARY_CONFIG)).andReturn("ffprobe").anyTimes();
+    EasyMock.expect(bc.getProperty(FFmpegUtil.FFPROBE_BINARY_CONFIG)).andReturn("ffprobe").anyTimes();
     ComponentContext cc = EasyMock.createNiceMock(ComponentContext.class);
     EasyMock.expect(cc.getBundleContext()).andReturn(bc).anyTimes();
     EasyMock.replay(bc,cc,workspace,userDirectoryService,organizationDirectoryService,securityService);

@@ -26,6 +26,7 @@ import org.opencastproject.inspection.ffmpeg.api.MediaAnalyzerException;
 import org.opencastproject.inspection.ffmpeg.api.MediaContainerMetadata;
 import org.opencastproject.inspection.ffmpeg.api.SubtitleStreamMetadata;
 import org.opencastproject.inspection.ffmpeg.api.VideoStreamMetadata;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.GsonUtil;
 import org.opencastproject.util.IoSupport;
 
@@ -55,9 +56,6 @@ public class FFmpegAnalyzer implements MediaAnalyzer {
   /** Path to the executable */
   protected String binary;
 
-  public static final String FFPROBE_BINARY_CONFIG = "org.opencastproject.inspection.ffprobe.path";
-  public static final String FFPROBE_BINARY_DEFAULT = "ffprobe";
-
   /** Logging facility */
   private static final Logger logger = LoggerFactory.getLogger(FFmpegAnalyzer.class);
 
@@ -67,7 +65,7 @@ public class FFmpegAnalyzer implements MediaAnalyzer {
   public FFmpegAnalyzer(boolean accurateFrameCount) {
     this.accurateFrameCount = accurateFrameCount;
     // instantiated using MediaAnalyzerFactory via newInstance()
-    this.binary = FFPROBE_BINARY_DEFAULT;
+    this.binary = FFmpegUtil.FFPROBE_BINARY_DEFAULT;
   }
 
   /**
@@ -358,8 +356,8 @@ public class FFmpegAnalyzer implements MediaAnalyzer {
   @Override
   public void setConfig(Map<String, Object> config) {
     if (config != null) {
-      if (config.containsKey(FFPROBE_BINARY_CONFIG)) {
-        String binary = (String) config.get(FFPROBE_BINARY_CONFIG);
+      if (config.containsKey(FFmpegUtil.FFPROBE_BINARY_CONFIG)) {
+        String binary = (String) config.get(FFmpegUtil.FFPROBE_BINARY_CONFIG);
         setBinary(binary);
         logger.debug("FFmpegAnalyzer config binary: " + binary);
       }
