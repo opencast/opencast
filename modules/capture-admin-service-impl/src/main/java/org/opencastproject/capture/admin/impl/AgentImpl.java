@@ -693,11 +693,18 @@ public class AgentImpl implements Agent {
 
     if (configuration.containsKey(CAPTURE_STREAM_CONFIGURATION)) {
       //GDLGDL: Do we want to define a maximum number of options here?
-      List<String> agentStreamConfigs =
-          Arrays.stream(configuration.getProperty(CAPTURE_STREAM_CONFIGURATION, "")
-              .split(","))
-              .map(String::trim)
-              .toList();
+      List<String> agentStreamConfigs;
+      if (configuration.get(CAPTURE_STREAM_CONFIGURATION) instanceof Collection) {
+        agentStreamConfigs = ((Collection<String>) configuration.get(CAPTURE_STREAM_CONFIGURATION)).stream()
+                .map(String::trim)
+                .toList();
+      } else {
+        agentStreamConfigs = Arrays.stream(
+            configuration.getProperty(CAPTURE_STREAM_CONFIGURATION, "")
+                .split(","))
+                .map(String::trim)
+                .toList();
+      }
       // If someone passes a blank string, the length here is still 1...
       if (agentStreamConfigs.stream().anyMatch(String::isEmpty)) {
         throw new IllegalArgumentException("Stream configs have a configuration which is empty");
@@ -721,11 +728,17 @@ public class AgentImpl implements Agent {
 
     if (configuration.containsKey(CAPTURE_PTZ_POSITIONS)) {
       //GDLGDL: Do we want to define a maximum number of options here?
-      List<String> agentDevicePositions =
-          Arrays.stream(configuration.getProperty(CAPTURE_PTZ_POSITIONS, "")
-              .split(","))
-              .map(String::trim)
-              .toList();
+      List<String> agentDevicePositions;
+      if (configuration.get(CAPTURE_PTZ_POSITIONS) instanceof Collection) {
+        agentDevicePositions = ((Collection<String>) configuration.get(CAPTURE_PTZ_POSITIONS)).stream()
+            .map(String::trim)
+            .toList();
+      } else {
+        agentDevicePositions = Arrays.stream(configuration.getProperty(CAPTURE_PTZ_POSITIONS, "")
+            .split(","))
+            .map(String::trim)
+            .toList();
+      }
       // If someone passes a blank string, the length here is still 1...
       if (agentDevicePositions.stream().anyMatch(String::isEmpty)) {
         throw new IllegalArgumentException("Position configs have a configuration which is empty");
@@ -749,11 +762,17 @@ public class AgentImpl implements Agent {
 
     if (configuration.containsKey(CAPTURE_CONTENT_CONFIG)) {
       //GDLGDL: Do we want to define a maximum number of options here?
-      List<String> agentContent =
-          Arrays.stream(configuration.getProperty(CAPTURE_CONTENT_CONFIG, "")
-                  .split(","))
-              .map(String::trim)
-              .toList();
+      List<String> agentContent;
+      if (configuration.get(CAPTURE_CONTENT_CONFIG) instanceof Collection) {
+        agentContent = ((Collection<String>) configuration.get(CAPTURE_CONTENT_CONFIG)).stream()
+            .map(String::trim)
+            .toList();
+      } else {
+        agentContent = Arrays.stream(configuration.getProperty(CAPTURE_CONTENT_CONFIG, "")
+                .split(","))
+            .map(String::trim)
+            .toList();
+      }
       // If someone passes a blank string, the length here is still 1...
       if (agentContent.stream().anyMatch(String::isEmpty)) {
         throw new IllegalArgumentException("Content configs have a configuration which is empty");

@@ -39,6 +39,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializer;
 import com.google.gson.JsonSyntaxException;
+import com.google.gson.reflect.TypeToken;
 
 import org.apache.commons.lang3.StringUtils;
 import org.osgi.service.component.ComponentContext;
@@ -52,18 +53,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.ws.rs.Consumes;
-import javax.ws.rs.FormParam;
 import javax.ws.rs.GET;
 import javax.ws.rs.POST;
 import javax.ws.rs.PUT;
@@ -113,6 +115,7 @@ public class CaptureAgentRestService {
           Date.class,
           (JsonSerializer<Date>) (date, type, jsonSerializationContext) -> new JsonPrimitive(date.getTime()))
       .create();
+  private TypeToken<Map<String, Object>> gsonMapType = new TypeToken<>() { };
 
   public CaptureAgentRestService() { }
 
@@ -120,7 +123,7 @@ public class CaptureAgentRestService {
   @Produces(MediaType.APPLICATION_JSON)
   @Consumes(MediaType.APPLICATION_JSON)
   @Path("register/{name}")
-  public Response registerAgent(@PathParam("name") String name, @FormParam("configuration") String configuration) {
+  public Response registerAgent(@PathParam("name") String name, String configuration) {
     if (captureAgentStateService == null) {
       return Response.serverError().status(Response.Status.SERVICE_UNAVAILABLE).build();
     }
@@ -134,6 +137,10 @@ public class CaptureAgentRestService {
           .entity("Agent configuration must not be blank").build();
     }
 
+    if (captureAgentStateService.getKnownAgents().containsKey(name)) {
+      return Response.serverError().status(Response.Status.CONFLICT).build();
+    }
+
     captureAgentStateService.setAgentState(name, AgentState.IDLE);
     return updateAgentConfiguration(name, configuration);
   }
@@ -142,9 +149,7 @@ public class CaptureAgentRestService {
   @Produces(MediaType.APPLICATION_JSON)
   @Consumes(MediaType.APPLICATION_JSON)
   @Path("agent/{name}/configuration")
-  public Response updateAgentConfiguration(
-      @PathParam("name") String name,
-      @FormParam("configuration") String configuration) {
+  public Response updateAgentConfiguration(@PathParam("name") String name, String configuration) {
     if (captureAgentStateService == null) {
       return Response.serverError().status(Response.Status.SERVICE_UNAVAILABLE).build();
     }
@@ -160,9 +165,18 @@ public class CaptureAgentRestService {
 
     Gson gson = new Gson();
     try {
-      Properties props = gson.fromJson(configuration, Properties.class);
+      Map<String, Object> props = gson.fromJson(configuration, gsonMapType);
+      // If the property is a json array, then flatten it down to a
+      Properties p = new Properties();
+      props.forEach((key, value) -> {
+        if (value instanceof Collection) {
+          p.setProperty(key, String.join(",", value.toString()));
+        } else {
+          p.setProperty(key, value.toString());
+        }
+      });
 
-      if (!captureAgentStateService.setAgentConfiguration(name, props)) {
+      if (!captureAgentStateService.setAgentConfiguration(name, p)) {
         logger.debug("'{}''s configuration has not been updated because nothing has been changed", name);
       }
       return Response.ok(gson.toJson(props)).type(MediaType.APPLICATION_JSON).build();
@@ -194,7 +208,7 @@ public class CaptureAgentRestService {
 
     try {
       Properties props = captureAgentStateService.getAgentConfiguration(name);
-      return Response.ok(props).type(MediaType.APPLICATION_JSON).build();
+      return Response.ok(gson.toJson(props)).type(MediaType.APPLICATION_JSON).build();
     } catch (NotFoundException e) {
       return Response.status(Response.Status.NOT_FOUND).entity("Agent not found").build();
     }
@@ -204,7 +218,7 @@ public class CaptureAgentRestService {
   @Produces(MediaType.APPLICATION_JSON)
   @Consumes(MediaType.APPLICATION_JSON)
   @Path("agent/{name}/state")
-  public Response setAgentState(@PathParam("name") String name, @FormParam("state") String state) {
+  public Response setAgentState(@PathParam("name") String name, String stateJson) {
     if (captureAgentStateService == null) {
       return Response.serverError().status(Response.Status.SERVICE_UNAVAILABLE).build();
     }
@@ -213,12 +227,19 @@ public class CaptureAgentRestService {
       return Response.serverError().status(Response.Status.BAD_REQUEST)
           .entity("Agent name must not be blank").build();
     }
-    if (state.isBlank()) {
+    if (stateJson.isBlank()) {
       return Response.serverError().status(Response.Status.BAD_REQUEST)
           .entity("State must not be blank").build();
-    } else if (!AgentState.KNOWN_STATES.contains(state)) {
+    } else if (!AgentState.KNOWN_STATES.contains(stateJson)) {
       return Response.serverError().status(Response.Status.BAD_REQUEST)
           .entity("Unknown state").build();
+    }
+
+    Map<String, Object> deserialized = gson.fromJson(stateJson, gsonMapType);
+    String state = (String) deserialized.get("state");
+
+    if (state == null || state.isBlank()) {
+      return Response.serverError().status(Response.Status.BAD_REQUEST).build();
     }
 
     if (captureAgentStateService.setAgentState(name, state)) {
@@ -231,7 +252,7 @@ public class CaptureAgentRestService {
   @Produces(MediaType.APPLICATION_JSON)
   @Consumes(MediaType.APPLICATION_JSON)
   @Path("recording/{id}/state")
-  public Response setRecordingState(@PathParam("id") String id, @FormParam("state") String state) {
+  public Response setRecordingState(@PathParam("id") String id, String stateJson) {
     if (schedulerService == null) {
       return Response.serverError().status(Response.Status.SERVICE_UNAVAILABLE).build();
     }
@@ -240,9 +261,16 @@ public class CaptureAgentRestService {
       return Response.serverError().status(Response.Status.BAD_REQUEST)
           .entity("Recording id must not be blank").build();
     }
-    if (state.isBlank()) {
+    if (stateJson.isBlank()) {
       return Response.serverError().status(Response.Status.BAD_REQUEST)
           .entity("State must not be blank").build();
+    }
+
+    Map<String, Object> deserialized = gson.fromJson(stateJson, gsonMapType);
+    String state = (String) deserialized.get("state");
+
+    if (state == null || state.isBlank()) {
+      return Response.serverError().status(Response.Status.BAD_REQUEST).build();
     }
 
     try {
@@ -261,12 +289,12 @@ public class CaptureAgentRestService {
 
   @GET
   @Produces(MediaType.APPLICATION_JSON)
-  @Path("schedule")
-  @RestQuery(name = "getAgentSchedule",
+  @Path("calendar")
+  @RestQuery(name = "getAgentCalendar",
       description = "Returns a calendar in JSON format, optionally filtering by date and/or agent.",
       returnDescription = "Calendar for events in JSON format",
       restParameters = {
-          @RestParameter(name = "agentid", description = "Filter events by capture agent", isRequired = false,
+          @RestParameter(name = "captureAgentId", description = "Filter events by capture agent", isRequired = false,
               type = RestParameter.Type.STRING),
           @RestParameter(name = "cutoff", description = "A cutoff date in UNIX milliseconds to limit the number of "
               + "events returned in the calendar.", isRequired = false, type = RestParameter.Type.INTEGER),
@@ -279,7 +307,7 @@ public class CaptureAgentRestService {
           + "is in the body")
       }
   )
-  public Response getAgentSchedule(
+  public Response getAgentCalendar(
       @QueryParam("captureAgentId") String captureAgentId,
       @QueryParam("cutoff") Long cutoff,
       @QueryParam("timestamp") Boolean timestamp,
@@ -339,10 +367,12 @@ public class CaptureAgentRestService {
       return Response.serverError().status(Response.Status.SERVICE_UNAVAILABLE).build();
     }
 
+
     try {
       Map<String, List<String>> ingestEndpoints = serviceRegistry.getServiceRegistrations().stream()
           .filter(serviceRegistration ->
-             serviceRegistration.getServiceType().equals("org.opencastproject.ingest")
+              Set.of("org.opencastproject.ingest")
+                  .contains(serviceRegistration.getServiceType())
                  && serviceRegistration.isOnline()
                  && serviceRegistration.isActive())
           .map(
