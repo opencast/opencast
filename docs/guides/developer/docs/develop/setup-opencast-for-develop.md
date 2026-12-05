@@ -49,7 +49,7 @@ Please make sure to install the following dependencies.
 
 Required:
 
-    java-17-openjdk-devel
+    java-21-openjdk-devel
     ffmpeg >= 3.2.4
     maven >= 3.6
     python
@@ -70,6 +70,22 @@ install them.
     tesseract >= 3
     hunspell >= 1.2.8
     synfig
+
+### macOS
+
+Opencast does not officially support macOS, but building and running a development version there usually works.
+Install Xcode from the Mac App Store and get the other dependencies from [Homebrew](https://brew.sh):
+
+    brew install openjdk@21 maven ffmpeg tesseract hunspell synfig
+
+Run OpenSearch as a container using the compose files in `docs/scripts/devel-dependency-containers/`. They build an
+image with the required `analysis-icu` plugin:
+
+    cd docs/scripts/devel-dependency-containers
+    docker compose up -d
+
+Opencast uses `ffprobe` to analyze media. If Opencast cannot find it, link it from the FFmpeg installation into your
+path, e.g. `ln -s "$(brew --prefix ffmpeg)/bin/ffprobe" /usr/local/bin/ffprobe`.
 
 
 ## Build Opencast
@@ -192,7 +208,7 @@ This is especially useful when building inside a container:
 
 ### JDK Version
 
-Some IDEs attempt to use the most recent version of the JDK. Make sure that your IDE uses JDK 11.
+Some IDEs attempt to use the most recent version of the JDK. Make sure that your IDE uses JDK 21.
 
 ## Recommended Development Tools
 
@@ -214,7 +230,7 @@ Follow the next steps, if you want to import opencast correctly
 - Search for projects recursively
 - Uncheck all listed profiles
 - Check all projects to import
-- Select JDK 17, it should be somewhere around `/usr/lib/jvm/java-17-openjdk` depending on your current system
+- Select JDK 21, it should be somewhere around `/usr/lib/jvm/java-21-openjdk` depending on your current system
 
 Now Idea should import the projects, it could take some time, you can make it faster by following [this](#slow-intellij-idea-fix).
 

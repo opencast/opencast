@@ -10,8 +10,8 @@ anything other than a testing system.  Do not feed the only copy of your recordi
 packages may break their host operating system, and may eat your dog.  Do not feed these packages after midnight.
 </div>
 
-Red Hat Based Distributions
----------------------------
+RHEL/Rocky/AlmaLinux
+--------------------
 
 Prerelease RPMs are published to the testing repository of the official Opencast RPM repository.  First, install the
 repository package for the upcoming version:
@@ -29,8 +29,8 @@ dnf config-manager --set-enabled opencast-testing opencast-testing-noarch
 The testing repository is an additional repository and still requires the stable repository to be active.  Apart from
 that, installation and configuration follow the [standard instructions](rpm-el.md).
 
-Debian Based Distributions
---------------------------
+Debian/Ubuntu
+-------------
 
 First install the repository signing key with the following commands
 

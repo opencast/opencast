@@ -1,8 +1,10 @@
-Install from Repository (Red Hat Enterprise Linux, CentOS Stream, Rocky Linux, AlmaLinux, …
-===========================================================================================
+Install on RHEL/Rocky/AlmaLinux
+===============================
 
-This guide is based on an RPM software repository available for Red Hat based Linux distributions provided
-by [Osnabrück University](https://uni-osnabrueck.de).
+This guide is based on an RPM software repository provided by [Osnabrück University](https://uni-osnabrueck.de).
+It is available for Red Hat Enterprise Linux (RHEL) and compatible distributions like Rocky Linux, AlmaLinux and
+CentOS Stream. When referring to a specific version of these distributions, this documentation calls them
+Enterprise Linux, e.g. Enterprise Linux 9.
 This repository provides preconfigured Opencast installations and all necessary 3rd-party-tools.
 
 > 🎞️ In addition to this guide, we have also recorded [a full installation done in 30 minutes](https://go.uos.de/71hfc)

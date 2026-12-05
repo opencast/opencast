@@ -395,7 +395,7 @@ Thumbnail Type | Description
 2              | The thumbnail shall be extracted at a given time position from a given track
 
 To fully support the thumbnail feature, your workflows should take care of creating the different types of thumbnails
-and be consistent to the Admin UI thumbnail configuration (see [Thumbnail Configuration](admin-ui/thumbnails.md))
+and be consistent to the Admin UI thumbnail configuration (see [Thumbnail Configuration](thumbnails.md))
 
 ## XML Workflow Definitions
 

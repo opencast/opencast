@@ -8,6 +8,7 @@ While there are alternatives for some of these settings, this is the recommended
 All settings changes are made to files residing in the Opencast configuration directory.
 The location of the configuration directory depends on how you installed Opencast.
 If you used the Linux packages, the location is `/etc/opencast`.
+With the container images, mount your configuration files to `/etc/opencast` in the container.
 
 
 Step 1: Setting the Server URL
@@ -106,10 +107,9 @@ Finish Installation
 If you came here as part of an installation, please head back to the section on starting Opencast in the installation
 guide you used:
 
-- [Debian, Ubuntu](../installation/debs.md#start-opencast)
-- [Red Hat Enterprise Linux and derivatives](../installation/rpm-el.md#start-opencast)
-- [Source install on Linux](../installation/source-linux.md#running-opencast)
-- [Source install on macOS](../installation/source-macosx.md#running-opencast)
+- [Debian/Ubuntu](../installation/debs.md#start-opencast)
+- [RHEL/Rocky/AlmaLinux](../installation/rpm-el.md#start-opencast)
+- [Containers](../installation/docker-local.md#running-in-production)
 
 
 Checking That Opencast Is Working

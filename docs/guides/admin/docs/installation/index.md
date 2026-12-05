@@ -1,72 +1,29 @@
 Install Opencast
 ================
 
-Server requirements higly depend on on processed material.
-There are a few hints about a sensible machine setup to run Opencast on:
+Before installing Opencast, take a look at the [requirements](server-requirements.md).
 
-- [Hardware requirements](server-requirements.md)
+There are two supported ways of installing Opencast. Both give you a pre-built Opencast and all tools it needs, and
+both are suitable for test systems as well as for production:
 
-Since Opencast is written in Java, you may also need to ensure to have the correct version of Java installed.
-On fresh installations, the packages will usually take care about that.
+- **Packages** for Debian/Ubuntu and RHEL/Rocky/AlmaLinux.
+  Opencast is installed and updated like any other software on the server and runs as a system service.
+  Choose this if you manage your servers with the distribution's package manager.
+    - [Install on Debian/Ubuntu](debs.md)
+    - [Install on RHEL/Rocky/AlmaLinux](rpm-el.md)
+- **Container images** for Docker, Podman or other container engines.
+  Choose this if you already run services in containers, or if you want to try out Opencast on your own machine with
+  a single command.
+    - [Install via Containers](docker-local.md)
 
-- [Java version requirements](java-version.md)
-
-
-Installation from Repository
-----------------------------
-
-There are package repositories available for multiple operating systems. It provides packages containing pre-configured and
-pre-built Opencast installations.
-
-* [Red Hat 9/10 based](rpm-el.md)
-    * [RedHat Enterprise Linux](rpm-el.md)
-    * [CentOS Stream](rpm-el.md)
-    * …
-* [Debian based](debs.md)
-    * [Debian](debs.md)
-    * [Ubuntu](debs.md)
+After the installation, continue with the [basic configuration](../configuration/basic.md).
 
 
-Installation with Docker
-----------------------------
+Production Systems
+------------------
 
-You can also use Docker to quickly install or test Opencast. There are multiple Docker images available for installing
-Opencast on either a single or multiple server.
+An installation on a single server is fine for testing and smaller set-ups. For production systems, it is recommended
+to install Opencast across multiple servers to separate the processing, management and presentation layer. That way,
+users can still watch recordings unaffected, even if the processing layer is under full load:
 
-* [Testing Locally with Docker](docker-local.md)
-
-
-Installation from Source
-------------------------
-
-These guides will help you to build Opencast, including all necessary third party tools.
-This method will most likely work on all Unix-like systems and should be very similar on undocumented systems.
-
-* [Linux](source-linux.md)
-* [macOS](source-macosx.md) (no official support)
-
-
-Installation Across Multiple Servers
-------------------------------------
-
-For production systems, it is recommended to install Opencast across multiple servers to separate the processing,
-management and presentation layer, so that, for example, even if the processing layer is under full load, users can
-still watch recordings unaffected since the presentation layer is running on a separate machine.
-
-* [Installation Across Multiple Servers](multiple-servers.md)
-
-
-Installation via Script
------------------------
-
-We provide configuration scripts to install and configure Opencast automatically.  These scripts rely on the
-packages from the repository above.
-
-* [Ansible](ansible.md)
-
-Prerelease repository testing
-----------------------------
-
-We build nightly packages in all of our packaging types.  The [prerelease documentation](prereleases.md) documents how
-to enable it.  This packaging is only for experts and should not be used by anyone aside from an experienced Opencast
-adopter.
+- [Installation Across Multiple Servers](multiple-servers.md)
