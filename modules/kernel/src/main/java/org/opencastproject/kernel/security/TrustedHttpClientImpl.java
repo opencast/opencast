@@ -374,25 +374,26 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
   @Override
   public HttpResponse execute(HttpUriRequest httpUriRequest, int connectionTimeout, int socketTimeout)
           throws TrustedHttpClientException {
-    if (serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
-      httpUriRequest.setHeader(CURRENT_JOB_HEADER, Long.toString(serviceRegistry.getCurrentJob().getId()));
-    }
-
+    // Credentials and internal headers are only meant for other Opencast nodes
     boolean enableDigest = getHostCache().contains(httpUriRequest.getURI().getHost());
     logger.debug("Digest auth enabled for this request: " + enableDigest);
     if (enableDigest) {
       // Add the request header to elicit a digest auth response
       httpUriRequest.setHeader(REQUESTED_AUTH_HEADER, DIGEST_AUTH);
-    }
 
-    // If a security service has been set, use it to pass the current security context on
-    logger.debug("Adding security context to request");
-    final Organization organization = securityService.getOrganization();
-    if (organization != null) {
-      httpUriRequest.setHeader(SecurityConstants.ORGANIZATION_HEADER, organization.getId());
-      final User currentUser = securityService.getUser();
-      if (enableDigest && currentUser != null) {
-        httpUriRequest.setHeader(SecurityConstants.USER_HEADER, currentUser.getUsername());
+      if (serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
+        httpUriRequest.setHeader(CURRENT_JOB_HEADER, Long.toString(serviceRegistry.getCurrentJob().getId()));
+      }
+
+      // Pass the current security context on
+      logger.debug("Adding security context to request");
+      final Organization organization = securityService.getOrganization();
+      if (organization != null) {
+        httpUriRequest.setHeader(SecurityConstants.ORGANIZATION_HEADER, organization.getId());
+        final User currentUser = securityService.getUser();
+        if (currentUser != null) {
+          httpUriRequest.setHeader(SecurityConstants.USER_HEADER, currentUser.getUsername());
+        }
       }
     }
 
