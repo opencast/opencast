@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.workflow.handler.notification;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;

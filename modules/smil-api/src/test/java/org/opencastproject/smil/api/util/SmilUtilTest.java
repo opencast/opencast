@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.smil.api.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.transcription.workflowoperation;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;

@@ -19,7 +19,6 @@
  *
  */
 
-
 package org.opencastproject.mediapackage;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
