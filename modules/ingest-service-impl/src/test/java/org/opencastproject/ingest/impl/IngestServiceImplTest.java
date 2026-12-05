@@ -346,6 +346,7 @@ public class IngestServiceImplTest {
     serviceRegistry.registerService(service);
     Map<String, Object> p = new HashMap<>();
     p.put(IngestServiceImpl.DOWNLOAD_SOURCE, "http://localhost.*|http://www.test.com/.*");
+    p.put(IngestServiceImpl.ZIP_INGEST_ENABLED_KEY, "true");
     service.updated(p);
     service.testMode = true;
   }
@@ -394,6 +395,17 @@ public class IngestServiceImplTest {
       IOUtils.closeQuietly(packageStream);
     }
 
+  }
+
+  @Test
+  public void testZipIngestDisabledByDefault() throws Exception {
+    service.updated(new HashMap<>());
+    Assertions.assertFalse(service.isZipIngestEnabled());
+    try (InputStream packageStream = urlPackage.toURL().openStream()) {
+      Assertions.assertThrows(IngestException.class, () -> service.addZippedMediaPackage(packageStream),
+          "The ingest of a zipped media package should have been rejected");
+    }
+    Assertions.assertTrue(failedJobReasons.isEmpty());
   }
 
   @Test
