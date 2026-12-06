@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.security.urlsigning;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

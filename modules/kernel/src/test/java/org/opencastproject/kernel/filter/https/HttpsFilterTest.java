@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.kernel.filter.https;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

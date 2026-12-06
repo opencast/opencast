@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.transcription.googlespeech;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;

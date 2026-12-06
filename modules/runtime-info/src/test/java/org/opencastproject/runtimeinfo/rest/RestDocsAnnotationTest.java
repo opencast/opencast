@@ -19,7 +19,6 @@
  *
  */
 
-
 package org.opencastproject.runtimeinfo.rest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

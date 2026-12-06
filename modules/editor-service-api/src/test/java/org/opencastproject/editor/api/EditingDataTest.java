@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.editor.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
