@@ -31,6 +31,7 @@ import org.opencastproject.security.util.SecurityUtil;
 import org.opencastproject.util.ReadinessIndicator;
 import org.opencastproject.workflow.api.WorkflowDefinition;
 import org.opencastproject.workflow.api.WorkflowIdentifier;
+import org.opencastproject.workflow.api.WorkflowOperationDefinition;
 import org.opencastproject.workflow.api.WorkflowStateMapping;
 import org.opencastproject.workflow.api.XmlWorkflowParser;
 import org.opencastproject.workflow.api.YamlWorkflowParser;
@@ -245,6 +246,13 @@ public class WorkflowDefinitionScanner implements ArtifactInstaller, Organizatio
       }
       if (def.getOrganization() != null && !organizationExists(def.getOrganization())) {
         throw new RuntimeException("invalid organization '" + def.getOrganization() + "'");
+      }
+      try {
+        def.getOperations().forEach(WorkflowOperationDefinition::checkRetryConfiguration);
+      } catch (IllegalArgumentException e) {
+        logger.error("Workflow '{}' from file '{}' is invalid and will not be installed: {}", def.getId(),
+            artifact.getName(), e.getMessage());
+        return null;
       }
       return def;
     } catch (Exception e) {
