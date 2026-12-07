@@ -18,9 +18,10 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatisticsaggregation;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.opencastproject.basicstatistics.EventPayload;
 import org.opencastproject.basicstatistics.EventType;
@@ -34,7 +35,7 @@ import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.User;
 
 import org.easymock.EasyMock;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -84,8 +85,8 @@ public class ViewCorrelatorTest {
 
     assertEquals(Arrays.stream(expectedViews).sum(), Arrays.stream(result.getViews()).sum());
     for (int hour = 0; hour < 24; hour++) {
-      assertEquals("views[" + hour + "]", expectedViews[hour], result.getViews()[hour]);
-      assertEquals("watchtime[" + hour + "]", expectedWatchtime[hour], result.getWatchtime()[hour]);
+      assertEquals(expectedViews[hour], result.getViews()[hour], "views[" + hour + "]");
+      assertEquals(expectedWatchtime[hour], result.getWatchtime()[hour], "watchtime[" + hour + "]");
     }
   }
 

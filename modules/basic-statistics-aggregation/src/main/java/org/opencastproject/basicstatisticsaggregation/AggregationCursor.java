@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatisticsaggregation;
 
 import javax.persistence.Column;

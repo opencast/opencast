@@ -18,10 +18,11 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatisticsaggregation.persistence;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
 import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
 
@@ -29,8 +30,8 @@ import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatisticsaggregation.AggregatedEvent;
 import org.opencastproject.basicstatisticsaggregation.AggregatedTotal;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -53,7 +54,7 @@ public class BasicStatisticsAggregationDatabaseServiceImplTest {
   private EntityManagerFactory emf;
   private BasicStatisticsAggregationDatabaseServiceImpl persistence;
 
-  @Before
+  @BeforeEach
   public void setUp() {
     emf = newEntityManagerFactory(BasicStatisticsAggregationDatabaseServiceImpl.PERSISTENCE_UNIT);
     persistence = new BasicStatisticsAggregationDatabaseServiceImpl();
