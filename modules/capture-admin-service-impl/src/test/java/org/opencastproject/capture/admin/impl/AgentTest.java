@@ -105,14 +105,14 @@ public class AgentTest {
     configurationOnly.setProperty(CaptureParameters.VENDOR_FIRMWARE, "test");
     Properties capabilitiesOnly = new Properties();
     capabilitiesOnly.setProperty(CaptureParameters.CAPTURE_LOCAL_CAPABLE, "true");
-    capabilitiesOnly.setProperty(CaptureParameters.CAPTURE_DEVICE_NAMES, " CAMERA, mic");
+    capabilitiesOnly.setProperty(CaptureParameters.CAPTURE_DEVICE_NAMES, " CAMERA,  mic");
     capabilitiesOnly.setProperty(CaptureParameters.CAPTURE_DEVICE_PREFIX + "CAMERA.src", "/dev/video0");
     configuration.putAll(configurationOnly);
     configuration.putAll(capabilitiesOnly);
 
     Properties returnedCapabilities = new Properties();
     returnedCapabilities.putAll(capabilitiesOnly);
-    returnedCapabilities.setProperty(CaptureParameters.CAPTURE_DEVICE_NAMES, "mic,CAMERA");
+    returnedCapabilities.setProperty(CaptureParameters.CAPTURE_DEVICE_NAMES, "CAMERA, mic");
     returnedCapabilities.setProperty(CaptureParameters.CAPTURE_LOCAL_CANSTARTPAUSED, "false");
     returnedCapabilities.setProperty(CaptureParameters.CAPTURE_STREAM_CAPABLE, "false");
     returnedCapabilities.setProperty(CaptureParameters.AGENT_VERSION, "2");

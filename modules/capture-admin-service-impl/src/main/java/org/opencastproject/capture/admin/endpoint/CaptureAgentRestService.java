@@ -39,7 +39,10 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSerializer;
 import com.google.gson.JsonSyntaxException;
+import com.google.gson.TypeAdapter;
 import com.google.gson.reflect.TypeToken;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonWriter;
 
 import org.apache.commons.lang3.StringUtils;
 import org.osgi.service.component.ComponentContext;
@@ -52,6 +55,7 @@ import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -61,6 +65,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
@@ -110,12 +115,46 @@ public class CaptureAgentRestService {
   private ServiceRegistry serviceRegistry;
 
   private final Gson gson = new Gson();
-  private final Gson gsonTimestamp = new GsonBuilder()
+  private final Gson gsonCustom = new GsonBuilder()
       .registerTypeAdapter(
           Date.class,
           (JsonSerializer<Date>) (date, type, jsonSerializationContext) -> new JsonPrimitive(date.getTime()))
+      .registerTypeAdapter(Properties.class, new ListPropertiesAdapter())
       .create();
-  private TypeToken<Map<String, Object>> gsonMapType = new TypeToken<>() { };
+  private final TypeToken<Map<String, Object>> gsonMapType = new TypeToken<>() { };
+
+  static class ListPropertiesAdapter extends TypeAdapter<Properties> {
+
+    private final Pattern pattern = Pattern.compile("^[^,]+(?:,[^,]+)+$");
+
+    @Override
+    public void write(JsonWriter out, Properties props) throws IOException {
+      if (props == null) {
+        out.nullValue();
+        return;
+      }
+      out.beginObject();
+      for (String key : props.stringPropertyNames()) {
+        String value = props.getProperty(key);
+        if (value != null && pattern.matcher(value).matches()) {
+          out.name(key);
+          out.beginArray();
+          for (String v : value.split(",")) {
+            out.value(v.trim());
+          }
+          out.endArray();
+        } else {
+          out.name(key).value(value);
+        }
+      }
+      out.endObject();
+    }
+
+    @Override
+    public Properties read(JsonReader in) {
+      throw new UnsupportedOperationException("Deserialization not implemented");
+    }
+  }
 
   public CaptureAgentRestService() { }
 
@@ -166,11 +205,13 @@ public class CaptureAgentRestService {
     Gson gson = new Gson();
     try {
       Map<String, Object> props = gson.fromJson(configuration, gsonMapType);
-      // If the property is a json array, then flatten it down to a
+      // If the property is a json array, then flatten it down to "a,b,c"
       Properties p = new Properties();
       props.forEach((key, value) -> {
         if (value instanceof Collection) {
-          p.setProperty(key, String.join(",", value.toString()));
+          // value.toString() gets you ['a','b','c'], then we remove the square brackets so that when we split later
+          // we don't have to remove them then, or deal with trying to match 'a', with "['a'"
+          p.setProperty(key, value.toString().replace("[","").replace("]",""));
         } else {
           p.setProperty(key, value.toString());
         }
@@ -179,7 +220,8 @@ public class CaptureAgentRestService {
       if (!captureAgentStateService.setAgentConfiguration(name, p)) {
         logger.debug("'{}''s configuration has not been updated because nothing has been changed", name);
       }
-      return Response.ok(gson.toJson(props)).type(MediaType.APPLICATION_JSON).build();
+
+      return Response.ok(gsonCustom.toJson(p)).type(MediaType.APPLICATION_JSON).build();
     } catch (IllegalArgumentException e) {
       // This happens when you register an agent which supports neither local capture, nor streaming.
       // See AgentImpl's set2xAgentConfiguration method for details and reasoning
@@ -208,7 +250,8 @@ public class CaptureAgentRestService {
 
     try {
       Properties props = captureAgentStateService.getAgentConfiguration(name);
-      return Response.ok(gson.toJson(props)).type(MediaType.APPLICATION_JSON).build();
+      String serialized = gsonCustom.toJson(props);
+      return Response.ok(serialized).type(MediaType.APPLICATION_JSON).build();
     } catch (NotFoundException e) {
       return Response.status(Response.Status.NOT_FOUND).entity("Agent not found").build();
     }
@@ -339,7 +382,7 @@ public class CaptureAgentRestService {
         ));
       }
 
-      final Response.ResponseBuilder response = Response.ok((timestamp ? gsonTimestamp : gson).toJson(result));
+      final Response.ResponseBuilder response = Response.ok((timestamp ? gsonCustom : gson).toJson(result));
       if (StringUtils.isNotBlank(lastModified)) {
         response.header(HttpHeaders.ETAG, lastModified);
       }

@@ -682,7 +682,7 @@ public class CaptureAgentStateServiceImplTest {
     returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CAPABLE, BOOLEAN_ON);
     returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CANSTARTPAUSED, BOOLEAN_OFF);
     // NOTE: The extra space above has been trimmed
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "b config,a config");
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, "b config, a config");
     returnedConfig.setProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT, "a config");
 
     assert2xAgentCaps("test", IDLE, sentConfig, returnedConfig);
@@ -767,7 +767,7 @@ public class CaptureAgentStateServiceImplTest {
     returnedConfig = new Properties();
     returnedConfig.putAll(agentCaps2x);
     // NOTE: The extra space above has been trimmed
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "b position,a position");
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS, "b position, a position");
     returnedConfig.setProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT, "a position");
 
     assert2xAgentCaps("test", IDLE, sentConfig, returnedConfig);
@@ -846,7 +846,7 @@ public class CaptureAgentStateServiceImplTest {
     returnedConfig = new Properties();
     returnedConfig.putAll(agentCaps2x);
     // NOTE: The extra space above has been trimmed
-    returnedConfig.setProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG, "b content,a content");
+    returnedConfig.setProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG, "b content, a content");
     returnedConfig.setProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG_DEFAULT, "a content");
 
     assert2xAgentCaps("test", IDLE, sentConfig, returnedConfig);
