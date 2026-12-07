@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatisticsaggregation.endpoint;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;

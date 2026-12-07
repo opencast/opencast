@@ -21,8 +21,8 @@
 
 package org.opencastproject.basicstatistics;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
 import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
 
@@ -31,9 +31,9 @@ import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.SecurityService;
 
 import org.easymock.EasyMock;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -59,7 +59,7 @@ public class BasicStatisticsServicePersistenceTest {
   private EntityManagerFactory emf;
   private BasicStatisticsService service;
 
-  @Before
+  @BeforeEach
   public void setUp() {
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
     EasyMock.expect(securityService.getOrganization()).andReturn(new DefaultOrganization()).anyTimes();
@@ -77,7 +77,7 @@ public class BasicStatisticsServicePersistenceTest {
     service.setBasicStatisticsSecretService(() -> new byte[]{1, 2, 3});
   }
 
-  @After
+  @AfterEach
   public void tearDown() {
     emf.close();
   }

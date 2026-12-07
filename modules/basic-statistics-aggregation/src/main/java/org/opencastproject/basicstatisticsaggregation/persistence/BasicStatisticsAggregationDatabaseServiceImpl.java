@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatisticsaggregation.persistence;
 
 import org.opencastproject.basicstatistics.ItemType;
