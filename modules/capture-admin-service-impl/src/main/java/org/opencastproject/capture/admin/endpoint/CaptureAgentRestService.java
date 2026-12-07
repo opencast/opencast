@@ -180,6 +180,8 @@ public class CaptureAgentRestService {
       return Response.serverError().status(Response.Status.CONFLICT).build();
     }
 
+    // We set the state here so that the agent exists in updateAgentConfiguration
+    // otherwise the agent gets rejected!
     captureAgentStateService.setAgentState(name, AgentState.IDLE);
     return updateAgentConfiguration(name, configuration);
   }
@@ -200,6 +202,12 @@ public class CaptureAgentRestService {
     if (configuration.isBlank()) {
       return Response.serverError().status(Response.Status.BAD_REQUEST)
           .entity("Agent configuration must not be blank").build();
+    }
+
+    // 2.x+ CAs require registration *first*
+    if (!captureAgentStateService.getKnownAgents().containsKey(name)) {
+      return Response.serverError().entity(Response.Status.BAD_REQUEST)
+          .entity("Unknown agent").build();
     }
 
     Gson gson = new Gson();
@@ -273,16 +281,20 @@ public class CaptureAgentRestService {
     if (stateJson.isBlank()) {
       return Response.serverError().status(Response.Status.BAD_REQUEST)
           .entity("State must not be blank").build();
-    } else if (!AgentState.KNOWN_STATES.contains(stateJson)) {
-      return Response.serverError().status(Response.Status.BAD_REQUEST)
-          .entity("Unknown state").build();
     }
 
     Map<String, Object> deserialized = gson.fromJson(stateJson, gsonMapType);
     String state = (String) deserialized.get("state");
 
-    if (state == null || state.isBlank()) {
-      return Response.serverError().status(Response.Status.BAD_REQUEST).build();
+    if (state == null || state.isBlank() || !AgentState.KNOWN_STATES.contains(state)) {
+      return Response.serverError().status(Response.Status.BAD_REQUEST)
+          .entity("Agent state is invalid").build();
+    }
+
+    // 2.x+ CAs require registration *first*
+    if (!captureAgentStateService.getKnownAgents().containsKey(name)) {
+      return Response.serverError().entity(Response.Status.BAD_REQUEST)
+          .entity("Unknown agent").build();
     }
 
     if (captureAgentStateService.setAgentState(name, state)) {
