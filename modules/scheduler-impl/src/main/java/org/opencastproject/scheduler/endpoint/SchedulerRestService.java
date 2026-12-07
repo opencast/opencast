@@ -922,7 +922,8 @@ public class SchedulerRestService {
   @Path("/multiple")
   @RestQuery(name = "newrecordings",
       description = "Creates new event with specified parameters",
-      returnDescription = "If an event was successfully created",
+      returnDescription = "A JSON array of the newly created events, each with its id and its start/end date "
+              + "(UTC), if they were successfully created",
       restParameters = {
           @RestParameter(name = "rrule", isRequired = true, type = Type.STRING,
               description = "The recurrence rule for the events"),
@@ -962,7 +963,6 @@ public class SchedulerRestService {
               description = "Missing or invalid information for this request")
       }
   )
-  @Produces(MediaType.APPLICATION_JSON)
   public Response addMultipleEvents(@FormParam("rrule") String rruleString, @FormParam("start") long startTime,
           @FormParam("end") long endTime, @FormParam("duration") long duration, @FormParam("tz") String tzString,
           @FormParam("agent") String agentId, @FormParam("users") String users,

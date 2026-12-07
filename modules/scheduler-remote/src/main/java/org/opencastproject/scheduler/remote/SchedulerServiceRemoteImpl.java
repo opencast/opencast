@@ -169,7 +169,7 @@ public class SchedulerServiceRemoteImpl extends RemoteBase implements SchedulerS
           Long duration, TimeZone tz, String captureAgentId, Set<String> userIds, MediaPackage templateMp,
           Map<String, String> wfProperties, Map<String, String> caMetadata, Optional<String> schedulingSource)
           throws UnauthorizedException, SchedulerConflictException, SchedulerException {
-    HttpPost post = new HttpPost("/");
+    HttpPost post = new HttpPost("/multiple");
     logger.debug("Start adding a new events through remote Schedule Service");
 
     List<BasicNameValuePair> params = new ArrayList<BasicNameValuePair>();
@@ -195,17 +195,31 @@ public class SchedulerServiceRemoteImpl extends RemoteBase implements SchedulerS
       if (response != null && SC_CREATED == response.getCode()) {
         logger.info("Successfully added events to the scheduler service");
         String eventsJson = EntityUtils.toString(response.getEntity(), UTF_8);
-        JsonArray eventsArray = GsonUtil.parse(eventsJson).getAsJsonArray();
+        JsonArray eventsArray = parseEventsArrayOrNull(eventsJson);
+        if (eventsArray == null) {
+          // Can happen during a rolling upgrade if this request reached a scheduler node still running a
+          // version that does not yet return the created events' ids and periods. The events were created
+          // either way, so this is not a failure, just one we cannot report the details of.
+          logger.warn("Events based on {} were created, but the scheduler service's response did not contain "
+                  + "a parseable list of them", eventId);
+          return Collections.emptyMap();
+        }
         Map<String, Period<ZonedDateTime>> events = new HashMap<>();
         for (JsonElement eventElement : eventsArray) {
           JsonObject eventJson = eventElement.getAsJsonObject();
+          String id = GsonUtil.getStringOrNull(eventJson, "id");
+          if (id == null) {
+            logger.warn("Skipping an event based on {} that the scheduler service returned without an id",
+                    eventId);
+            continue;
+          }
           ZonedDateTime eventStart = ZonedDateTime.ofInstant(
                   Instant.ofEpochMilli(DateTimeSupport.fromUTC(GsonUtil.getStringOrNull(eventJson, "start"))),
                   ZoneOffset.UTC);
           ZonedDateTime eventEnd = ZonedDateTime.ofInstant(
                   Instant.ofEpochMilli(DateTimeSupport.fromUTC(GsonUtil.getStringOrNull(eventJson, "end"))),
                   ZoneOffset.UTC);
-          events.put(GsonUtil.getStringOrNull(eventJson, "id"), new Period<>(eventStart, eventEnd));
+          events.put(id, new Period<>(eventStart, eventEnd));
         }
         return events;
       } else if (response != null && SC_CONFLICT == response.getCode()) {
@@ -900,6 +914,20 @@ public class SchedulerServiceRemoteImpl extends RemoteBase implements SchedulerS
       closeConnection(response);
     }
     throw new SchedulerException("Unable to get recording states from remote scheduler service");
+  }
+
+  /** Parses a JSON array, returning {@code null} instead of throwing if the string is blank, not valid JSON, or
+   *  not an array. */
+  private static JsonArray parseEventsArrayOrNull(String json) {
+    if (StringUtils.isBlank(json)) {
+      return null;
+    }
+    try {
+      JsonElement parsed = GsonUtil.parse(json);
+      return parsed.isJsonArray() ? parsed.getAsJsonArray() : null;
+    } catch (Exception e) {
+      return null;
+    }
   }
 
   private String toPropertyString(Map<String, String> properties) {
