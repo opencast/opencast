@@ -131,7 +131,7 @@ public class SpeechToTextWorkflowSchedulerQuartz extends AbstractScanner {
       quartz.start();
       // create and set the job. To actually run it call schedule(..)
       final JobDetail job = new JobDetail(getJobName(), getJobGroup(), Runner.class);
-      job.setDurability(false);
+      job.setDurability(true);
       job.setVolatility(true);
       job.getJobDataMap().put(JOB_PARAM_PARENT, this);
       quartz.addJob(job, true);
