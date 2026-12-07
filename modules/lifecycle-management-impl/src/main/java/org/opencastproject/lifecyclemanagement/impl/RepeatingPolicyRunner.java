@@ -157,19 +157,12 @@ public class RepeatingPolicyRunner {
     }
   }
 
-  /** Shutdown the scheduler. */
+  /** Remove the job from the scheduler. The scheduler itself is shared with other jobs and is not shut down. */
   public void shutdown() {
     try {
-      quartz.shutdown();
+      quartz.deleteJob(dynamicJobName, dynamicJobGroup);
     } catch (org.quartz.SchedulerException ignore) {
     }
-  }
-
-  // just to make sure Quartz is being shut down...
-  @Override
-  protected void finalize() throws Throwable {
-    super.finalize();
-    shutdown();
   }
 
   // --

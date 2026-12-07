@@ -417,12 +417,10 @@ public final class AutoScalingTerminationStateService extends AbstractJobTermina
       autoScaling = null;
     }
 
-    try {
-      if (scheduler != null) {
-        this.scheduler.shutdown();
-      }
-    } catch (SchedulerException e) {
-      logger.error("Failed to stop scheduler", e);
+    // The scheduler is shared with other jobs, so only remove our own jobs instead of shutting it down
+    if (scheduler != null) {
+      stopPollingLifeCycleHook();
+      stopPollingTerminationState();
     }
   }
 
