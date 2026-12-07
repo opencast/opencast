@@ -37,13 +37,16 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
+import org.quartz.JobBuilder;
 import org.quartz.JobDetail;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
-import org.quartz.SimpleTrigger;
+import org.quartz.SimpleScheduleBuilder;
 import org.quartz.StatefulJob;
+import org.quartz.Trigger;
+import org.quartz.TriggerBuilder;
 import org.quartz.impl.StdSchedulerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -139,16 +142,18 @@ public class BasicStatisticsAggregationService {
       quartz = new StdSchedulerFactory(quartzProperties).getScheduler();
       quartz.start();
 
-      JobDetail job = new JobDetail();
-      job.setName("basicstatistics-aggregation-tick");
-      job.setJobClass(AggregationTickJob.class);
+      JobDetail job = JobBuilder.newJob(AggregationTickJob.class)
+          .withIdentity("basicstatistics-aggregation-tick")
+          .build();
       job.getJobDataMap().put("service", this);
 
-      SimpleTrigger trigger = new SimpleTrigger();
-      trigger.setName("basicstatistics-aggregation-tick-trigger");
-      trigger.setStartTime(new Date());
-      trigger.setRepeatInterval(TICK_INTERVAL_MILLIS);
-      trigger.setRepeatCount(SimpleTrigger.REPEAT_INDEFINITELY);
+      Trigger trigger = TriggerBuilder.newTrigger()
+          .withIdentity("basicstatistics-aggregation-tick-trigger")
+          .startAt(new Date())
+          .withSchedule(SimpleScheduleBuilder.simpleSchedule()
+              .withIntervalInMilliseconds(TICK_INTERVAL_MILLIS)
+              .repeatForever())
+          .build();
 
       quartz.scheduleJob(job, trigger);
     } catch (SchedulerException e) {
