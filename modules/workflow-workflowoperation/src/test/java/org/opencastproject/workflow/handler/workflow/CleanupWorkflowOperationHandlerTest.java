@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.workflow.handler.workflow;
 
 import org.opencastproject.job.api.Job;
@@ -40,18 +41,18 @@ import org.opencastproject.workflow.api.WorkflowOperationInstance;
 import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
 import org.opencastproject.workspace.api.Workspace;
 
-import org.apache.commons.lang3.StringUtils;
-import org.apache.http.HttpResponse;
-import org.apache.http.HttpStatus;
-import org.apache.http.StatusLine;
-import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.commons.lang3.Strings;
+import org.apache.hc.core5.http.ClassicHttpRequest;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.HttpStatus;
 import org.easymock.EasyMock;
 import org.easymock.IArgumentMatcher;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Hashtable;
@@ -71,7 +72,7 @@ public class CleanupWorkflowOperationHandlerTest {
   private CleanupWorkflowOperationHandler cleanupWOH = null;
   private List<URI> deletedFilesURIs = new ArrayList<>();
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     cleanupWOH = new CleanupWorkflowOperationHandler();
 
@@ -90,18 +91,16 @@ public class CleanupWorkflowOperationHandlerTest {
     currentJob.setArguments((List<String>) EasyMock.anyObject());
     EasyMock.expect(serviceRegistry.getJob(EasyMock.anyLong())).andReturn(currentJob).anyTimes();
     EasyMock.expect(serviceRegistry.updateJob((Job) EasyMock.anyObject())).andReturn(currentJob).anyTimes();
-    EasyMock.expect(serviceRegistry.getChildJobs(EasyMock.anyLong())).andReturn(new ArrayList<Job>()).anyTimes();
+    EasyMock.expect(serviceRegistry.getDescendantJobs(EasyMock.anyLong())).andReturn(new ArrayList<Job>()).anyTimes();
     EasyMock.replay(serviceRegistry, currentJob);
     cleanupWOH.setServiceRegistry(serviceRegistry);
 
     TrustedHttpClient httpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
-    HttpResponse httpResponse = EasyMock.createNiceMock(HttpResponse.class);
-    StatusLine responseStatusLine = EasyMock.createNiceMock(StatusLine.class);
-    EasyMock.expect(responseStatusLine.getStatusCode()).andReturn(HttpStatus.SC_OK).anyTimes();
-    EasyMock.expect(httpResponse.getStatusLine()).andReturn(responseStatusLine).anyTimes();
+    ClassicHttpResponse httpResponse = EasyMock.createNiceMock(ClassicHttpResponse.class);
+    EasyMock.expect(httpResponse.getCode()).andReturn(HttpStatus.SC_OK).anyTimes();
     EasyMock.expect(httpClient.execute(StoreUrisArgumentMatcher.createMatcher(deletedFilesURIs,
             UrlSupport.uri(HOSTNAME_NODE2, WFR_URL_PREFIX)))).andReturn(httpResponse).anyTimes();
-    EasyMock.replay(httpClient, httpResponse, responseStatusLine);
+    EasyMock.replay(httpClient, httpResponse);
     cleanupWOH.setTrustedHttpClient(httpClient);
   }
 
@@ -178,21 +177,21 @@ public class CleanupWorkflowOperationHandlerTest {
             mp.getIdentifier().toString(), cat2.getIdentifier(), "security.xml"));
 
     cleanupWOH.start(createWorkflowInstance(wfInstConfig, mp), null);
-    Assert.assertEquals("Media package should contain at least tree elements", 3, mp.getElements().length);
+    Assertions.assertEquals(3, mp.getElements().length, "Media package should contain at least tree elements");
     SimpleElementSelector elementSelector = new SimpleElementSelector();
     elementSelector.addFlavor("*/source");
-    Assert.assertFalse("Media package doesn't contain an element with a preserved flavor '*/source'",
-            elementSelector.select(mp, false).isEmpty());
+    Assertions.assertFalse(elementSelector.select(mp, false).isEmpty(),
+            "Media package doesn't contain an element with a preserved flavor '*/source'");
     elementSelector = new SimpleElementSelector();
     elementSelector.addFlavor("smil/trimmed");
-    Assert.assertFalse("Media package doesn't contain an element with a preserved flavor 'smil/trimmed'",
-            elementSelector.select(mp, false).isEmpty());
+    Assertions.assertFalse(elementSelector.select(mp, false).isEmpty(),
+            "Media package doesn't contain an element with a preserved flavor 'smil/trimmed'");
     elementSelector = new SimpleElementSelector();
     elementSelector.addFlavor("security/*");
-    Assert.assertFalse("Media package doesn't contain an element with a preserved flavor 'security/*'",
-            elementSelector.select(mp, false).isEmpty());
+    Assertions.assertFalse(elementSelector.select(mp, false).isEmpty(),
+            "Media package doesn't contain an element with a preserved flavor 'security/*'");
 
-    Assert.assertEquals("At least one file wasn't deleted on remote repository", 3, deletedFilesURIs.size());
+    Assertions.assertEquals(3, deletedFilesURIs.size(), "At least one file wasn't deleted on remote repository");
   }
 
   @Test
@@ -230,21 +229,21 @@ public class CleanupWorkflowOperationHandlerTest {
             "security", mp.getIdentifier().toString(), cat2.getIdentifier(), "security.xml"));
 
     cleanupWOH.start(createWorkflowInstance(wfInstConfig, mp), null);
-    Assert.assertEquals("Media package should contain at least tree elements", 3, mp.getElements().length);
+    Assertions.assertEquals(3, mp.getElements().length, "Media package should contain at least tree elements");
     SimpleElementSelector elementSelector = new SimpleElementSelector();
     elementSelector.addFlavor("*/source");
-    Assert.assertFalse("Media package doesn't contain an element with a preserved flavor '*/source'",
-            elementSelector.select(mp, false).isEmpty());
+    Assertions.assertFalse(elementSelector.select(mp, false).isEmpty(),
+            "Media package doesn't contain an element with a preserved flavor '*/source'");
     elementSelector = new SimpleElementSelector();
     elementSelector.addFlavor("smil/trimmed");
-    Assert.assertFalse("Media package doesn't contain an element with a preserved flavor 'smil/trimmed'",
-            elementSelector.select(mp, false).isEmpty());
+    Assertions.assertFalse(elementSelector.select(mp, false).isEmpty(),
+            "Media package doesn't contain an element with a preserved flavor 'smil/trimmed'");
     elementSelector = new SimpleElementSelector();
     elementSelector.addFlavor("security/*");
-    Assert.assertFalse("Media package doesn't contain an element with a preserved flavor 'security/*'",
-            elementSelector.select(mp, false).isEmpty());
+    Assertions.assertFalse(elementSelector.select(mp, false).isEmpty(),
+            "Media package doesn't contain an element with a preserved flavor 'security/*'");
 
-    Assert.assertEquals("At least one file wasn't deleted on remote repository", 3, deletedFilesURIs.size());
+    Assertions.assertEquals(3, deletedFilesURIs.size(), "At least one file wasn't deleted on remote repository");
   }
 
   @Test
@@ -260,8 +259,8 @@ public class CleanupWorkflowOperationHandlerTest {
             "asset", mp.getIdentifier().toString(), track1.getIdentifier(), "track.mp4"));
 
     cleanupWOH.start(createWorkflowInstance(wfInstConfig, mp), null);
-    Assert.assertEquals("Media package shouldn't contain any elements", 0, mp.getElements().length);
-    Assert.assertEquals("One file wasn't deleted on remote repository", 1, deletedFilesURIs.size());
+    Assertions.assertEquals(0, mp.getElements().length, "Media package shouldn't contain any elements");
+    Assertions.assertEquals(1, deletedFilesURIs.size(), "One file wasn't deleted on remote repository");
   }
 
   @Test
@@ -277,8 +276,8 @@ public class CleanupWorkflowOperationHandlerTest {
             "asset", mp.getIdentifier().toString(), track1.getIdentifier(), "track.mp4"));
 
     cleanupWOH.start(createWorkflowInstance(wfInstConfig, mp), null);
-    Assert.assertEquals("Media package shouldn't contain any elements", 0, mp.getElements().length);
-    Assert.assertEquals("Delete on remote repository not allowed", 0, deletedFilesURIs.size());
+    Assertions.assertEquals(0, mp.getElements().length, "Media package shouldn't contain any elements");
+    Assertions.assertEquals(0, deletedFilesURIs.size(), "Delete on remote repository not allowed");
   }
 
   @Test
@@ -294,8 +293,8 @@ public class CleanupWorkflowOperationHandlerTest {
             mp.getIdentifier().toString(), track1.getIdentifier(), 0, "track.mp4"));
 
     cleanupWOH.start(createWorkflowInstance(wfInstConfig, mp), null);
-    Assert.assertEquals("Media package shouldn't contain any elements", 0, mp.getElements().length);
-    Assert.assertEquals("Delete on remote repository not allowed", 0, deletedFilesURIs.size());
+    Assertions.assertEquals(0, mp.getElements().length, "Media package shouldn't contain any elements");
+    Assertions.assertEquals(0, deletedFilesURIs.size(), "Delete on remote repository not allowed");
   }
 
   /** This class should cache all URIs that are passed to mocked {@link TrustedHttpClient} execute method */
@@ -315,13 +314,18 @@ public class CleanupWorkflowOperationHandlerTest {
 
     @Override
     public boolean matches(Object arg) {
-      if (!(arg instanceof HttpUriRequest)) {
+      if (!(arg instanceof ClassicHttpRequest)) {
         return false;
       }
-      HttpUriRequest req = (HttpUriRequest) arg;
-      uriStore.add(req.getURI());
-      boolean result = StringUtils.startsWith(req.getURI().toString(), matchBaseUri.toString());
-      return result;
+      ClassicHttpRequest req = (ClassicHttpRequest) arg;
+      final URI uri;
+      try {
+        uri = req.getUri();
+      } catch (URISyntaxException e) {
+        return false;
+      }
+      uriStore.add(uri);
+      return Strings.CS.startsWith(uri.toString(), matchBaseUri.toString());
     }
 
     @Override
@@ -335,7 +339,7 @@ public class CleanupWorkflowOperationHandlerTest {
      * @param matchUri base URI to test on passed URI's
      * @return null
      */
-    public static HttpUriRequest createMatcher(final List<URI> uriStore, final URI matchUri) {
+    public static ClassicHttpRequest createMatcher(final List<URI> uriStore, final URI matchUri) {
       EasyMock.reportMatcher(new StoreUrisArgumentMatcher(uriStore, matchUri));
       return null;
     }

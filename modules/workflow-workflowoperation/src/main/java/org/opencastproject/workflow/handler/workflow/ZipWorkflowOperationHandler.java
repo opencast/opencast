@@ -148,8 +148,8 @@ public class ZipWorkflowOperationHandler extends AbstractWorkflowOperationHandle
   @Activate
   protected void activate(ComponentContext cc) {
     tempStorageDir = StringUtils.isNotBlank(cc.getBundleContext().getProperty(ZIP_ARCHIVE_TEMP_DIR_CFG_KEY))
-      ? new File(cc.getBundleContext().getProperty(ZIP_ARCHIVE_TEMP_DIR_CFG_KEY))
-      : new File(cc.getBundleContext().getProperty("org.opencastproject.storage.dir"), DEFAULT_ZIP_ARCHIVE_TEMP_DIR);
+        ? new File(cc.getBundleContext().getProperty(ZIP_ARCHIVE_TEMP_DIR_CFG_KEY))
+        : new File(cc.getBundleContext().getProperty("org.opencastproject.storage.dir"), DEFAULT_ZIP_ARCHIVE_TEMP_DIR);
 
     // create directory
     try {
@@ -229,6 +229,13 @@ public class ZipWorkflowOperationHandler extends AbstractWorkflowOperationHandle
       throw new WorkflowOperationException("Unable to create a zip archive from mediapackage " + mediaPackage, e);
     }
 
+    Checksum checksum;
+    try {
+      checksum = Checksum.create(ChecksumType.DEFAULT_TYPE, zip);
+    } catch (IOException e) {
+      throw new WorkflowOperationException("Unable to calculate checksum for zip file " + zip, e);
+    }
+
     // Get the collection for storing the archived mediapackage
     String configuredCollectionId = currentOperation.getConfiguration(ZIP_COLLECTION_PROPERTY);
     String collectionId = configuredCollectionId == null ? DEFAULT_ZIP_COLLECTION : configuredCollectionId;
@@ -253,11 +260,7 @@ public class ZipWorkflowOperationHandler extends AbstractWorkflowOperationHandle
 
     Attachment attachment = (Attachment) MediaPackageElementBuilderFactory.newInstance().newElementBuilder()
             .elementFromURI(uri, Type.Attachment, targetFlavor);
-    try {
-      attachment.setChecksum(Checksum.create(ChecksumType.DEFAULT_TYPE, zip));
-    } catch (IOException e) {
-      throw new WorkflowOperationException(e);
-    }
+    attachment.setChecksum(checksum);
     attachment.setMimeType(MimeTypes.ZIP);
 
     // Apply the target tags
@@ -299,8 +302,16 @@ public class ZipWorkflowOperationHandler extends AbstractWorkflowOperationHandle
       throw new WorkflowOperationException("Invalid mediapackage");
     }
 
-    // Create the temp directory
+    // The media package identifier is joined into a path below the temp storage directory,
+    // so it is checked to stay within it (see FileSupport#ensureWithinRoot(File, File)) —
+    // otherwise a traversal identifier would let forceMkdir and forceDelete operate on
+    // arbitrary directories
     File mediaPackageDir = new File(tempStorageDir, mediaPackage.getIdentifier().toString());
+    try {
+      FileSupport.ensureWithinRoot(mediaPackageDir, tempStorageDir);
+    } catch (IllegalArgumentException e) {
+      throw new WorkflowOperationException("Invalid media package identifier", e);
+    }
     FileUtils.forceMkdir(mediaPackageDir);
 
     // Link or copy each matching element's file from the workspace to the temp directory
@@ -320,6 +331,11 @@ public class ZipWorkflowOperationHandler extends AbstractWorkflowOperationHandle
         continue;
       }
       File elementDir = new File(mediaPackageDir, element.getIdentifier());
+      try {
+        FileSupport.ensureWithinRoot(elementDir, tempStorageDir);
+      } catch (IllegalArgumentException e) {
+        throw new WorkflowOperationException("Invalid element identifier", e);
+      }
       FileUtils.forceMkdir(elementDir);
       File workspaceFile = workspace.get(element.getURI());
       File linkedFile = FileSupport.link(workspaceFile, new File(elementDir, workspaceFile.getName()), true);

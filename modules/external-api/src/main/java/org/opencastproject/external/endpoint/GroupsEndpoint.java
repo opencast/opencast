@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
@@ -33,12 +34,12 @@ import static org.opencastproject.external.common.ApiVersion.VERSION_1_6_0;
 import static org.opencastproject.index.service.util.JSONUtils.safeString;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
 
-import org.opencastproject.elasticsearch.index.ElasticsearchIndex;
 import org.opencastproject.external.common.ApiMediaType;
 import org.opencastproject.external.common.ApiResponseBuilder;
 import org.opencastproject.external.common.ApiVersion;
 import org.opencastproject.index.service.util.RestUtils;
 import org.opencastproject.list.common.query.GroupsListQuery;
+import org.opencastproject.opensearch.index.OpenSearchIndex;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.security.impl.jpa.JpaGroup;
@@ -93,7 +94,7 @@ import javax.ws.rs.core.Response;
             ApiMediaType.VERSION_1_3_0, ApiMediaType.VERSION_1_4_0, ApiMediaType.VERSION_1_5_0,
             ApiMediaType.VERSION_1_6_0, ApiMediaType.VERSION_1_7_0, ApiMediaType.VERSION_1_8_0,
             ApiMediaType.VERSION_1_9_0, ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0,
-            ApiMediaType.VERSION_1_12_0 })
+            ApiMediaType.VERSION_1_12_0, ApiMediaType.VERSION_1_13_0 })
 @RestService(
     name = "externalapigroups",
     title = "External API Groups Service",
@@ -105,8 +106,7 @@ import javax.ws.rs.core.Response;
     service = GroupsEndpoint.class,
     property = {
         "service.description=External API - Groups Endpoint",
-        "opencast.service.type=org.opencastproject.external.groups",
-        "opencast.service.path=/api/groups"
+        "opencast.service.type=org.opencastproject.external.groups"
     }
 )
 @JaxrsResource
@@ -116,14 +116,14 @@ public class GroupsEndpoint {
   private static final Logger logger = LoggerFactory.getLogger(GroupsEndpoint.class);
 
   /* OSGi service references */
-  private ElasticsearchIndex elasticsearchIndex;
+  private OpenSearchIndex opensearchIndex;
   private JpaGroupRoleProvider jpaGroupRoleProvider;
   private SecurityService securityService;
 
   /** OSGi DI */
   @Reference
-  void setElasticsearchIndex(ElasticsearchIndex elasticsearchIndex) {
-    this.elasticsearchIndex = elasticsearchIndex;
+  void setOpenSearchIndex(OpenSearchIndex opensearchIndex) {
+    this.opensearchIndex = opensearchIndex;
   }
 
   /** OSGi DI. */
@@ -239,7 +239,9 @@ public class GroupsEndpoint {
         }
         comparators.add(comparator);
       }
-      Collections.sort(results, ComparatorUtils.chainedComparator(comparators));
+      if (!comparators.isEmpty()) {
+        Collections.sort(results, ComparatorUtils.chainedComparator(comparators));
+      }
     }
 
     List<JsonObject> groupsJson = new ArrayList<>();

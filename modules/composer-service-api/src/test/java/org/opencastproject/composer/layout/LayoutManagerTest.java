@@ -21,19 +21,19 @@
 
 package org.opencastproject.composer.layout;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.opencastproject.composer.layout.AnchorOffset.anchorOffset;
 import static org.opencastproject.composer.layout.Dimension.dimension;
 import static org.opencastproject.composer.layout.LayoutManager.aspectRatio;
 import static org.opencastproject.composer.layout.LayoutManager.scaleToFit;
 import static org.opencastproject.composer.layout.Offset.offset;
-import static org.opencastproject.util.data.Collections.list;
 import static org.opencastproject.util.data.Tuple.tuple;
 
-import org.opencastproject.util.JsonObj;
 import org.opencastproject.util.data.Tuple;
 
-import org.junit.Test;
+import com.google.gson.JsonParser;
+
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
@@ -97,10 +97,10 @@ public class LayoutManagerTest {
         new TwoShapeLayouts.TwoShapeLayoutSpec(
             new HorizontalCoverageLayoutSpec(anchorOffset(Anchors.TOP_LEFT, Anchors.TOP_LEFT, -20, -20), 0.2),
             new HorizontalCoverageLayoutSpec(anchorOffset(Anchors.BOTTOM_RIGHT, Anchors.BOTTOM_RIGHT, -20, -20), 0.8)));
-    assertEquals("Media must not exceed canvas", dimension(384, 288), layout.getUpper().getDimension());
-    assertEquals("Media must not exceed canvas", offset(0, 0), layout.getUpper().getOffset());
-    assertEquals("Media must not exceed canvas", dimension(1440, 1080), layout.getLower().getDimension());
-    assertEquals("Media must not exceed canvas", offset(460, 0), layout.getLower().getOffset());
+    assertEquals(dimension(384, 288), layout.getUpper().getDimension(), "Media must not exceed canvas");
+    assertEquals(offset(0, 0), layout.getUpper().getOffset(), "Media must not exceed canvas");
+    assertEquals(dimension(1440, 1080), layout.getLower().getDimension(), "Media must not exceed canvas");
+    assertEquals(offset(460, 0), layout.getLower().getOffset(), "Media must not exceed canvas");
   }
 
   @Test
@@ -211,7 +211,7 @@ public class LayoutManagerTest {
     final double watermarkCoverage = 0.05;
     LayoutManager.multiShapeLayout(
         canvas,
-        list(tuple(lower,
+        List.of(tuple(lower,
             new HorizontalCoverageLayoutSpec(
                 anchorOffset(Anchors.BOTTOM_RIGHT, Anchors.BOTTOM_RIGHT, 0, 0), lowerCoverage)),
          tuple(upper, new HorizontalCoverageLayoutSpec(
@@ -232,7 +232,7 @@ public class LayoutManagerTest {
   /** SWITCHP-337 */
   @Test
   public void testWatermarkLayout() {
-    final List<Tuple<Offset, String>> fixtures = list(
+    final List<Tuple<Offset, String>> fixtures = List.of(
             // top left
             tuple(offset(20, 20), "{\"anchorOffset\":{\"referring\":{\"left\":0.0,\"top\":0.0},"
                 + "\"offset\":{\"y\":20,\"x\":20},\"reference\":{\"left\":0.0,\"top\":0.0}}}"),
@@ -246,10 +246,11 @@ public class LayoutManagerTest {
             tuple(offset(1340, 340), "{\"anchorOffset\":{\"referring\":{\"left\":1.0,\"top\":1.0},"
                 + "\"offset\":{\"y\":-20,\"x\":-20},\"reference\":{\"left\":1.0,\"top\":1.0}}}"));
     for (final Tuple<Offset, String> fixture : fixtures) {
-      final AbsolutePositionLayoutSpec spec = Serializer.absolutePositionLayoutSpec(JsonObj.jsonObj(fixture.getB()));
+      final AbsolutePositionLayoutSpec spec = Serializer.absolutePositionLayoutSpec(
+              JsonParser.parseString(fixture.getB()).getAsJsonObject());
       final MultiShapeLayout layout = LayoutManager.absoluteMultiShapeLayout(
               Dimension.dimension(1900, 1080),
-              list(tuple(Dimension.dimension(540, 720), spec)));
+              List.of(tuple(Dimension.dimension(540, 720), spec)));
       assertEquals(1, layout.getShapes().size());
       assertEquals(fixture.getA(), layout.getShapes().get(0).getOffset());
     }

@@ -27,8 +27,6 @@ import org.opencastproject.mediapackage.Track;
 
 import org.apache.commons.codec.EncoderException;
 
-import java.util.List;
-
 /**
  * Generate a single video out of many, arranged in a grid.
  */
@@ -42,14 +40,16 @@ public interface VideoGridService {
   /**
    * Generate the final video in parts
    *
-   * @param command
-   *          An ffmpeg command as a list
+   * @param section
+   *          Description of the section to render
    * @param tracks
-   *          Source tracks used by the ffmpeg command
+   *          Source tracks referenced by the tiles of the section
    * @return VideoGrid service job.
    * @throws VideoGridServiceException
    *          If something went wrong during the processing
+   * @throws IllegalArgumentException
+   *          If the section is invalid or references a track which was not passed
    */
-  Job createPartialTrack(List<String> command, Track... tracks)
+  Job createPartialTrack(VideoGridSection section, Track... tracks)
           throws VideoGridServiceException, EncoderException, MediaPackageException;
 }

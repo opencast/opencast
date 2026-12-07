@@ -10,6 +10,9 @@ concurrency:
   group: docs-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   deploy-documentation:
     if: github.repository_owner == 'opencast'
@@ -48,6 +51,8 @@ jobs:
     - name: build landing page
       if: github.ref == 'refs/heads/develop'
       working-directory: docs/guides/.infrastructure/
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         ./generate-versions
 

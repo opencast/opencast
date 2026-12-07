@@ -19,7 +19,6 @@
  *
  */
 
-
 package org.opencastproject.execute.impl.endpoint;
 
 import org.opencastproject.execute.api.ExecuteException;
@@ -71,7 +70,6 @@ import javax.ws.rs.core.Response;
     property = {
         "service.description=Execute REST Endpoint",
         "opencast.service.type=org.opencastproject.execute",
-        "opencast.service.path=/execute",
         "opencast.service.jobproducer=true"
     }
 )
@@ -192,7 +190,7 @@ public class ExecuteRestEndpoint extends AbstractJobProducerEndpoint {
 
   /**
    * {@inheritDoc}
-   * 
+   *
    * @see org.opencastproject.rest.AbstractJobProducerEndpoint#getService()
    */
   @Override
@@ -206,7 +204,7 @@ public class ExecuteRestEndpoint extends AbstractJobProducerEndpoint {
 
   /**
    * Checks if the service or services are available, if not it handles it by returning a 503 with a message
-   * 
+   *
    * @param services
    *          an array of services to check
    */

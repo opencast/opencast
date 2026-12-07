@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import org.opencastproject.external.common.ApiMediaType;
@@ -33,8 +34,8 @@ import org.opencastproject.util.doc.rest.RestResponse;
 import org.opencastproject.util.doc.rest.RestService;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 
-import org.json.simple.JSONArray;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -55,7 +56,8 @@ import javax.ws.rs.QueryParam;
 import javax.ws.rs.core.Response;
 
 @Path("/api/listproviders")
-@Produces({ ApiMediaType.JSON, ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0, ApiMediaType.VERSION_1_12_0 })
+@Produces({ ApiMediaType.JSON, ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0, ApiMediaType.VERSION_1_12_0,
+            ApiMediaType.VERSION_1_13_0 })
 @RestService(
         name = "externalapilistproviders",
         title = "External API List Providers Service",
@@ -66,9 +68,8 @@ import javax.ws.rs.core.Response;
         immediate = true,
         service = ListProviderEndpoint.class,
         property = {
-                "service.description=External API - List Providers Endpoint",
-                "opencast.service.type=org.opencastproject.external.listproviders",
-                "opencast.service.path=/api/listproviders"
+            "service.description=External API - List Providers Endpoint",
+            "opencast.service.type=org.opencastproject.external.listproviders"
         }
 )
 @JaxrsResource
@@ -103,11 +104,15 @@ public class ListProviderEndpoint {
       },
       returnDescription = "")
   public Response getAvailableProviders(@HeaderParam("Accept") String acceptHeader) {
-    JSONArray list = new JSONArray();
+    // The provider names are nested one level deep, as an array inside the response array. Odd, but it is
+    // the published shape of this response, so it is kept.
+    JsonArray providers = new JsonArray();
+    listProvidersService.getAvailableProviders().forEach(providers::add);
 
-    list.add(listProvidersService.getAvailableProviders());
+    JsonArray list = new JsonArray();
+    list.add(providers);
 
-    return ApiResponseBuilder.Json.ok(acceptHeader, list.toJSONString());
+    return ApiResponseBuilder.Json.ok(acceptHeader, list.toString());
   }
 
   @GET
@@ -179,4 +184,3 @@ public class ListProviderEndpoint {
   }
 
 }
-

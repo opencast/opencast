@@ -25,7 +25,7 @@ import org.opencastproject.util.JaxbXmlSchemaGenerator;
 import org.opencastproject.util.doc.DocData;
 import org.opencastproject.util.doc.rest.RestParameter;
 
-import org.apache.commons.lang3.StringEscapeUtils;
+import org.apache.commons.text.StringEscapeUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -36,7 +36,7 @@ import java.util.Map;
 public final class RestParamData {
   public enum Type {
     BOOLEAN, FILE, STRING, TEXT, INTEGER, FLOAT, LONG
-  };
+  }
 
   private String name; // unique key
   private String defaultValue;
@@ -175,7 +175,7 @@ public final class RestParamData {
    * @return an HTML formatted version of the xml schema for display
    */
   public String getEscapedXmlSchema() {
-    return StringEscapeUtils.escapeXml(xmlSchema);
+    return StringEscapeUtils.escapeXml10(xmlSchema);
   }
 
   /**

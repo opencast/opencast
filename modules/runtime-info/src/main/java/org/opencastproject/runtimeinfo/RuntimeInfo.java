@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.runtimeinfo;
 
 import static org.opencastproject.rest.RestConstants.SERVICES_FILTER;
@@ -33,6 +34,7 @@ import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.systems.OpencastConstants;
 import org.opencastproject.userdirectory.UserIdRoleProvider;
+import org.opencastproject.util.RestUtil;
 import org.opencastproject.util.UrlSupport;
 import org.opencastproject.util.doc.rest.RestQuery;
 import org.opencastproject.util.doc.rest.RestResponse;
@@ -56,6 +58,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -103,7 +107,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
     property = {
         "service.description=Runtime Information REST Endpoint",
         "opencast.service.type=org.opencastproject.info",
-        "opencast.service.path=/info",
     }
 )
 @JaxrsResource
@@ -122,12 +125,6 @@ public class RuntimeInfo {
   public static final String HEALTH_CHECK_STATUS_PASS = "pass";
   public static final String HEALTH_CHECK_STATUS_WARN = "warn";
   public static final String HEALTH_CHECK_STATUS_FAIL = "fail";
-
-  /**
-   * The rest publisher looks for any non-servlet with the 'opencast.service.path' property
-   */
-  public static final String SERVICE_FILTER = "(&(!(objectClass=javax.servlet.Servlet))("
-          + RestConstants.SERVICE_PATH_PROPERTY + "=*))";
 
   private UserIdRoleProvider userIdRoleProvider;
   private SecurityService securityService;
@@ -168,11 +165,24 @@ public class RuntimeInfo {
     return bundleContext.getAllServiceReferences(Servlet.class.getName(), "(&(alias=*)(classpath=*))");
   }
 
+  private static URL buildUrl(String scheme, String host, int port, String path) throws MalformedURLException {
+    try {
+      return new URI(scheme, null, host, port, path, null, null).toURL();
+    } catch (URISyntaxException e) {
+      throw new MalformedURLException(scheme + "://" + host + ":" + port + path + " is not a valid URL");
+    }
+  }
+
   @Activate
   public void activate(ComponentContext cc) throws MalformedURLException {
     logger.debug("start()");
     this.bundleContext = cc.getBundleContext();
-    serverUrl = new URL(bundleContext.getProperty(OpencastConstants.SERVER_URL_PROPERTY));
+    String serverUrlProperty = bundleContext.getProperty(OpencastConstants.SERVER_URL_PROPERTY);
+    try {
+      serverUrl = URI.create(serverUrlProperty).toURL();
+    } catch (IllegalArgumentException e) {
+      throw new MalformedURLException(serverUrlProperty + " is not a valid URL");
+    }
   }
 
   @GET
@@ -206,8 +216,8 @@ public class RuntimeInfo {
     final String orgEngageBaseUrl = organization.getProperties().get(ENGAGE_URL_PROPERTY);
     if (StringUtils.isNotBlank(orgEngageBaseUrl)) {
       try {
-        targetEngageBaseUrl = new URL(orgEngageBaseUrl);
-      } catch (MalformedURLException e) {
+        targetEngageBaseUrl = URI.create(orgEngageBaseUrl).toURL();
+      } catch (MalformedURLException | IllegalArgumentException e) {
         logger.warn("Engage url '{}' of organization '{}' is malformed", orgEngageBaseUrl, organization.getId());
       }
     }
@@ -217,7 +227,7 @@ public class RuntimeInfo {
           "Using 'org.opencastproject.server.url' as a fallback for the non-existing organization "
               + "level key '{}' for the components.json response",
           ENGAGE_URL_PROPERTY);
-      targetEngageBaseUrl = new URL(targetScheme, serverUrl.getHost(), serverUrl.getPort(), serverUrl.getFile());
+      targetEngageBaseUrl = buildUrl(targetScheme, serverUrl.getHost(), serverUrl.getPort(), serverUrl.getFile());
     }
 
     // Create the admin target URL
@@ -225,8 +235,8 @@ public class RuntimeInfo {
     final String orgAdminBaseUrl = organization.getProperties().get(ADMIN_URL_PROPERTY);
     if (StringUtils.isNotBlank(orgAdminBaseUrl)) {
       try {
-        targetAdminBaseUrl = new URL(orgAdminBaseUrl);
-      } catch (MalformedURLException e) {
+        targetAdminBaseUrl = URI.create(orgAdminBaseUrl).toURL();
+      } catch (MalformedURLException | IllegalArgumentException e) {
         logger.warn("Admin url '{}' of organization '{}' is malformed", orgAdminBaseUrl, organization.getId());
       }
     }
@@ -236,7 +246,7 @@ public class RuntimeInfo {
           "Using 'org.opencastproject.server.url' as a fallback for the non-existing "
               + "organization level key '{}' for the components.json response",
           ADMIN_URL_PROPERTY);
-      targetAdminBaseUrl = new URL(targetScheme, serverUrl.getHost(), serverUrl.getPort(), serverUrl.getFile());
+      targetAdminBaseUrl = buildUrl(targetScheme, serverUrl.getHost(), serverUrl.getPort(), serverUrl.getFile());
     }
 
     Map<String, Object> json = new HashMap<>();
@@ -531,12 +541,15 @@ public class RuntimeInfo {
       return result;
     }
     for (ServiceReference servletRef : sort(serviceRefs)) {
-      final String servletContextPath = (String) servletRef.getProperty(RestConstants.SERVICE_PATH_PROPERTY);
+      final String servletContextPath = getServicePath(servletRef);
+      if (servletContextPath == null) {
+        continue;
+      }
       final Map<String, String> endpoint = new HashMap<>();
       endpoint.put("description", (String) servletRef.getProperty(Constants.SERVICE_DESCRIPTION));
       endpoint.put("version", servletRef.getBundle().getVersion().toString());
       endpoint.put("type", (String) servletRef.getProperty(RestConstants.SERVICE_TYPE_PROPERTY));
-      URL url = new URL(request.getScheme(), request.getServerName(), request.getServerPort(), servletContextPath);
+      URL url = buildUrl(request.getScheme(), request.getServerName(), request.getServerPort(), servletContextPath);
       endpoint.put("path", servletContextPath);
       endpoint.put("docs", UrlSupport.concat(url.toExternalForm(), "/docs")); // This is a Opencast convention
       result.add(endpoint);
@@ -572,6 +585,22 @@ public class RuntimeInfo {
    *          the references
    * @return the sorted set of references
    */
+  /** Get the path of a REST service from the @Path annotation of its class, or null if it is not available. */
+  private String getServicePath(ServiceReference<?> reference) {
+    final Object service = bundleContext.getService(reference);
+    if (service == null) {
+      return null;
+    }
+    try {
+      return RestUtil.getServicePath(service.getClass());
+    } catch (IllegalArgumentException e) {
+      logger.warn("Unable to determine the path of REST service {}: {}", reference, e.getMessage());
+      return null;
+    } finally {
+      bundleContext.ungetService(reference);
+    }
+  }
+
   private static SortedSet<ServiceReference> sort(ServiceReference[] references) {
     SortedSet<ServiceReference> sortedServiceRefs = new TreeSet<>((o1, o2) -> {
       final String o1Description = Objects.toString(o1.getProperty(Constants.SERVICE_DESCRIPTION), o1.toString());

@@ -34,6 +34,7 @@ import static javax.ws.rs.core.Response.Status.CREATED;
 import static javax.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR;
 import static javax.ws.rs.core.Response.Status.NOT_FOUND;
 import static javax.ws.rs.core.Response.Status.NO_CONTENT;
+import static javax.ws.rs.core.Response.Status.UNAUTHORIZED;
 import static org.opencastproject.metadata.dublincore.DublinCore.PROPERTY_IDENTIFIER;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.TEXT;
@@ -43,7 +44,6 @@ import org.opencastproject.metadata.dublincore.DublinCore;
 import org.opencastproject.metadata.dublincore.DublinCoreCatalog;
 import org.opencastproject.metadata.dublincore.DublinCoreCatalogService;
 import org.opencastproject.metadata.dublincore.DublinCores;
-import org.opencastproject.rest.RestConstants;
 import org.opencastproject.security.api.AccessControlList;
 import org.opencastproject.security.api.AccessControlParser;
 import org.opencastproject.security.api.SecurityService;
@@ -53,6 +53,7 @@ import org.opencastproject.series.api.SeriesException;
 import org.opencastproject.series.api.SeriesService;
 import org.opencastproject.systems.OpencastConstants;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.RestUtil;
 import org.opencastproject.util.RestUtil.R;
 import org.opencastproject.util.UrlSupport;
 import org.opencastproject.util.doc.rest.RestParameter;
@@ -63,12 +64,11 @@ import org.opencastproject.util.doc.rest.RestService;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -127,8 +127,7 @@ import javax.ws.rs.core.Response;
     service = SeriesRestService.class,
     property = {
         "service.description=Series REST Endpoint",
-        "opencast.service.type=org.opencastproject.series",
-        "opencast.service.path=/series"
+        "opencast.service.type=org.opencastproject.series"
     }
 )
 @JaxrsResource
@@ -249,7 +248,7 @@ public class SeriesRestService {
         this.serverUrl = ccServerUrl;
       }
     }
-    serviceUrl = (String) cc.getProperties().get(RestConstants.SERVICE_PATH_PROPERTY);
+    serviceUrl = RestUtil.getServicePath(getClass());
   }
 
   public String getSeriesXmlUrl(String seriesId) {
@@ -288,8 +287,7 @@ public class SeriesRestService {
     } catch (NotFoundException e) {
       return Response.status(Response.Status.NOT_FOUND).build();
     } catch (UnauthorizedException e) {
-      logger.warn("permission exception retrieving series");
-      // TODO this should be an 403 (Forbidden) if the user is logged in
+      logger.warn("permission exception retrieving series: {}", e.getMessage());
       throw new WebApplicationException(Response.Status.UNAUTHORIZED);
     } catch (Exception e) {
       logger.error("Could not retrieve series: {}", e.getMessage());
@@ -324,8 +322,7 @@ public class SeriesRestService {
     } catch (NotFoundException e) {
       return Response.status(Response.Status.NOT_FOUND).build();
     } catch (UnauthorizedException e) {
-      logger.warn("permission exception retrieving series");
-      // TODO this should be an 403 (Forbidden) if the user is logged in
+      logger.warn("permission exception retrieving series: {}", e.getMessage());
       throw new WebApplicationException(Response.Status.UNAUTHORIZED);
     } catch (Exception e) {
       logger.error("Could not retrieve series: {}", e.getMessage());
@@ -345,7 +342,11 @@ public class SeriesRestService {
       },
       responses = {
           @RestResponse(responseCode = SC_OK, description = "The access control list."),
-          @RestResponse(responseCode = SC_NOT_FOUND, description = "No series with this identifier was found.")
+          @RestResponse(responseCode = SC_NOT_FOUND, description = "No series with this identifier was found."),
+          @RestResponse(
+              responseCode = SC_UNAUTHORIZED,
+              description = "You do not have permission to view the ACL of this series. Authentication required."
+          )
       }
   )
   public Response getSeriesAccessControlListXml(@PathParam("seriesID") String seriesID) {
@@ -364,7 +365,11 @@ public class SeriesRestService {
       },
       responses = {
           @RestResponse(responseCode = SC_OK, description = "The access control list."),
-          @RestResponse(responseCode = SC_NOT_FOUND, description = "No series with this identifier was found.")
+          @RestResponse(responseCode = SC_NOT_FOUND, description = "No series with this identifier was found."),
+          @RestResponse(
+              responseCode = SC_UNAUTHORIZED,
+              description = "You do not have permission to view the ACL of this series. Authentication required."
+          )
       }
   )
   public Response getSeriesAccessControlListJson(@PathParam("seriesID") String seriesID) {
@@ -469,6 +474,9 @@ public class SeriesRestService {
       return Response.ok(acl).build();
     } catch (NotFoundException e) {
       return Response.status(NOT_FOUND).build();
+    } catch (UnauthorizedException e) {
+      logger.warn("permission exception retrieving series ACL: {}", e.getMessage());
+      throw new WebApplicationException(Response.Status.UNAUTHORIZED);
     } catch (SeriesException e) {
       logger.error("Could not retrieve series ACL: {}", e.getMessage());
     }
@@ -794,7 +802,8 @@ public class SeriesRestService {
           .entity(newSeries.toXmlString())
           .build();
     } catch (UnauthorizedException e) {
-      throw e;
+      logger.warn("permission exception updating series: {}", e.getMessage());
+      return Response.status(UNAUTHORIZED).entity("You do not have permission to update series").build();
     } catch (Exception e) {
       logger.error("Could not add/update series", e);
     }
@@ -873,6 +882,9 @@ public class SeriesRestService {
       return Response.status(CREATED).build();
     } catch (NotFoundException e) {
       return Response.status(NOT_FOUND).build();
+    } catch (UnauthorizedException e) {
+      logger.warn("permission exception updating series: {}", e.getMessage());
+      throw new WebApplicationException(Response.Status.UNAUTHORIZED);
     } catch (SeriesException e) {
       logger.warn("Could not update ACL for {}: {}", seriesID, e.getMessage());
     }
@@ -966,10 +978,10 @@ public class SeriesRestService {
     }
     try {
       Map<String, String> properties = seriesService.getSeriesProperties(seriesId);
-      JSONArray jsonProperties = new JSONArray();
+      JsonArray jsonProperties = new JsonArray();
       for (String name : properties.keySet()) {
-        JSONObject property = new JSONObject();
-        property.put(name, properties.get(name));
+        JsonObject property = new JsonObject();
+        property.addProperty(name, properties.get(name));
         jsonProperties.add(property);
       }
       return Response.ok(jsonProperties.toString()).build();
@@ -1246,21 +1258,21 @@ public class SeriesRestService {
           description = "Updates extended metadata of a series",
           returnDescription = "An empty response",
           pathParameters = {
-                  @RestParameter(name = "seriesId", description = "The series identifier", type = STRING,
-                          isRequired = true),
-                  @RestParameter(name = "type", description = "The type of the catalog flavor", type = STRING,
-                          isRequired = true)
+              @RestParameter(name = "seriesId", description = "The series identifier", type = STRING,
+                      isRequired = true),
+              @RestParameter(name = "type", description = "The type of the catalog flavor", type = STRING,
+                      isRequired = true)
           },
           restParameters = {
-                  @RestParameter(name = "dc", description = "The catalog with extended metadata.", type = TEXT,
-                          isRequired = true, defaultValue = SAMPLE_DUBLIN_CORE
+              @RestParameter(name = "dc", description = "The catalog with extended metadata.", type = TEXT,
+                      isRequired = true, defaultValue = SAMPLE_DUBLIN_CORE
                   )
           },
           responses = {
-                  @RestResponse(responseCode = SC_NO_CONTENT, description = "Extended metadata updated"),
-                  @RestResponse(responseCode = SC_CREATED, description = "Extended metadata created"),
-                  @RestResponse(responseCode = SC_INTERNAL_SERVER_ERROR,
-                          description = "Error while processing the request")
+              @RestResponse(responseCode = SC_NO_CONTENT, description = "Extended metadata updated"),
+              @RestResponse(responseCode = SC_CREATED, description = "Extended metadata created"),
+              @RestResponse(responseCode = SC_INTERNAL_SERVER_ERROR,
+                      description = "Error while processing the request")
           }
   )
   public Response putSeriesExtendedMetadata(

@@ -18,13 +18,12 @@
  * the License.
  *
  */
+
 package org.opencastproject.distribution.download;
 
 import static java.lang.String.format;
 import static org.opencastproject.systems.OpencastConstants.DIGEST_USER_PROPERTY;
-import static org.opencastproject.util.EqualsUtil.ne;
 import static org.opencastproject.util.HttpUtil.waitForResource;
-import static org.opencastproject.util.PathSupport.path;
 import static org.opencastproject.util.RequireUtil.notNull;
 
 import org.opencastproject.distribution.api.AbstractDistributionService;
@@ -39,6 +38,7 @@ import org.opencastproject.mediapackage.MediaPackageElementFlavor;
 import org.opencastproject.mediapackage.MediaPackageElementParser;
 import org.opencastproject.mediapackage.MediaPackageException;
 import org.opencastproject.mediapackage.MediaPackageParser;
+import org.opencastproject.mediapackage.MediaPackageSupport;
 import org.opencastproject.mediapackage.Track;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
@@ -65,10 +65,10 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.osgi.service.cm.ConfigurationException;
-import org.osgi.service.cm.ManagedService;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,11 +87,12 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -102,15 +103,14 @@ import javax.servlet.http.HttpServletResponse;
  */
 @Component(
     immediate = true,
-    service = { DistributionService.class,DownloadDistributionService.class,ManagedService.class },
+    service = { DistributionService.class, DownloadDistributionService.class },
     property = {
         "service.description=Distribution Service (Local)",
-        "service.pid=org.opencastproject.distribution.download.DownloadDistributionServiceImpl",
         "distribution.channel=download"
     }
 )
 public class DownloadDistributionServiceImpl extends AbstractDistributionService
-        implements DistributionService, DownloadDistributionService, ManagedService {
+        implements DistributionService, DownloadDistributionService {
 
   /** Logging facility */
   private static final Logger logger = LoggerFactory.getLogger(DownloadDistributionServiceImpl.class);
@@ -163,10 +163,13 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
    *
    * @param cc
    *          the OSGi component context
+   * @param properties
+   *          the configuration properties
+   * @throws ConfigurationException
+   *           if the configuration is invalid
    */
-  @Override
   @Activate
-  public void activate(ComponentContext cc) {
+  public void activate(ComponentContext cc, Map<String, Object> properties) throws ConfigurationException {
     super.activate(cc);
     serviceUrl = cc.getBundleContext().getProperty("org.opencastproject.download.url");
     if (serviceUrl == null) {
@@ -182,6 +185,7 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
     logger.info("Download distribution directory is {}", distributionDirectory);
     this.distributionChannel = OsgiUtil.getComponentContextProperty(cc, CONFIG_KEY_STORE_TYPE);
     systemUserName = cc.getBundleContext().getProperty(DIGEST_USER_PROPERTY);
+    updated(properties);
   }
 
   @Override
@@ -191,13 +195,13 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
 
   @Override
   public Job distribute(String channelId, MediaPackage mediapackage, String elementId)
-          throws DistributionException, MediaPackageException {
+          throws DistributionException {
     return distribute(channelId, mediapackage, elementId, true);
   }
 
   @Override
   public Job distribute(String channelId, MediaPackage mediapackage, String elementId, boolean checkAvailability)
-          throws DistributionException, MediaPackageException {
+          throws DistributionException {
     Set<String> elementIds = new HashSet<String>();
     elementIds.add(elementId);
     return distribute(channelId, mediapackage, elementIds, checkAvailability, false);
@@ -205,7 +209,7 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
 
   @Override
   public Job distribute(String channelId, MediaPackage mediapackage, Set<String> elementIds, boolean checkAvailability)
-          throws DistributionException, MediaPackageException {
+          throws DistributionException {
     return distribute(channelId, mediapackage, elementIds, checkAvailability, false);
   }
 
@@ -216,7 +220,7 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
       Set<String> elementIds,
       boolean checkAvailability,
       boolean preserveReference
-  ) throws DistributionException, MediaPackageException {
+  ) throws DistributionException {
     notNull(mediapackage, "mediapackage");
     notNull(elementIds, "elementIds");
     notNull(channelId, "channelId");
@@ -539,54 +543,47 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
 
   @Override
   public List<MediaPackageElement> distributeSync(String channelId, MediaPackage mediapackage, String elementId)
-          throws DistributionException, MediaPackageException {
+          throws DistributionException {
     Set<String> elementIds = new HashSet<String>();
     elementIds.add(elementId);
     return distributeSync(channelId, mediapackage, elementIds, true, false);
   }
 
+  @Override
+  public List<MediaPackageElement> distributeSync(String channelId, MediaPackage mediapackage, String elementId,
+      boolean checkAvailability)
+          throws DistributionException {
+    Set<String> elementIds = new HashSet<String>();
+    elementIds.add(elementId);
+    return distributeSync(channelId, mediapackage, elementIds, checkAvailability, false);
+  }
+
+  @Override
+  public List<MediaPackageElement> distributeSync(String channelId, MediaPackage mediapackage, Set<String> elementIds,
+                                                  boolean checkAvailability)
+          throws DistributionException {
+    return distributeSync(channelId, mediapackage, elementIds, checkAvailability, false);
+  }
+
   public List<MediaPackageElement> distributeSync(
-          String channelId,
-          MediaPackage mediapackage,
-          Set<String> elementIds,
-          boolean checkAvailability,
-          boolean preserveReference
-  ) throws DistributionException, MediaPackageException {
+      String channelId,
+      MediaPackage mediapackage,
+      Set<String> elementIds,
+      boolean checkAvailability,
+      boolean preserveReference
+  ) throws DistributionException {
     notNull(mediapackage, "mediapackage");
     notNull(elementIds, "elementIds");
     notNull(channelId, "channelId");
 
     MediaPackageElement[] distributedElements = distributeElements(channelId, mediapackage, elementIds,
-            checkAvailability, preserveReference);
+        checkAvailability, preserveReference);
     return Arrays.asList(distributedElements);
   }
 
   @Override
-  public List<MediaPackageElement> distributeSync(String channelId, MediaPackage mediapackage, Set<String> elementIds,
-                                                  boolean checkAvailability) throws DistributionException {
-    Job job = null;
-    try {
-      job = serviceRegistry
-          .createJob(
-              JOB_TYPE, Operation.Distribute.toString(), null, null, false, distributeJobLoad);
-      job.setStatus(Job.Status.RUNNING);
-      job = serviceRegistry.updateJob(job);
-      final MediaPackageElement[] mediaPackageElements
-          = this.distributeElements(channelId, mediapackage, elementIds, checkAvailability);
-      job.setStatus(Job.Status.FINISHED);
-      return Arrays.asList(mediaPackageElements);
-    } catch (ServiceRegistryException e) {
-      throw new DistributionException(e);
-    } catch (NotFoundException e) {
-      throw new DistributionException("Unable to update distribution job", e);
-    } finally {
-      finallyUpdateJob(job);
-    }
-  }
-
-  @Override
   public List<MediaPackageElement> retractSync(String channelId, MediaPackage mediapackage, String elementId)
-          throws DistributionException, MediaPackageException {
+          throws DistributionException {
     Set<String> elementIds = new HashSet();
     elementIds.add(elementId);
     return retractSync(channelId, mediapackage, elementIds);
@@ -612,7 +609,7 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
    *          the mediapackage
    * @param elementIds
    *          the element identifiers
-   * @return the retracted element or <code>null</code> if the element was not retracted
+   * @return the retracted elements
    * @throws org.opencastproject.distribution.api.DistributionException
    *           in case of an error
    */
@@ -643,7 +640,7 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
    *          the mediapackage
    * @param element
    *          the element
-   * @return the retracted element or <code>null</code> if the element was not retracted
+   * @return the retracted element
    * @throws org.opencastproject.distribution.api.DistributionException
    *           in case of an error
    */
@@ -665,6 +662,18 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
         logger.info("Element {} from media package {} has already been removed or has never been distributed to "
             + "publication channel {}", elementId, mediapackageId, channelId);
         return element;
+      }
+
+      // The parent directory of the element file is deleted below, so the element file must
+      // be a regular file. A publication URI in the legacy layout without channel level
+      // ({orgId}/{mediaPackageId}/{elementId}/{fileName}) can otherwise address the element
+      // directory of another media package if the identifier of the media package of this
+      // job equals the name of a channel directory: the "file" is that element directory,
+      // and its parent is the other media package's publication directory.
+      if (!elementFile.isFile()) {
+        throw new DistributionException("Element " + elementId + " of media package " + mediapackageId
+                + " cannot be retracted from publication channel " + channelId + ": " + elementFile
+                + " is not a regular file");
       }
 
       logger.debug("Retracting element {} ({})", element, elementFile);
@@ -829,21 +838,33 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
    * @return The file to copy the content to
    */
   protected File getDistributionFile(String channelId, MediaPackage mp, MediaPackageElement element) {
+    checkChannelId(channelId);
     final String uriString = element.getURI().toString().split("\\?")[0];
     final String directoryName = distributionDirectory.getAbsolutePath();
     final String orgId = securityService.getOrganization().getId();
     if (uriString.startsWith(serviceUrl)) {
       String[] splitUrl = uriString.substring(serviceUrl.length() + 1).split("/");
+      checkSafePathSegments(splitUrl);
+      final String mediaPackageId = mp.getIdentifier().toString();
       if (splitUrl.length < 5) {
         logger.warn("Malformed URI {}. Format must be .../{orgId}/{channelId}/{mediapackageId}/{elementId}/{fileName}."
                         + " Trying URI without channelId", uriString);
-        return new File(path(directoryName, orgId, splitUrl[1], splitUrl[2], splitUrl[3]));
+        // Legacy layout without channel level: <distributionDirectory>/<orgId>/<mpId>/<elementId>/<fileName>
+        checkUriBelongsToJob(uriString, splitUrl, null, mediaPackageId);
+        return FileSupport.requireWithinRoot(
+                Paths.get(directoryName, orgId, splitUrl[1], splitUrl[2], splitUrl[3]).toFile(),
+                new File(distributionDirectory, orgId));
       } else {
-        return new File(path(directoryName, orgId, splitUrl[1], splitUrl[2], splitUrl[3], splitUrl[4]));
+        checkUriBelongsToJob(uriString, splitUrl, channelId, mediaPackageId);
+        return FileSupport.requireWithinRoot(
+                Paths.get(directoryName, orgId, splitUrl[1], splitUrl[2], splitUrl[3], splitUrl[4]).toFile(),
+                new File(distributionDirectory, Paths.get(orgId, channelId).toString()));
       }
     }
-    return new File(path(directoryName, orgId, channelId, mp.getIdentifier().toString(), element.getIdentifier(),
-            FilenameUtils.getName(uriString)));
+    return FileSupport.requireWithinRoot(
+            Paths.get(directoryName, orgId, channelId, mp.getIdentifier().toString(), element.getIdentifier(),
+                    FilenameUtils.getName(uriString)).toFile(),
+            new File(distributionDirectory, Paths.get(orgId, channelId).toString()));
   }
 
   /**
@@ -852,8 +873,97 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
    * @return the filesystem directory
    */
   protected File getMediaPackageDirectory(String channelId, MediaPackage mp) {
+    checkChannelId(channelId);
     final String orgId = securityService.getOrganization().getId();
-    return new File(distributionDirectory, path(orgId, channelId, mp.getIdentifier().toString()));
+    return FileSupport.requireWithinRoot(
+            new File(distributionDirectory, Paths.get(orgId, channelId, mp.getIdentifier().toString()).toString()),
+            new File(distributionDirectory, Paths.get(orgId, channelId).toString()));
+  }
+
+  /**
+   * Rejects channel identifiers that are unsafe as a file system path component. The channel
+   * identifier is joined into the distribution paths and also determines the directory the
+   * containment checks are anchored at, so a channel like {@code ../..} would move that
+   * directory along with the path and the containment check could never fail.
+   *
+   * @throws IllegalStateException
+   *         if the channel identifier is empty, {@code .} or {@code ..} or contains a path
+   *         separator
+   */
+  private static void checkChannelId(String channelId) {
+    if (MediaPackageSupport.containsPathTraversal(channelId)) {
+      throw new IllegalStateException("Channel ID must not be empty, must not be '.' or '..' "
+              + "and must not contain path separators: " + channelId);
+    }
+  }
+
+  /**
+   * Rejects unsafe segments in the segments of a publication URI. Such segments are joined
+   * into file system paths below the distribution directory; empty segments, the current and
+   * parent directory references and path separators are all rejected.
+   *
+   * @param segments
+   *          the URL segments to check
+   * @throws IllegalStateException
+   *         if a segment is unsafe
+   */
+  private static void checkSafePathSegments(String... segments) {
+    for (String segment : segments) {
+      if (segment.isEmpty() || "..".equals(segment) || ".".equals(segment)) {
+        throw new IllegalStateException("Unsafe path segments are not allowed in distribution URIs: '"
+                + segment + "'");
+      }
+    }
+  }
+
+  /**
+   * Verifies that the segments of a publication URI refer to the channel and media package of
+   * the job the caller is currently processing. The segments are joined into file system
+   * paths below the distribution directory (see {@link #getDistributionFile(String,
+   * MediaPackage, MediaPackageElement)}), and an element that carried a publication URI of
+   * another channel or media package would otherwise cause the files of that channel or
+   * media package to be overwritten (on distribution) or deleted (on retraction).
+   *
+   * The element segment is deliberately not compared: the element being processed does not
+   * necessarily carry the identifier that the file system path was created with. A
+   * distributed element is a copy of the original element whose publication URI references
+   * the original element's identifier, and adding such a copy to a media package that still
+   * contains the original element generates a new identifier for the copy due to the
+   * identifier conflict. Retracting a distributed element by its new identifier must still
+   * find the file, so the element segment of the URI cannot be required to match the
+   * element's current identifier.
+   *
+   * The organization segment is also not compared: the path is built from the organization
+   * of the current context, not from the URI.
+   *
+   * @param uriString
+   *          the full publication URI (for error messages only)
+   * @param splitUrl
+   *          the segments of the URI below the service URL
+   * @param channelId
+   *          the channel of the current job; {@code null} for the legacy layout without
+   *          channel level
+   * @param mediaPackageId
+   *          the media package identifier of the current job
+   * @throws IllegalStateException
+   *         if the URI does not refer to the current job's channel and media package
+   */
+  private static void checkUriBelongsToJob(String uriString, String[] splitUrl, String channelId,
+          String mediaPackageId) {
+    if (splitUrl.length < 5) {
+      // Legacy layout without channel level: {orgId}/{mediaPackageId}/{elementId}/{fileName}
+      if (splitUrl.length < 4) {
+        throw new IllegalStateException("Malformed distribution URI: " + uriString);
+      }
+      if (!mediaPackageId.equals(splitUrl[1])) {
+        throw new IllegalStateException("Element URI " + uriString
+                + " does not refer to the media package of the current job (" + mediaPackageId + ")");
+      }
+    } else if (!channelId.equals(splitUrl[1]) || !mediaPackageId.equals(splitUrl[2])) {
+      throw new IllegalStateException("Element URI " + uriString
+              + " does not refer to the channel and media package of the current job ("
+              + channelId + "/" + mediaPackageId + ")");
+    }
   }
 
   /**
@@ -876,8 +986,8 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
     return new URI(destinationURI);
   }
 
-  @Override
-  public void updated(@SuppressWarnings("rawtypes") Dictionary properties) throws ConfigurationException {
+  @Modified
+  public void updated(Map<String, Object> properties) throws ConfigurationException {
     distributeJobLoad = LoadUtil.getConfiguredLoadValue(properties, DISTRIBUTE_JOB_LOAD_KEY,
             DEFAULT_DISTRIBUTE_JOB_LOAD, serviceRegistry);
     retractJobLoad = LoadUtil.getConfiguredLoadValue(properties, RETRACT_JOB_LOAD_KEY, DEFAULT_RETRACT_JOB_LOAD,
@@ -897,7 +1007,7 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
           .fold(
               Misc.chuck(),
               status -> {
-                if (ne(status, HttpServletResponse.SC_OK)) {
+                if (!Objects.equals(status, HttpServletResponse.SC_OK)) {
                   logger.warn("Attempt to access distributed file {} returned code {}", uri, status);
                   Misc.chuck(new DistributionException("Unable to load distributed file " + uri.toString()));
                 }

@@ -64,11 +64,11 @@ import org.opencastproject.util.function.ThrowingConsumer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.http.HttpResponse;
-import org.apache.http.HttpStatus;
-import org.apache.http.client.methods.HttpHead;
+import org.apache.hc.client5.http.classic.methods.HttpHead;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.HttpStatus;
+import org.apache.hc.core5.http.message.StatusLine;
 import org.osgi.service.cm.ConfigurationException;
-import org.osgi.service.cm.ManagedService;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -88,7 +88,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,12 +111,12 @@ import javax.persistence.TypedQuery;
 /** JPA implementation of the {@link ServiceRegistry} */
 @Component(
     property = {
-      "service.description=Service registry"
+        "service.description=Service registry"
     },
     immediate = true,
-    service = { ManagedService.class, ServiceRegistry.class, ServiceRegistryJpaImpl.class }
+    service = { ServiceRegistry.class, ServiceRegistryJpaImpl.class }
 )
-public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
+public class ServiceRegistryJpaImpl implements ServiceRegistry {
 
   /** JPA persistence unit name */
   public static final String PERSISTENCE_UNIT = "org.opencastproject.common";
@@ -267,7 +266,7 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
   }
 
   @Activate
-  public void activate(ComponentContext cc) {
+  public void activate(ComponentContext cc, Map<String, Object> properties) throws ConfigurationException {
     logger.info("Activate service registry");
 
     db = dbSessionFactory.createSession(emf);
@@ -332,6 +331,8 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
               .map(Boolean::valueOf)
               .orElse(DEFAULT_ACCEPT_JOB_LOADS_EXCEEDING);
     }
+
+    updated(properties);
 
     localSystemLoad = 0;
     logger.info("Activated");
@@ -561,7 +562,7 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
 
   private ThrowingConsumer<EntityManager, Exception> deleteChildJobsQuery(long jobId) {
     return em -> {
-      List<Job> childJobs = getChildJobs(jobId);
+      List<Job> childJobs = getDescendantJobs(jobId);
       if (childJobs.isEmpty()) {
         logger.trace("No child jobs of job '{}' found to delete.", jobId);
         return;
@@ -621,12 +622,15 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
   }
 
   /**
-   * {@inheritDoc}
+   * OSGi callback when the configuration is updated.
    *
-   * @see org.osgi.service.cm.ManagedService#updated(java.util.Dictionary)
+   * @param properties
+   *          the configuration properties
+   * @throws ConfigurationException
+   *           if the configuration is invalid
    */
-  @Override
-  public void updated(Dictionary properties) throws ConfigurationException {
+  @Modified
+  public void updated(Map<String, Object> properties) throws ConfigurationException {
     logger.info("Updating service registry properties");
 
     maxAttemptsBeforeErrorState = DEFAULT_MAX_ATTEMPTS_BEFORE_ERROR_STATE;
@@ -729,16 +733,6 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
       hbfuture = scheduledExecutor.scheduleWithFixedDelay(new JobProducerHeartbeat(), heartbeatInterval,
           heartbeatInterval, TimeUnit.SECONDS);
     }
-  }
-
-  /**
-   * OSGI callback when the configuration is updated. This method is only here to prevent the
-   * configuration admin service from calling the service deactivate and activate methods
-   * for a config update. It does not have to do anything as the updates are handled by updated().
-   */
-  @Modified
-  public void modified(Map<String, Object> config) throws ConfigurationException {
-    logger.debug("Modified serviceregistry");
   }
 
   private Function<EntityManager, Optional<JpaJob>> getJpaJobQuery(long id) {
@@ -1485,6 +1479,27 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
   @Override
   public List<Job> getChildJobs(long id) throws ServiceRegistryException {
     try {
+      return db.exec(namedQuery.findAll(
+              "Job.children",
+              JpaJob.class,
+              Pair.of("id", id)
+          )).stream()
+          .map(this::setJobUri)
+          .map(JpaJob::toJob)
+          .collect(Collectors.toList());
+    } catch (Exception e) {
+      throw new ServiceRegistryException(e);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @see org.opencastproject.serviceregistry.api.ServiceRegistry#getDescendantJobs(long)
+   */
+  @Override
+  public List<Job> getDescendantJobs(long id) throws ServiceRegistryException {
+    try {
       List<JpaJob> jobs = db.exec(namedQuery.findAll(
           "Job.root.children",
           JpaJob.class,
@@ -1492,7 +1507,7 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
       ));
 
       if (jobs.size() == 0) {
-        jobs = db.exec(getChildrenQuery(id));
+        jobs = db.exec(getDescendantsQuery(id));
       }
 
       return jobs.stream()
@@ -1504,7 +1519,7 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
     }
   }
 
-  private Function<EntityManager, List<JpaJob>> getChildrenQuery(long id) {
+  private Function<EntityManager, List<JpaJob>> getDescendantsQuery(long id) {
     return em -> {
       TypedQuery<JpaJob> query = em
           .createNamedQuery("Job.children", JpaJob.class)
@@ -1514,7 +1529,7 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
 
       List<JpaJob> result = new ArrayList<>(childJobs);
       childJobs.stream()
-          .map(j -> getChildrenQuery(j.getId()).apply(em))
+          .map(j -> getDescendantsQuery(j.getId()).apply(em))
           .forEach(result::addAll);
 
       return result;
@@ -2471,15 +2486,15 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
           String serviceUrl = UrlSupport.concat(service.getHost(), service.getPath(), "dispatch");
 
           HttpHead options = new HttpHead(serviceUrl);
-          HttpResponse response = null;
+          ClassicHttpResponse response = null;
           try {
             try {
               response = client.execute(options);
               if (response != null) {
-                switch (response.getStatusLine().getStatusCode()) {
+                switch (response.getCode()) {
                   case HttpStatus.SC_OK:
                     // this service is reachable, continue checking other services
-                    logger.trace("Service " + service + " is responsive: " + response.getStatusLine());
+                    logger.trace("Service " + service + " is responsive: " + new StatusLine(response));
                     if (unresponsive.remove(service)) {
                       logger.info("Service {} is still online", service);
                     } else if (!service.isOnline()) {
@@ -2495,7 +2510,7 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
                     if (!service.isOnline()) {
                       continue;
                     }
-                    logger.warn("Service {} is not working as expected: {}", service, response.getStatusLine());
+                    logger.warn("Service {} is not working as expected: {}", service, new StatusLine(response));
                 }
               } else {
                 logger.warn("Service {} does not respond", service);
@@ -2533,13 +2548,26 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
   }
 
   /**
-   * Comparator that will sort service registrations depending on their capacity, wich is defined by the number of jobs
-   * the service's host is already running divided by the MaxLoad of the Server. The lower that number, the bigger
-   * the capacity.
+   * Comparator that will sort service registrations by ascending load factor (jobLoad/maxLoad, i.e. by descending
+   * capacity, see {@link SystemLoad.NodeLoad#getLoadFactor()}), preferring the node with the higher maximum load in
+   * case two nodes have about the same load factor.
+   *
+   * The load factor is rounded to a fixed grid ({@link #LOAD_FACTOR_BUCKET_SIZE}) before comparing it, rather than
+   * comparing the raw values with an epsilon ("is the difference small enough to be considered a tie"). Do not go
+   * back to an epsilon check: whether two elements are "close enough" to be a tie is then not guaranteed to agree
+   * between every pair, which makes a comparator fail to be transitive and can make {@code Collections.sort}/
+   * {@code List.sort} throw "Comparison method violates its general contract!" once enough services are being
+   * compared (see <a href="https://github.com/opencast/opencast/issues/2745">#2745</a>). Rounding to a fixed grid
+   * turns the tie check into a plain equality check on the rounded value, which every pair of elements agrees on.
    */
-  private class LoadComparator implements Comparator<ServiceRegistration> {
+  class LoadComparator implements Comparator<ServiceRegistration> {
+
+    /** The size of the grid the load factor is rounded to before comparing it, see the class comment. */
+    private static final float LOAD_FACTOR_BUCKET_SIZE = 0.01f;
 
     protected SystemLoad loadByHost = null;
+
+    private final Comparator<ServiceRegistration> comparator;
 
     /**
      * Creates a new comparator which is using the given map of host names and loads.
@@ -2549,22 +2577,25 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
      */
     LoadComparator(SystemLoad loadByHost) {
       this.loadByHost = loadByHost;
+      // The node with the lowest (rounded) load factor should be first. Among nodes with the same rounded load
+      // factor, the node with the highest maximum load should be first.
+      this.comparator = Comparator
+          .<ServiceRegistration>comparingDouble(service -> loadFactorBucket(nodeOf(service)))
+          .thenComparing(Comparator.<ServiceRegistration>comparingDouble(service -> nodeOf(service).getMaxLoad())
+              .reversed());
+    }
+
+    private NodeLoad nodeOf(ServiceRegistration service) {
+      return loadByHost.get(service.getHost());
+    }
+
+    private double loadFactorBucket(NodeLoad node) {
+      return Math.round(node.getLoadFactor() / LOAD_FACTOR_BUCKET_SIZE);
     }
 
     @Override
     public int compare(ServiceRegistration serviceA, ServiceRegistration serviceB) {
-      String hostA = serviceA.getHost();
-      String hostB = serviceB.getHost();
-      NodeLoad nodeA = loadByHost.get(hostA);
-      NodeLoad nodeB = loadByHost.get(hostB);
-      // If the load factors are about the same, sort based on maximum load
-      if (Math.abs(nodeA.getLoadFactor() - nodeB.getLoadFactor()) <= 0.01) {
-        // NOTE: The sort order below is *reversed* from what you'd expect
-        // When we're comparing the load factors we want the node with the lowest factor to be first
-        // When we're comparing the maximum load value, we want the node with the highest max to be first
-        return Float.compare(nodeB.getMaxLoad(), nodeA.getMaxLoad());
-      }
-      return Float.compare(nodeA.getLoadFactor(), nodeB.getLoadFactor());
+      return comparator.compare(serviceA, serviceB);
     }
   }
 
@@ -2574,8 +2605,14 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
    * the capacity.
    * This Comparator will prefer encoding workers, if none are defined in the configuration file it will act like
    * the LoadComparator.
+   *
+   * Every pair of services not decided by the encoding worker preference below must be compared with
+   * {@link LoadComparator#compare}, the exact same rule used everywhere else. Do not compare some pairs (e.g. an
+   * encoding worker over {@link #encodingThreshold} against a non-encoding worker) with a separate, differently
+   * grained rule instead, such as a raw comparison of the load factor: that breaks transitivity, see
+   * <a href="https://github.com/opencast/opencast/issues/2745">#2745</a>.
    */
-  private class LoadComparatorEncoding extends LoadComparator implements Comparator<ServiceRegistration> {
+  class LoadComparatorEncoding extends LoadComparator implements Comparator<ServiceRegistration> {
 
     /**
      * Creates a new comparator which is using the given map of host names and loads.
@@ -2590,21 +2627,19 @@ public class ServiceRegistryJpaImpl implements ServiceRegistry, ManagedService {
     public int compare(ServiceRegistration serviceA, ServiceRegistration serviceB) {
       String hostA = serviceA.getHost();
       String hostB = serviceB.getHost();
-      NodeLoad nodeA = loadByHost.get(hostA);
-      NodeLoad nodeB = loadByHost.get(hostB);
 
       if (encodingWorkers != null) {
         if (encodingWorkers.contains(hostA) && !encodingWorkers.contains(hostB)) {
-          if (nodeA.getLoadFactor() <= encodingThreshold) {
+          if (loadByHost.get(hostA).getLoadFactor() <= encodingThreshold) {
             return -1;
           }
-          return Float.compare(nodeA.getLoadFactor(), nodeB.getLoadFactor());
+          return super.compare(serviceA, serviceB);
         }
         if (encodingWorkers.contains(hostB) && !encodingWorkers.contains(hostA)) {
-          if (nodeB.getLoadFactor() <= encodingThreshold) {
+          if (loadByHost.get(hostB).getLoadFactor() <= encodingThreshold) {
             return 1;
           }
-          return Float.compare(nodeA.getLoadFactor(), nodeB.getLoadFactor());
+          return super.compare(serviceA, serviceB);
         }
       }
       return super.compare(serviceA, serviceB);

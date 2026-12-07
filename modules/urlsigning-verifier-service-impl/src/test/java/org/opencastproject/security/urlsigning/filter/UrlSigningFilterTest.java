@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.security.urlsigning.filter;
 
 import org.opencastproject.security.urlsigning.exception.UrlSigningException;
@@ -31,14 +32,13 @@ import org.opencastproject.urlsigning.utils.ResourceRequestUtil;
 import org.apache.commons.io.IOUtils;
 import org.easymock.EasyMock;
 import org.joda.time.DateTime;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.service.cm.ConfigurationException;
 
 import java.io.IOException;
-import java.util.Dictionary;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.Hashtable;
 import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Collectors;
@@ -55,7 +55,7 @@ public class UrlSigningFilterTest {
   private String key = "TheFullKey";
   private String clientIp = "10.0.0.1";
 
-  @Before
+  @BeforeEach
   public void setUp() {
     matchAllProperties = new HashMap<>();
     matchAllProperties.put(UrlSigningFilter.URL_REGEX_PREFIX + ".foo", ".*");
@@ -102,13 +102,14 @@ public class UrlSigningFilterTest {
 
   @Test
   public void testURLMatching() throws Exception {
-    Dictionary<String, String> keys = new Hashtable<>();
+    Map<String, Object> keys = new HashMap<>();
     keys.put(UrlSigningVerifierImpl.KEY_PREFIX + keyId, key);
     UrlSigningVerifierImpl urlSigningVerifier = new UrlSigningVerifierImpl();
     urlSigningVerifier.updated(keys);
 
     Properties properties = new Properties();
-    properties.load(IOUtils.toInputStream(IOUtils.toString(getClass().getResource("/UrlSigningFilter.properties"))));
+    properties.load(IOUtils.toInputStream(IOUtils.toString(getClass().getResource("/UrlSigningFilter.properties"),
+        StandardCharsets.UTF_8), StandardCharsets.UTF_8));
     UrlSigningFilter filter = new UrlSigningFilter();
     filter.updated(new HashMap<>(properties.entrySet().stream()
             .collect(Collectors.toMap(

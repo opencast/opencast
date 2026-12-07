@@ -21,10 +21,10 @@
 
 package org.opencastproject.capture.admin.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.opencastproject.capture.admin.api.AgentState.CAPTURING;
 import static org.opencastproject.capture.admin.api.AgentState.IDLE;
 import static org.opencastproject.capture.admin.api.AgentState.OFFLINE;
@@ -36,6 +36,7 @@ import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
 import org.opencastproject.capture.CaptureParameters;
 import org.opencastproject.capture.admin.api.Agent;
 import org.opencastproject.security.api.DefaultOrganization;
+import org.opencastproject.security.api.JaxbOrganization;
 import org.opencastproject.security.api.JaxbRole;
 import org.opencastproject.security.api.JaxbUser;
 import org.opencastproject.security.api.SecurityService;
@@ -43,9 +44,9 @@ import org.opencastproject.security.api.User;
 import org.opencastproject.util.NotFoundException;
 
 import org.easymock.EasyMock;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.cm.ConfigurationException;
 import org.osgi.service.component.ComponentContext;
@@ -65,7 +66,7 @@ public class CaptureAgentStateServiceImplTest {
   private static BundleContext bundleContext;
   private static ComponentContext cc;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     setupService();
 
@@ -112,7 +113,7 @@ public class CaptureAgentStateServiceImplTest {
     service.setupAgentCache(1, TimeUnit.HOURS);
   }
 
-  @After
+  @AfterEach
   public void tearDown() {
     service.deactivate();
   }
@@ -511,5 +512,35 @@ public class CaptureAgentStateServiceImplTest {
 
     assertTrue(lastHeardFrom <= agent.getLastHeardFrom());
     assertTrue(time - agent.getLastHeardFrom() <= 5);
+  }
+
+  @Test
+  public void testAgentInOtherOrganizationStateTimeout() throws Exception {
+    service.setupAgentCache(1, TimeUnit.SECONDS);
+    String name = "agent-in-other-org";
+    String otherOrgId = "other_org";
+
+    // Register the agent while "logged in" to a different organization than the one whose thread will later
+    // happen to process the cache eviction below.
+    SecurityService defaultOrgSecurityService = service.securityService;
+    JaxbOrganization otherOrg = new JaxbOrganization(otherOrgId);
+    User otherOrgUser = new JaxbUser("testuser", "test", otherOrg,
+            new HashSet<>(Set.of(new JaxbRole(DefaultOrganization.DEFAULT_ORGANIZATION_ADMIN, otherOrg, ""))));
+    SecurityService otherOrgSecurityService = EasyMock.createNiceMock(SecurityService.class);
+    EasyMock.expect(otherOrgSecurityService.getUser()).andReturn(otherOrgUser).anyTimes();
+    EasyMock.expect(otherOrgSecurityService.getOrganization()).andReturn(otherOrg).anyTimes();
+    EasyMock.replay(otherOrgSecurityService);
+
+    service.setSecurityService(otherOrgSecurityService);
+    service.setAgentState(name, IDLE);
+
+    // Eviction is processed lazily, on whichever thread happens to touch the cache next; here, that is back on
+    // the default organization, not the one the agent above was registered in.
+    service.setSecurityService(defaultOrgSecurityService);
+
+    Thread.sleep(1500);
+    service.getKnownAgents();
+
+    assertEquals(OFFLINE, service.getAgent(name, otherOrgId).getState());
   }
 }

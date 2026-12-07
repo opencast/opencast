@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.oaipmh.server;
 
 import org.opencastproject.util.doc.rest.RestService;
@@ -41,7 +42,6 @@ import javax.ws.rs.Path;
     property = {
         "service.description=OAI-PMH server REST endpoint",
         "opencast.service.type=org.opencastproject.oaipmhinfo",
-        "opencast.service.path=/oaipmhinfo",
         "opencast.service.jobproducer=false"
     }
 )

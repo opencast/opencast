@@ -21,9 +21,9 @@
 
 package org.opencastproject.userdirectory.endpoint;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
 import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
 
@@ -37,12 +37,13 @@ import org.opencastproject.security.impl.jpa.JpaRole;
 import org.opencastproject.security.impl.jpa.JpaUser;
 import org.opencastproject.userdirectory.JpaGroupRoleProvider;
 import org.opencastproject.util.NotFoundException;
-import org.opencastproject.util.data.Collections;
 
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 import org.easymock.EasyMock;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.Set;
 
 import javax.ws.rs.core.Response;
 
@@ -53,10 +54,10 @@ public class GroupRoleEndpointTest {
   private static JpaOrganization org1 = new JpaOrganization("org1", "org1", "localhost", 80, "admin", "anon", null);
   private static JpaOrganization org2 = new JpaOrganization("org2", "org2", "127.0.0.1", 80, "admin", "anon", null);
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     JpaUser adminUser = new JpaUser("admin", "pass1", org1, "Admin", "admin@localhost", "opencast", true,
-            Collections.set(new JpaRole(SecurityConstants.GLOBAL_ADMIN_ROLE, org1)));
+            Set.of(new JpaRole(SecurityConstants.GLOBAL_ADMIN_ROLE, org1)));
 
     // Set the security sevice
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
@@ -76,7 +77,7 @@ public class GroupRoleEndpointTest {
 
   @Test
   public void testUpdateGroupNotAllowedAsNonAdminUser() throws UnauthorizedException {
-    JpaGroup group = new JpaGroup("test", org1, "Test", "Test group", Collections.set(
+    JpaGroup group = new JpaGroup("test", org1, "Test", "Test group", Set.of(
             new JpaRole(SecurityConstants.GLOBAL_ADMIN_ROLE, org1)));
     try {
       provider.addGroup(group);
@@ -88,7 +89,7 @@ public class GroupRoleEndpointTest {
     }
 
     JpaUser user = new JpaUser("user", "pass1", org1, "User", "user@localhost", "opencast", true,
-            Collections.set(new JpaRole("ROLE_USER", org1)));
+            Set.of(new JpaRole("ROLE_USER", org1)));
 
     // Set the security sevice
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
@@ -116,7 +117,7 @@ public class GroupRoleEndpointTest {
 
   @Test
   public void testRemoveGroupNotAllowedAsNonAdminUser() throws UnauthorizedException {
-    JpaGroup group = new JpaGroup("test", org1, "Test", "Test group", Collections.set(
+    JpaGroup group = new JpaGroup("test", org1, "Test", "Test group", Set.of(
             new JpaRole(SecurityConstants.GLOBAL_ADMIN_ROLE, org1)));
     try {
       provider.addGroup(group);
@@ -128,7 +129,7 @@ public class GroupRoleEndpointTest {
     }
 
     JpaUser user = new JpaUser("user", "pass1", org1, "User", "user@localhost", "opencast", true,
-            Collections.set(new JpaRole("ROLE_USER", org1)));
+            Set.of(new JpaRole("ROLE_USER", org1)));
 
     // Set the security sevice
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);

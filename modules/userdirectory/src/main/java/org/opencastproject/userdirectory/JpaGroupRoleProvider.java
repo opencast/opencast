@@ -235,18 +235,11 @@ public class JpaGroupRoleProvider implements AAIRoleProvider, GroupProvider, Gro
       }
     }
 
-    Set<Role> result = new HashSet<>();
-    int i = 0;
-    for (Role entry : roles) {
-      if (limit != 0 && result.size() >= limit) {
-        break;
-      }
-      if (i >= offset) {
-        result.add(entry);
-      }
-      i++;
-    }
-    return result.iterator();
+    return roles.stream()
+        .sorted(Role.BY_NAME)  // Sort for consistent returns on limit+offset
+        .skip(offset)
+        .limit(limit > 0 ? limit : Long.MAX_VALUE)
+        .iterator();
   }
 
   /**
@@ -551,6 +544,10 @@ public class JpaGroupRoleProvider implements AAIRoleProvider, GroupProvider, Gro
    */
   public void createGroup(String name, String description, String roles, String users)
           throws IllegalArgumentException, UnauthorizedException, ConflictException {
+
+    if (StringUtils.isBlank(name)) {
+      throw new IllegalArgumentException("name is required");
+    }
     JpaOrganization organization = (JpaOrganization) securityService.getOrganization();
 
     HashSet<JpaRole> roleSet = new HashSet<>();
@@ -599,9 +596,10 @@ public class JpaGroupRoleProvider implements AAIRoleProvider, GroupProvider, Gro
       return false; // nothing to do here
     }
     group.removeMember(member);
-    userDirectoryService.invalidate(member);
 
     addGroup(group);
+    // Invalidate only after the change is persisted, so a concurrent load cannot cache the old membership again
+    userDirectoryService.invalidate(member);
     return true;
   }
 
@@ -626,9 +624,10 @@ public class JpaGroupRoleProvider implements AAIRoleProvider, GroupProvider, Gro
       return false; // nothing to do here
     }
     group.addMember(member);
-    userDirectoryService.invalidate(member);
 
     addGroup(group);
+    // Invalidate only after the change is persisted, so a concurrent load cannot cache the old membership again
+    userDirectoryService.invalidate(member);
     return true;
   }
 
@@ -666,9 +665,9 @@ public class JpaGroupRoleProvider implements AAIRoleProvider, GroupProvider, Gro
       group.setRoles(new HashSet<>());
     }
 
+    HashSet<String> invalidateUsers = new HashSet<>();
     if (users != null) {
       HashSet<String> members = new HashSet<>();
-      HashSet<String> invalidateUsers = new HashSet<>();
 
       Set<String> groupMembers = group.getMembers();
 
@@ -687,12 +686,13 @@ public class JpaGroupRoleProvider implements AAIRoleProvider, GroupProvider, Gro
       }
 
       group.setMembers(members);
-
-      // Invalidate cache entries for users who have been added or removed
-      for (String member : invalidateUsers) {
-        userDirectoryService.invalidate(member);
-      }
     }
     addGroup(group);
+
+    // Invalidate cache entries for users who have been added or removed. This happens only after the change is
+    // persisted, so a concurrent load cannot cache the old membership again
+    for (String member : invalidateUsers) {
+      userDirectoryService.invalidate(member);
+    }
   }
 }

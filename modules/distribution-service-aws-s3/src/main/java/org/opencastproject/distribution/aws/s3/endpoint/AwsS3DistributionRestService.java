@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.distribution.aws.s3.endpoint;
 
 import static javax.servlet.http.HttpServletResponse.SC_OK;
@@ -86,7 +87,6 @@ import javax.ws.rs.core.Response.Status;
     property = {
         "service.description=AWS S3 Distribution REST Endpoint",
         "opencast.service.type=org.opencastproject.distribution.aws.s3",
-        "opencast.service.path=/distribution/s3",
         "opencast.service.jobproducer=true"
     }
 )

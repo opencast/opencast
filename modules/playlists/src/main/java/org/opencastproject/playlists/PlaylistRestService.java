@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.playlists;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
@@ -37,6 +38,7 @@ import org.opencastproject.search.api.SearchService;
 import org.opencastproject.security.api.AuthorizationService;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.RestUtil;
 import org.opencastproject.util.XmlSafeParser;
 import org.opencastproject.util.doc.rest.RestParameter;
 import org.opencastproject.util.doc.rest.RestQuery;
@@ -51,7 +53,6 @@ import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.fasterxml.jackson.module.jaxb.JaxbAnnotationModule;
 
 import org.apache.commons.io.IOUtils;
-import org.json.simple.parser.ParseException;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
@@ -87,19 +88,19 @@ import javax.xml.bind.JAXBException;
     title = "Playlist Service",
     abstractText = "This service lists available playlists and stuff",
     notes = {
-    "All paths above are relative to the REST endpoint base (something like http://your.server/files)",
-    "If the service is down or not working it will return a status 503, this means the the underlying service is "
-        + "not working and is either restarting or has failed",
-    "A status code 500 means a general failure has occurred which is not recoverable and was not anticipated. In "
-        + "other words, there is a bug! You should file an error report with your server logs from the time when the "
-        + "error occurred: <a href=\"https://github.com/opencast/opencast/issues\">Opencast Issue Tracker</a>" })
+        "All paths above are relative to the REST endpoint base (something like http://your.server/files)",
+        "If the service is down or not working it will return a status 503, this means the the underlying service is "
+            + "not working and is either restarting or has failed",
+        "A status code 500 means a general failure has occurred which is not recoverable and was not anticipated. In "
+            + "other words, there is a bug! You should file an error report with your server logs from the time when "
+            + "the error occurred: "
+            + "<a href=\"https://github.com/opencast/opencast/issues\">Opencast Issue Tracker</a>" })
 @Component(
     immediate = true,
     service = PlaylistRestService.class,
     property = {
         "service.description=Playlist REST Endpoint",
-        "opencast.service.type=org.opencastproject.playlists",
-        "opencast.service.path=/playlists"
+        "opencast.service.type=org.opencastproject.playlists"
     }
 )
 @JaxrsResource
@@ -308,14 +309,21 @@ public class PlaylistRestService {
     SortCriterion sortCriterion = new SortCriterion("", SortCriterion.Order.None);
     Optional<String> optSort = Optional.ofNullable(trimToNull(sort));
     if (optSort.isPresent()) {
-      sortCriterion = SortCriterion.parse(optSort.get());
+      try {
+        sortCriterion = SortCriterion.parse(optSort.get());
+      } catch (IllegalArgumentException e) {
+        return RestUtil.R.badRequest(String.format(
+            "Invalid sort parameter '%s': %s. Expected <field>:ASC or <field>:DESC, supported fields: updated",
+            optSort.get(), e.getMessage()));
+      }
 
       switch (sortCriterion.getFieldName()) {
         case "updated":
           break;
         default:
           logger.info("Unknown sort criteria {}", sortCriterion.getFieldName());
-          return Response.status(SC_BAD_REQUEST).build();
+          return RestUtil.R.badRequest(String.format(
+              "Unknown sort field '%s', supported fields: updated", sortCriterion.getFieldName()));
       }
     }
 
@@ -637,10 +645,9 @@ public class PlaylistRestService {
    * parse JSON to JAXB when accepting a request is not that automatic. This functions takes care of that.
    * @param json Valid JSON as a string
    * @return A Playlist containing the information from the JSON
-   * @throws ParseException
    * @throws IOException
    */
-  public Playlist parseJsonToPlaylist(String json) throws ParseException, IOException {
+  public Playlist parseJsonToPlaylist(String json) throws IOException {
     JaxbAnnotationModule module = new JaxbAnnotationModule();
     ObjectMapper objectMapper = new ObjectMapper();
     objectMapper.registerModule(module);

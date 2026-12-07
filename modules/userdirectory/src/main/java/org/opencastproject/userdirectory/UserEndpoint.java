@@ -21,8 +21,8 @@
 
 package org.opencastproject.userdirectory;
 
-import static org.apache.http.HttpStatus.SC_NOT_FOUND;
-import static org.apache.http.HttpStatus.SC_OK;
+import static org.apache.hc.core5.http.HttpStatus.SC_NOT_FOUND;
+import static org.apache.hc.core5.http.HttpStatus.SC_OK;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
 
 import org.opencastproject.security.api.JaxbUser;
@@ -66,7 +66,6 @@ import javax.ws.rs.core.Response.Status;
     property = {
         "service.description=User listing REST endpoint",
         "opencast.service.type=org.opencastproject.userdirectory.users",
-        "opencast.service.path=/users",
         "opencast.service.jobproducer=false"
     },
     immediate = true,

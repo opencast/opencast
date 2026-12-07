@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.terminationstate.endpoint.aws;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
@@ -33,7 +34,8 @@ import org.opencastproject.util.doc.rest.RestQuery;
 import org.opencastproject.util.doc.rest.RestResponse;
 import org.opencastproject.util.doc.rest.RestService;
 
-import org.json.simple.JSONObject;
+import com.google.gson.JsonObject;
+
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
@@ -73,8 +75,7 @@ import javax.ws.rs.core.Response;
     service = AutoScalingTerminationStateRestService.class,
     property = {
         "service.description=Termination State Rest Service: AWS Auto Scaling",
-        "opencast.service.type=org.opencastproject.terminationstate.aws.autoscaling",
-        "opencast.service.path=/termination/aws/autoscaling"
+        "opencast.service.type=org.opencastproject.terminationstate.aws.autoscaling"
     }
 )
 @JaxrsResource
@@ -105,10 +106,10 @@ public class AutoScalingTerminationStateRestService implements TerminationStateR
   )
   public Response getState() {
     if (service != null) {
-      JSONObject json  = new JSONObject();
+      JsonObject json  = new JsonObject();
       String state = service.getState().toString();
-      json.put("state", state);
-      return Response.ok(json.toJSONString()).build();
+      json.addProperty("state", state);
+      return Response.ok(json.toString()).build();
     } else {
       logger.error("TerminationStateService is not available");
       return Response.status(Response.Status.SERVICE_UNAVAILABLE).build();

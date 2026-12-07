@@ -49,7 +49,7 @@ Please make sure to install the following dependencies.
 
 Required:
 
-    java-17-openjdk-devel
+    java-21-openjdk-devel
     ffmpeg >= 3.2.4
     maven >= 3.6
     python
@@ -61,7 +61,7 @@ Required:
 
 Required as a service for running Opencast:
 
-    elasticsearch = 7.9.x and analysis-icu plugin
+    opensearch = 3.x and analysis-icu plugin
 
 Required for some services. Some tests may be skipped and some features
 may not be usable if they are not installed. Hence, it's generally a good idea to
@@ -70,6 +70,22 @@ install them.
     tesseract >= 3
     hunspell >= 1.2.8
     synfig
+
+### macOS
+
+Opencast does not officially support macOS, but building and running a development version there usually works.
+Install Xcode from the Mac App Store and get the other dependencies from [Homebrew](https://brew.sh):
+
+    brew install openjdk@21 maven ffmpeg tesseract hunspell synfig
+
+Run OpenSearch as a container using the compose files in `docs/scripts/devel-dependency-containers/`. They build an
+image with the required `analysis-icu` plugin:
+
+    cd docs/scripts/devel-dependency-containers
+    docker compose up -d
+
+Opencast uses `ffprobe` to analyze media. If Opencast cannot find it, link it from the FFmpeg installation into your
+path, e.g. `ln -s "$(brew --prefix ffmpeg)/bin/ffprobe" /usr/local/bin/ffprobe`.
 
 
 ## Build Opencast
@@ -192,7 +208,7 @@ This is especially useful when building inside a container:
 
 ### JDK Version
 
-Some IDEs attempt to use the most recent version of the JDK. Make sure that your IDE uses JDK 11.
+Some IDEs attempt to use the most recent version of the JDK. Make sure that your IDE uses JDK 21.
 
 ## Recommended Development Tools
 
@@ -214,7 +230,7 @@ Follow the next steps, if you want to import opencast correctly
 - Search for projects recursively
 - Uncheck all listed profiles
 - Check all projects to import
-- Select JDK 17, it should be somewhere around `/usr/lib/jvm/java-17-openjdk` depending on your current system
+- Select JDK 21, it should be somewhere around `/usr/lib/jvm/java-21-openjdk` depending on your current system
 
 Now Idea should import the projects, it could take some time, you can make it faster by following [this](#slow-intellij-idea-fix).
 
@@ -240,11 +256,43 @@ To use it in IntelliJ, follow these steps:
     1. Go to settings → Tools → Checkstyle
     2. Click on the plus icon
     3. Add a description
-    4. Select “Use a local Checkstyle file“
-    5. Fill the blanks:
-        - checkstyle.header.file: `/docs/checkstyle/checkstyle-header.txt`
+    4. Select “Use a local Checkstyle file“ and choose `docs/checkstyle/opencast-checkstyle.xml`
 
 To use the plugin, you can run manually the check-style plugin through the menu View → Tool Windows → Checkstyle.
+
+#### Automatic Code Formatting
+
+Some of the style rules are not just checked but fixed automatically by the
+[Spotless](https://github.com/diffplug/spotless) Maven plugin, above all the import order and the
+license header, which are tedious to get right by hand. Spotless runs as part of every build, before Checkstyle, so a normal
+
+    ./mvnw install
+
+will silently repair the Java sources of the modules it builds. You can also run it on its own, either
+for the whole repository or for single modules:
+
+    ./mvnw spotless:apply
+    ./mvnw -pl modules/<module> spotless:apply
+
+Pass `-Dspotless.apply.skip=true` if you want a build to leave your sources alone. Continuous
+integration does exactly that and runs `./mvnw spotless:check` instead, so unformatted code cannot
+be merged.
+
+What Spotless takes care of:
+
+- the import order and grouping, including the removal of unused imports
+- the license header from `docs/checkstyle/opencast-header.txt`, followed by a single blank line
+- trailing whitespace
+- Unix line endings and a final newline at the end of every file
+
+It also rejects star imports (`import foo.*;`), which it cannot fix on its own.
+
+Everything else, including the indentation, is only checked by Checkstyle and still has to be
+written correctly by hand.
+
+One limitation worth knowing: Spotless reads imports line by line and cannot handle a single import
+statement wrapped over two lines. Never wrap imports, even if they are longer than 120 characters;
+Checkstyle does not apply the line length limit to them.
 
 
 

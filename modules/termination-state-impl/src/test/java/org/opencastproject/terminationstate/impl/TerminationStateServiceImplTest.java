@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.terminationstate.impl;
 
 import org.opencastproject.job.api.Job;
@@ -25,13 +26,15 @@ import org.opencastproject.serviceregistry.api.ServiceRegistry;
 
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
+import org.quartz.TriggerKey;
 import org.quartz.impl.StdSchedulerFactory;
+import org.quartz.impl.matchers.GroupMatcher;
 
 import java.util.Dictionary;
 import java.util.Hashtable;
@@ -43,7 +46,7 @@ public class TerminationStateServiceImplTest {
 
   private Scheduler scheduler;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     serviceRegistry = EasyMock.createMock(ServiceRegistry.class);
 
@@ -79,21 +82,27 @@ public class TerminationStateServiceImplTest {
   public void testLifeCyclePolling() throws Exception {
     // change termination state
     service.setState(TerminationStateServiceImpl.TerminationState.WAIT);
-    Assert.assertEquals(TerminationStateServiceImpl.TerminationState.WAIT, service.getState());
+    Assertions.assertEquals(TerminationStateServiceImpl.TerminationState.WAIT, service.getState());
     Thread.sleep(3000);
-    String[] trigger = scheduler.getTriggerNames(TerminationStateServiceImpl.SCHEDULE_GROUP);
-    Assert.assertEquals(1, trigger.length);
-    Assert.assertEquals(TerminationStateServiceImpl.SCHEDULE_JOB_POLLING_TRIGGER, trigger[0]);
+    String[] trigger = getTriggerNames(TerminationStateServiceImpl.SCHEDULE_GROUP);
+    Assertions.assertEquals(1, trigger.length);
+    Assertions.assertEquals(TerminationStateServiceImpl.SCHEDULE_JOB_POLLING_TRIGGER, trigger[0]);
 
     // complete running jobs
     nRunningJobs = 0L;
     Thread.sleep(3000);
-    trigger = scheduler.getTriggerNames(TerminationStateServiceImpl.SCHEDULE_GROUP);
-    Assert.assertEquals(0, trigger.length);
-    Assert.assertEquals(TerminationStateServiceImpl.TerminationState.READY, service.getState());
+    trigger = getTriggerNames(TerminationStateServiceImpl.SCHEDULE_GROUP);
+    Assertions.assertEquals(0, trigger.length);
+    Assertions.assertEquals(TerminationStateServiceImpl.TerminationState.READY, service.getState());
   }
 
-  @After
+  private String[] getTriggerNames(String group) throws SchedulerException {
+    return scheduler.getTriggerKeys(GroupMatcher.triggerGroupEquals(group)).stream()
+        .map(TriggerKey::getName)
+        .toArray(String[]::new);
+  }
+
+  @AfterEach
   public void tearDown() throws Exception {
     service.deactivate();
   }

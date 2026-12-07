@@ -18,10 +18,11 @@
  * the License.
  *
  */
+
 package org.opencastproject.publication.oaipmh.endpoint;
 
 import static io.restassured.RestAssured.given;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.opencastproject.test.rest.RestServiceTestEnv.testEnvForClasses;
 import static org.opencastproject.util.UrlSupport.uri;
 
@@ -35,18 +36,18 @@ import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
-import org.opencastproject.security.api.TrustedHttpClientException;
 import org.opencastproject.serviceregistry.api.HostRegistration;
 import org.opencastproject.serviceregistry.api.HostRegistrationInMemory;
 import org.opencastproject.serviceregistry.api.ServiceRegistration;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.test.rest.RestServiceTestEnv;
 
-import org.apache.http.client.methods.HttpRequestBase;
+import org.apache.hc.client5.http.auth.AuthChallenge;
+import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.easymock.EasyMock;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.util.Arrays;
@@ -122,7 +123,7 @@ public class OaiPmhPublicationRestServiceTest {
      * Override method with a no-op. In a test environment where the Opencast servlet filter chain is not in place
      * this will result in an inadvertent call to the REST endpoint which will most likely cause exceptions.
      */
-    @Override protected String[] getRealmAndNonce(HttpRequestBase request) throws TrustedHttpClientException {
+    @Override protected AuthChallenge probeDigestChallenge(ClassicHttpRequest request) {
       return null;
     }
   }
@@ -131,12 +132,12 @@ public class OaiPmhPublicationRestServiceTest {
 
   // Great. Checkstyle: "This method should no be static". JUnit: "Method setUp() should be static." ;)
   // CHECKSTYLE:OFF
-  @BeforeClass
+  @BeforeAll
   public static void setUp() throws Exception {
     rt.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void tearDownAfterClass() {
     rt.tearDownServer();
   }

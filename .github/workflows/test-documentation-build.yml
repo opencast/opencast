@@ -14,6 +14,9 @@ on:
       - 'docs/checkstyle/check-docs.sh'
       - '**.md'
 
+permissions:
+  contents: read
+
 jobs:
 
   # Check documentation with markdownlint and build it using mkdocs
@@ -22,6 +25,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+
+    - uses: ./.github/actions/setup-node-from-pom
 
     - name: set up python
       uses: actions/setup-python@v7

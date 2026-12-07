@@ -19,27 +19,29 @@
  *
  */
 
-
 package org.opencastproject.workingfilerepository.impl;
 
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.systems.OpencastConstants;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.util.UrlSupport;
+import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.easymock.EasyMock;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -52,7 +54,7 @@ public class WorkingFileRepositoryTest {
   private String filename = "file.gif";
   private WorkingFileRepositoryImpl repo = new WorkingFileRepositoryImpl();
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     Organization organization = EasyMock.createMock(Organization.class);
     EasyMock.expect(organization.getId()).andReturn("org1").anyTimes();
@@ -97,7 +99,7 @@ public class WorkingFileRepositoryTest {
     }
   }
 
-  @After
+  @AfterEach
   public void tearDown() throws Exception {
     FileUtils.forceDelete(new File(repo.rootDirectory));
   }
@@ -112,7 +114,7 @@ public class WorkingFileRepositoryTest {
       headerIn = getClass().getClassLoader().getResourceAsStream("opencast_header.gif");
       byte[] bytesFromRepo = IOUtils.toByteArray(fromRepo);
       byte[] bytesFromClasspath = IOUtils.toByteArray(headerIn);
-      Assert.assertEquals(bytesFromClasspath.length, bytesFromRepo.length);
+      Assertions.assertEquals(bytesFromClasspath.length, bytesFromRepo.length);
     } finally {
       IOUtils.closeQuietly(fromRepo);
       IOUtils.closeQuietly(headerIn);
@@ -124,7 +126,7 @@ public class WorkingFileRepositoryTest {
     // Delete the file and ensure that we can no longer get() it
     repo.delete(mediaPackageID, mediaPackageElementID);
     try {
-      Assert.assertTrue(repo.get(mediaPackageID, mediaPackageElementID) == null);
+      Assertions.assertTrue(repo.get(mediaPackageID, mediaPackageElementID) == null);
       fail("File " + mediaPackageID + "/" + mediaPackageElementID + " was not deleted");
     } catch (NotFoundException e) {
       // This is intended
@@ -139,7 +141,7 @@ public class WorkingFileRepositoryTest {
     try {
       in = getClass().getClassLoader().getResourceAsStream("opencast_header.gif");
       repo.put(badId, mediaPackageElementID, "opencast_header.gif", in);
-      Assert.fail();
+      Assertions.fail();
     } catch (Exception e) {
       // This is intended
     } finally {
@@ -152,7 +154,7 @@ public class WorkingFileRepositoryTest {
     String badId = "../etc";
     try {
       repo.get(badId, mediaPackageElementID);
-      Assert.fail();
+      Assertions.fail();
     } catch (Exception e) {
     }
   }
@@ -167,7 +169,7 @@ public class WorkingFileRepositoryTest {
       byte[] bytesFromRepo = IOUtils.toByteArray(fromRepo);
       headerIn = getClass().getClassLoader().getResourceAsStream("opencast_header.gif");
       byte[] bytesFromClasspath = IOUtils.toByteArray(headerIn);
-      Assert.assertEquals(bytesFromClasspath.length, bytesFromRepo.length);
+      Assertions.assertEquals(bytesFromClasspath.length, bytesFromRepo.length);
     } finally {
       IOUtils.closeQuietly(fromRepo);
       IOUtils.closeQuietly(headerIn);
@@ -176,7 +178,7 @@ public class WorkingFileRepositoryTest {
 
   @Test
   public void testCollectionSize() throws Exception {
-    Assert.assertEquals(1, repo.getCollectionSize(collectionId));
+    Assertions.assertEquals(1, repo.getCollectionSize(collectionId));
   }
 
   @Test
@@ -191,7 +193,7 @@ public class WorkingFileRepositoryTest {
       repo.copyTo(collectionId, filename, "copied-mediapackage", "copied-element", newFileName);
       in = repo.get("copied-mediapackage", "copied-element");
       byte[] bytesFromCopy = IOUtils.toByteArray(in);
-      Assert.assertTrue(Arrays.equals(bytesFromCollection, bytesFromCopy));
+      Assertions.assertTrue(Arrays.equals(bytesFromCollection, bytesFromCopy));
     } finally {
       IOUtils.closeQuietly(in);
     }
@@ -208,7 +210,7 @@ public class WorkingFileRepositoryTest {
       repo.moveTo(collectionId, filename, "moved-mediapackage", "moved-element", newFileName);
       in = repo.get("moved-mediapackage", "moved-element");
       byte[] bytesFromMove = IOUtils.toByteArray(in);
-      Assert.assertTrue(Arrays.equals(bytesFromCollection, bytesFromMove));
+      Assertions.assertTrue(Arrays.equals(bytesFromCollection, bytesFromMove));
     } finally {
       IOUtils.closeQuietly(in);
     }
@@ -218,11 +220,11 @@ public class WorkingFileRepositoryTest {
   public void testCleanupOldFilesFromCollectionNothingToDelete() throws Exception {
     // Cleanup files older than 1 day, nothing should be deleted
     boolean result = repo.cleanupOldFilesFromCollection(collectionId, 1);
-    Assert.assertTrue(result);
+    Assertions.assertTrue(result);
     InputStream in = null;
     try {
       in = repo.getFromCollection(collectionId, filename);
-      Assert.assertNotNull(in);
+      Assertions.assertNotNull(in);
     } finally {
       IOUtils.closeQuietly(in);
     }
@@ -232,9 +234,9 @@ public class WorkingFileRepositoryTest {
   public void testCleanupOldFilesFromCollectionSomethingToDelete() throws Exception {
     // Cleanup files older than 0 days, file should be deleted
     boolean result = repo.cleanupOldFilesFromCollection(collectionId, 0);
-    Assert.assertTrue(result);
+    Assertions.assertTrue(result);
     try {
-      Assert.assertTrue(repo.getFromCollection(collectionId, filename) == null);
+      Assertions.assertTrue(repo.getFromCollection(collectionId, filename) == null);
     } catch (NotFoundException e) {
       // This is intended
     }
@@ -243,31 +245,174 @@ public class WorkingFileRepositoryTest {
   @Test
   public void testCleanupOldFilesFromNonExistentCollection() throws Exception {
     boolean result = repo.cleanupOldFilesFromCollection("UNKNOWN", 0);
-    Assert.assertFalse(result);
+    Assertions.assertFalse(result);
   }
 
   @Test
   public void testCleanupOldFilesFromMediaPackageNothingToDelete() throws Exception {
     // Cleanup files older than 1 day, nothing should be deleted
     boolean result = repo.cleanupOldFilesFromMediaPackage(1);
-    Assert.assertTrue(result);
+    Assertions.assertTrue(result);
     File file = null;
     file = repo.getFile(mediaPackageID, mediaPackageElementID);
-    Assert.assertNotNull(file);
+    Assertions.assertNotNull(file);
   }
 
   @Test
   public void testCleanupOldFilesFromMediaPackageSomethingToDelete() throws Exception {
     // Cleanup files older than 1 day, something should be deleted
     boolean result = repo.cleanupOldFilesFromMediaPackage(0);
-    Assert.assertTrue(result);
+    Assertions.assertTrue(result);
     File file = null;
     try {
       file = repo.getFile(mediaPackageID, mediaPackageElementID);
-      Assert.fail();
+      Assertions.fail();
     } catch (NotFoundException e) {
-      Assert.assertNull(file);
+      Assertions.assertNull(file);
     }
+  }
+
+  /**
+   * The identifier rule applies to all operations: the empty identifier, the current and parent
+   * directory references and path separators must be rejected before any file system access
+   */
+  @Test
+  public void testUnsafeIdsAreRejected() throws Exception {
+    String[] unsafeIds = new String[] { "", ".", "..", "a/b", "a\\b", "../etc" };
+    for (String badId : unsafeIds) {
+      assertIllegalArgument(() -> {
+        InputStream in = null;
+        try {
+          in = getClass().getClassLoader().getResourceAsStream("opencast_header.gif");
+          repo.put(badId, mediaPackageElementID, "file.gif", in);
+        } finally {
+          IOUtils.closeQuietly(in);
+        }
+      }, "put with unsafe media package ID '" + badId + "'");
+      assertIllegalArgument(() -> {
+        InputStream in = null;
+        try {
+          in = getClass().getClassLoader().getResourceAsStream("opencast_header.gif");
+          repo.put(mediaPackageID, badId, "file.gif", in);
+        } finally {
+          IOUtils.closeQuietly(in);
+        }
+      }, "put with unsafe element ID '" + badId + "'");
+      assertIllegalArgument(() -> repo.get(badId, mediaPackageElementID),
+              "get with unsafe media package ID '" + badId + "'");
+      assertIllegalArgument(() -> repo.get(mediaPackageID, badId), "get with unsafe element ID '" + badId + "'");
+      assertIllegalArgument(
+              () -> repo.delete(badId, mediaPackageElementID), "delete with unsafe media package ID '" + badId + "'");
+      assertIllegalArgument(() -> repo.delete(mediaPackageID, badId), "delete with unsafe element ID '" + badId + "'");
+      assertIllegalArgument(
+              () -> repo.copyTo(collectionId, filename, badId, mediaPackageElementID, "file.gif"),
+              "copyTo with unsafe media package ID '" + badId + "'");
+      assertIllegalArgument(() -> repo.copyTo(collectionId, filename, mediaPackageID, badId, "file.gif"),
+              "copyTo with unsafe element ID '" + badId + "'");
+      assertIllegalArgument(
+              () -> repo.moveTo(collectionId, filename, badId, mediaPackageElementID, "file.gif"),
+              "moveTo with unsafe media package ID '" + badId + "'");
+      assertIllegalArgument(() -> repo.moveTo(collectionId, filename, mediaPackageID, badId, "file.gif"),
+              "moveTo with unsafe element ID '" + badId + "'");
+    }
+  }
+
+  /**
+   * The collection identifier is joined into the collection path, so the read-only collection
+   * operations must reject unsafe identifiers as well, not only the ones that write to it
+   */
+  @Test
+  public void testUnsafeCollectionIdsAreRejected() throws Exception {
+    String[] unsafeIds = new String[] { "", ".", "..", "a/b", "a\\b", "../etc" };
+    for (String badId : unsafeIds) {
+      assertIllegalArgument(
+              () -> repo.getCollectionSize(badId), "getCollectionSize with unsafe collection ID '" + badId + "'");
+      assertIllegalArgument(
+              () -> repo.getCollectionContents(badId),
+              "getCollectionContents with unsafe collection ID '" + badId + "'");
+      assertIllegalArgument(
+              () -> repo.cleanupOldFilesFromCollection(badId, 3),
+              "cleanupOldFilesFromCollection with unsafe collection ID '" + badId + "'");
+      assertIllegalArgument(
+              () -> repo.getFromCollection(badId, filename),
+              "getFromCollection with unsafe collection ID '" + badId + "'");
+    }
+  }
+
+  /**
+   * A {@code ..} sequence inside an identifier component is a harmless literal file system name
+   * and must stay usable
+   */
+  @Test
+  public void testIdWithDoubleDotSequenceIsAccepted() throws Exception {
+    String mpId = "mediapackage..1";
+    String elemId = "element..1";
+    InputStream in = null;
+    try {
+      in = getClass().getClassLoader().getResourceAsStream("opencast_header.gif");
+      repo.put(mpId, elemId, "file.gif", in);
+    } finally {
+      IOUtils.closeQuietly(in);
+    }
+    InputStream fromRepo = null;
+    InputStream headerIn = null;
+    try {
+      fromRepo = repo.get(mpId, elemId);
+      headerIn = getClass().getClassLoader().getResourceAsStream("opencast_header.gif");
+      Assertions.assertTrue(Arrays.equals(IOUtils.toByteArray(headerIn), IOUtils.toByteArray(fromRepo)));
+    } finally {
+      IOUtils.closeQuietly(fromRepo);
+      IOUtils.closeQuietly(headerIn);
+    }
+  }
+
+  /**
+   * An incomplete element (a payload without its MD5 checksum, e.g. left behind by a previously
+   * failed move) may already exist at the destination. A failed move must not delete it
+   */
+  @Test
+  public void testMoveToKeepsPreExistingDestinationOnFailure() throws Exception {
+    String toMpId = "orphan-mediapackage";
+    String toElemId = "orphan-element";
+    File destDir = Paths
+            .get(repo.rootDirectory, WorkingFileRepository.MEDIAPACKAGE_PATH_PREFIX, toMpId, toElemId).toFile();
+    FileUtils.forceMkdir(destDir);
+    File dest = new File(destDir, repo.toSafeName(filename));
+    FileUtils.writeStringToFile(dest, "orphan-payload", StandardCharsets.UTF_8);
+
+    try {
+      repo.moveTo(collectionId, filename, toMpId, toElemId, filename);
+      fail("Moving over a pre-existing destination must fail");
+    } catch (IllegalStateException e) {
+      // intended: the destination file already exists
+    }
+
+    // The pre-existing payload must survive the failed move untouched
+    Assertions.assertTrue(dest.exists(), "Pre-existing destination must survive a failed move");
+    Assertions.assertEquals("orphan-payload", FileUtils.readFileToString(dest, StandardCharsets.UTF_8));
+    // and so must the source in the collection
+    InputStream in = null;
+    try {
+      in = repo.getFromCollection(collectionId, filename);
+      Assertions.assertNotNull(in);
+    } finally {
+      IOUtils.closeQuietly(in);
+    }
+  }
+
+  private static void assertIllegalArgument(ThrowingRunnable runnable, String description) {
+    try {
+      runnable.run();
+      fail(description + " must be rejected");
+    } catch (IllegalArgumentException e) {
+      // intended
+    } catch (Exception e) {
+      fail(description + " was rejected with " + e + " instead of IllegalArgumentException");
+    }
+  }
+
+  private interface ThrowingRunnable {
+    void run() throws Exception;
   }
 
 }

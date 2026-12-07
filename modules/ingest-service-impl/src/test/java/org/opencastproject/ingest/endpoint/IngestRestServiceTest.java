@@ -21,9 +21,10 @@
 
 package org.opencastproject.ingest.endpoint;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.opencastproject.ingest.api.IngestService;
+import org.opencastproject.ingest.api.MediaFetchException;
 import org.opencastproject.ingest.impl.IngestServiceImpl;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageBuilderFactory;
@@ -34,12 +35,13 @@ import org.opencastproject.workflow.api.WorkflowInstance;
 
 import org.apache.commons.fileupload.MockHttpServletRequest;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.ComponentContext;
 import org.slf4j.Logger;
@@ -65,7 +67,7 @@ public class IngestRestServiceTest {
   private File testDir = null;
   private LimitVerifier limitVerifier;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     testDir = new File("./target", "ingest-rest-service-test");
     if (testDir.exists()) {
@@ -181,8 +183,8 @@ public class IngestRestServiceTest {
     EasyMock.replay(bc);
     restService.setIngestService(ingestService);
     restService.activate(cc);
-    Assert.assertEquals(expectedLimit, restService.getIngestLimit());
-    Assert.assertEquals(expectedEnabled, restService.isIngestLimitEnabled());
+    Assertions.assertEquals(expectedLimit, restService.getIngestLimit());
+    Assertions.assertEquals(expectedEnabled, restService.isIngestLimitEnabled());
   }
 
   @Test
@@ -233,10 +235,10 @@ public class IngestRestServiceTest {
 
     String mpId = "6f7a7850-3232-4719-9064-24c9bad2832f";
     Response response = restService.addZippedMediaPackage(setupAddZippedMediaPackageHttpServletRequest(), "test", mpId);
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
     Map<String, String> config = workflowConfigCapture.getValue();
-    Assert.assertFalse(config.isEmpty());
-    Assert.assertEquals(mpId, config.get(IngestServiceImpl.LEGACY_MEDIAPACKAGE_ID_KEY));
+    Assertions.assertFalse(config.isEmpty());
+    Assertions.assertEquals(mpId, config.get(IngestServiceImpl.LEGACY_MEDIAPACKAGE_ID_KEY));
   }
 
   @Test
@@ -263,10 +265,10 @@ public class IngestRestServiceTest {
     EasyMock.expect(request.getParameterMap()).andReturn(metadataMap).anyTimes();
     EasyMock.replay(request);
     Response response = restService.ingest(request);
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
     Map<String, String> config = workflowConfigCapture.getValue();
-    Assert.assertFalse(config.isEmpty());
-    Assert.assertEquals(mpId, config.get(IngestServiceImpl.LEGACY_MEDIAPACKAGE_ID_KEY));
+    Assertions.assertFalse(config.isEmpty());
+    Assertions.assertEquals(mpId, config.get(IngestServiceImpl.LEGACY_MEDIAPACKAGE_ID_KEY));
   }
 
   public void setupAndTestIngestingLimit(String limit, int numberOfIngests, int expectedOK, int expectedBusy) {
@@ -277,11 +279,13 @@ public class IngestRestServiceTest {
     limitVerifier = new LimitVerifier(numberOfIngests);
     limitVerifier.start();
 
-    Assert.assertEquals("There should be no errors when making requests.", 0, limitVerifier.getError());
-    Assert.assertEquals("There should have been the same number of successful ingests finished as expected.",
-            expectedOK, limitVerifier.getOk());
-    Assert.assertEquals("The extra ingests beyond the limit should have received a server unavailable error. ",
-            expectedBusy, limitVerifier.getUnavailable());
+    Assertions.assertEquals(0, limitVerifier.getError(), "There should be no errors when making requests.");
+    Assertions.assertEquals(expectedOK,
+            limitVerifier.getOk(),
+            "There should have been the same number of successful ingests finished as expected.");
+    Assertions.assertEquals(expectedBusy,
+            limitVerifier.getUnavailable(),
+            "The extra ingests beyond the limit should have received a server unavailable error. ");
   }
 
   private class LimitVerifier {
@@ -366,7 +370,7 @@ public class IngestRestServiceTest {
     try {
       EasyMock.expect(request.getInputStream()).andReturn(setupAddZippedMediaPackageServletInputStream());
     } catch (IOException e) {
-      Assert.fail("Failed due to exception " + e.getMessage());
+      Assertions.fail("Failed due to exception " + e.getMessage());
     }
     EasyMock.replay(request);
     return request;
@@ -407,7 +411,7 @@ public class IngestRestServiceTest {
                 return new WorkflowInstance();
               }).anyTimes();
     } catch (Exception e) {
-      Assert.fail("Threw exception " + e.getMessage());
+      Assertions.fail("Threw exception " + e.getMessage());
     }
     EasyMock.replay(ingestService);
     return ingestService;
@@ -416,14 +420,14 @@ public class IngestRestServiceTest {
   @Test
   public void testCreateMediaPackage() throws Exception {
     Response response = restService.createMediaPackage();
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
     MediaPackage mp = (MediaPackage) response.getEntity();
-    Assert.assertNotNull(mp);
+    Assertions.assertNotNull(mp);
 
     response = restService.createMediaPackage("1a6f70ab-4262-4523-9f8e-babce22a1ea8");
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
     mp = (MediaPackage) response.getEntity();
-    Assert.assertNotNull(mp);
+    Assertions.assertNotNull(mp);
 
   }
 
@@ -431,42 +435,42 @@ public class IngestRestServiceTest {
   public void testAddMediaPackageTrack() throws Exception {
     Response response = restService.addMediaPackageTrack("http://foo/av.mov", "presenter/source", "testtag",
             MediaPackageParser.getAsXml(((MediaPackage) restService.createMediaPackage().getEntity())));
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
   }
 
   @Test
   public void testAddMediaPackageCatalog() throws Exception {
     Response response = restService.addMediaPackageCatalog("http://foo/dc.xml", "dublincore/episode", null,
             MediaPackageParser.getAsXml(((MediaPackage) restService.createMediaPackage().getEntity())));
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
   }
 
   @Test
   public void testAddMediaPackageAttachment() throws Exception {
     Response response = restService.addMediaPackageAttachment("http://foo/cover.png", "image/cover", null,
             MediaPackageParser.getAsXml(((MediaPackage) restService.createMediaPackage().getEntity())));
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
   }
 
   @Test
   public void testAddMediaPackageAttachmentFromRequest() throws Exception {
     // Upload the mediapackage with its new element
     Response postResponse = restService.addMediaPackageAttachment(newMockRequest());
-    Assert.assertEquals(Status.OK.getStatusCode(), postResponse.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), postResponse.getStatus());
   }
 
   @Test
   public void testAddMediaPackageCatalogFromRequest() throws Exception {
     // Upload the mediapackage with its new element
     Response postResponse = restService.addMediaPackageCatalog(newMockRequest());
-    Assert.assertEquals(Status.OK.getStatusCode(), postResponse.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), postResponse.getStatus());
   }
 
   @Test
   public void testAddMediaPackageTrackFromRequest() throws Exception {
     // Upload the mediapackage with its new element
     Response postResponse = restService.addMediaPackageTrack(newMockRequest());
-    Assert.assertEquals(Status.OK.getStatusCode(), postResponse.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), postResponse.getStatus());
   }
 
   @Test
@@ -475,10 +479,10 @@ public class IngestRestServiceTest {
 
     Response response = restService.addMediaPackagePartialTrack("http://foo/av.mov", "presenter/source+partial", 1000L,
             mediaPackage);
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
 
     response = restService.addMediaPackagePartialTrack(newPartialMockRequest());
-    Assert.assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    Assertions.assertEquals(Status.OK.getStatusCode(), response.getStatus());
   }
 
   @Test
@@ -504,6 +508,157 @@ public class IngestRestServiceTest {
     response = restService.addMediaPackageTrack(request);
     assertEquals(Status.OK.getStatusCode(), response.getStatus());
     EasyMock.verify(ingestService);
+  }
+
+  @Test
+  public void testAddDCCatalogAsMultipartPreservesPlusCharacters() throws Exception {
+    // '+' in a multipart/form-data field value must not be turned into a space: unlike
+    // application/x-www-form-urlencoded, multipart/form-data has no such convention (see #2777).
+    Capture<MediaPackageElementFlavor> flavorCapture = EasyMock.newCapture();
+    Capture<InputStream> catalogCapture = EasyMock.newCapture();
+    IngestService ingestService = EasyMock.createNiceMock(IngestService.class);
+    EasyMock.expect(ingestService.addCatalog(EasyMock.capture(catalogCapture), (String) EasyMock.anyObject(),
+            EasyMock.capture(flavorCapture), (MediaPackage) EasyMock.anyObject()))
+            .andReturn(MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew());
+    EasyMock.replay(ingestService);
+    restService.setIngestService(ingestService);
+
+    String dublinCore = "<dublincore xmlns=\"http://purl.org/dc/terms/\"><title>A+B Lecture</title></dublincore>";
+    Response response = restService.addDCCatalogAsMultipart(
+            newDCCatalogMultipartRequest("metadata/episode+extra", dublinCore));
+
+    assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    assertEquals("metadata/episode+extra", flavorCapture.getValue().toString());
+    assertEquals(dublinCore, IOUtils.toString(catalogCapture.getValue(), "UTF-8"));
+  }
+
+  @Test
+  public void testDiscardMediaPackageAsMultipartPreservesPlusCharacters() throws Exception {
+    Capture<MediaPackage> mediaPackageCapture = EasyMock.newCapture();
+    IngestService ingestService = EasyMock.createNiceMock(IngestService.class);
+    ingestService.discardMediaPackage(EasyMock.capture(mediaPackageCapture));
+    EasyMock.expectLastCall().once();
+    EasyMock.replay(ingestService);
+    restService.setIngestService(ingestService);
+
+    MediaPackage mp = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew();
+    mp.setTitle("A+B Lecture");
+    StringBuilder requestBody = new StringBuilder();
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"mediaPackage\"\r\n");
+    requestBody.append("\r\n");
+    requestBody.append(MediaPackageParser.getAsXml(mp));
+    requestBody.append("\r\n");
+    requestBody.append("-----1234");
+    MockHttpServletRequest request = new MockHttpServletRequest(requestBody.toString().getBytes("UTF-8"),
+            "multipart/form-data; boundary=---1234");
+
+    Response response = restService.discardMediaPackageAsMultipart(request);
+
+    assertEquals(Status.OK.getStatusCode(), response.getStatus());
+    assertEquals("A+B Lecture", mediaPackageCapture.getValue().getTitle());
+  }
+
+  private MockHttpServletRequest newDCCatalogMultipartRequest(String flavor, String dublinCore) throws Exception {
+    MediaPackage mp = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew();
+    StringBuilder requestBody = new StringBuilder();
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"mediaPackage\"\r\n");
+    requestBody.append("\r\n");
+    requestBody.append(MediaPackageParser.getAsXml(mp));
+    requestBody.append("\r\n");
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"dublinCore\"\r\n");
+    requestBody.append("\r\n");
+    requestBody.append(dublinCore);
+    requestBody.append("\r\n");
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"flavor\"\r\n");
+    requestBody.append("\r\n");
+    requestBody.append(flavor);
+    requestBody.append("\r\n");
+    requestBody.append("-----1234");
+    return new MockHttpServletRequest(requestBody.toString().getBytes("UTF-8"),
+            "multipart/form-data; boundary=---1234");
+  }
+
+  @Test
+  public void testAddMediaPackageRejectsUnparsableDate() throws Exception {
+    // An unparsable date used to be accepted here and only blow up much later during indexing, surfacing as a 500.
+    // The validation has to reject it up front, before the catalog is built.
+    Response response = restService.addMediaPackage(newMockRequestWithDate("created", "banana"), null);
+    Assertions.assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+  }
+
+  @Test
+  public void testAddMediaPackageDoesNotValidateTemporalAsDate() throws Exception {
+    // "temporal" carries a DCMI period rather than a plain date, so it must not be rejected as an unparsable date.
+    // This request does not reach a 200 because the shared mock has no DublinCoreCatalogService, but it must not
+    // fail with 400 either - that would mean legitimate scheduled recordings were being turned away.
+    String period = "start=2024-01-01T00:00:00Z; end=2024-01-01T01:00:00Z; scheme=W3C-DTF;";
+    Response response = restService.addMediaPackage(newMockRequestWithDate("temporal", period), null);
+    Assertions.assertNotEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+  }
+
+  @Test
+  public void testAddMediaPackageTrackFromUnfetchableUrlIsBadRequest() throws Exception {
+    restService.setIngestService(unfetchableIngestService());
+    String mpx = MediaPackageParser.getAsXml(MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder()
+            .createNew());
+    Response response = restService.addMediaPackageTrack("https://example.org/av.mov", "presenter/source", null, mpx);
+    Assertions.assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+    Assertions.assertTrue(((String) response.getEntity()).contains("https://example.org/av.mov"));
+  }
+
+  @Test
+  public void testAddMediaPackageWithUnfetchableMediaUriIsBadRequest() throws Exception {
+    restService.setIngestService(unfetchableIngestService());
+    StringBuilder requestBody = new StringBuilder();
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"flavor\"\r\n");
+    requestBody.append("\r\npresenter/source\r\n");
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"mediaUri\"\r\n");
+    requestBody.append("\r\nhttps://example.org/av.mov\r\n");
+    requestBody.append("-----1234");
+    HttpServletRequest request = new MockHttpServletRequest(requestBody.toString().getBytes("UTF-8"),
+            "multipart/form-data; boundary=---1234");
+
+    Response response = restService.addMediaPackage(request, null);
+    Assertions.assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+    Assertions.assertTrue(((String) response.getEntity()).contains("https://example.org/av.mov"));
+  }
+
+  /** An ingest service which is unable to fetch any track from a URL */
+  private IngestService unfetchableIngestService() throws Exception {
+    IngestService ingestService = EasyMock.createNiceMock(IngestService.class);
+    EasyMock.expect(ingestService.createMediaPackage())
+            .andReturn(MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().createNew()).anyTimes();
+    EasyMock.expect(ingestService.addTrack(EasyMock.anyObject(URI.class),
+            EasyMock.anyObject(MediaPackageElementFlavor.class), EasyMock.anyObject(), EasyMock.anyObject()))
+            .andThrow(new MediaFetchException(URI.create("https://example.org/av.mov"), "No route to host", null))
+            .anyTimes();
+    EasyMock.replay(ingestService);
+    return ingestService;
+  }
+
+  private HttpServletRequest newMockRequestWithDate(String field, String value) throws Exception {
+    StringBuilder requestBody = new StringBuilder();
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"flavor\"\r\n");
+    requestBody.append("\r\ntest/flavor\r\n");
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"" + field + "\"\r\n");
+    requestBody.append("\r\n" + value + "\r\n");
+    requestBody.append("-----1234\r\n");
+    requestBody.append("Content-Disposition: form-data; name=\"BODY\"; filename=\"video.mp4\"\r\n");
+    requestBody.append("Content-Type: video/mp4\r\n");
+    requestBody.append("\r\n");
+    requestBody.append("This is the content of the file\n");
+    requestBody.append("\r\n");
+    requestBody.append("-----1234");
+    return new MockHttpServletRequest(requestBody.toString().getBytes("UTF-8"),
+            "multipart/form-data; boundary=---1234");
   }
 
   private HttpServletRequest newMockRequest() throws Exception {

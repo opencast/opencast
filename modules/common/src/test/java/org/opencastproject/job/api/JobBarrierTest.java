@@ -22,13 +22,12 @@
 package org.opencastproject.job.api;
 
 import static org.easymock.EasyMock.createNiceMock;
-import static org.junit.Assert.assertTrue;
-import static org.opencastproject.util.data.Collections.toArray;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 
 import org.easymock.EasyMock;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,11 +68,11 @@ public class JobBarrierTest {
     }).anyTimes();
     EasyMock.replay(sr);
     // wait for all jobs to complete
-    new JobBarrier(null, sr, 10, toArray(Job.class, jobs.values())).waitForJobs();
+    new JobBarrier(null, sr, 10, jobs.values().toArray(Job[]::new)).waitForJobs();
     // check if there are still running jobs
     final boolean noRunningJobs = jobs.values().stream()
         .allMatch(job -> hasJobTerminated(job.getLastReportedStatus()));
-    assertTrue("There are still some jobs running", noRunningJobs);
+    assertTrue(noRunningJobs, "There are still some jobs running");
   }
 
   private static boolean hasJobTerminated(Job.Status status) {

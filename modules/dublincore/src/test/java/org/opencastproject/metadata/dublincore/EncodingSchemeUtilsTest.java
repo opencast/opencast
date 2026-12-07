@@ -19,13 +19,12 @@
  *
  */
 
-
 package org.opencastproject.metadata.dublincore;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.opencastproject.metadata.dublincore.EncodingSchemeUtils.decodeDate;
 import static org.opencastproject.metadata.dublincore.EncodingSchemeUtils.decodeDuration;
 import static org.opencastproject.metadata.dublincore.EncodingSchemeUtils.decodePeriod;
@@ -37,7 +36,7 @@ import static org.opencastproject.metadata.dublincore.TestUtil.createDate;
 import static org.opencastproject.metadata.dublincore.TestUtil.precisionDay;
 import static org.opencastproject.metadata.dublincore.TestUtil.precisionSecond;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -191,7 +190,7 @@ public class EncodingSchemeUtilsTest {
     assertEquals(d2, decodeDuration(encodeDuration(d2).getValue()));
     Long d3 = 234L;
     assertEquals(d3, decodeDuration(encodeDuration(d3).getValue()));
-    assertEquals(new Long(1 * 1000 * 60 * 60 + 10 * 1000 * 60 + 5 * 1000), decodeDuration("01:10:05"));
+    assertEquals(Long.valueOf(1 * 1000 * 60 * 60 + 10 * 1000 * 60 + 5 * 1000), decodeDuration("01:10:05"));
 
     assertEquals(Optional.of(DublinCore.ENC_SCHEME_ISO8601), encodeDuration(d3).getEncodingScheme());
 

@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static org.easymock.EasyMock.createNiceMock;
@@ -32,12 +33,12 @@ import org.opencastproject.workflow.api.WorkflowService;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 
-import org.junit.Ignore;
+import org.junit.jupiter.api.Disabled;
 
 import javax.ws.rs.Path;
 
 @Path("/")
-@Ignore
+@Disabled
 public class TestWorkflowDefinitionsEndpoint extends WorkflowDefinitionsEndpoint {
 
   public TestWorkflowDefinitionsEndpoint() throws Exception {

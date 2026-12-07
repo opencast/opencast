@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static javax.servlet.http.HttpServletResponse.SC_NOT_FOUND;
@@ -40,10 +41,10 @@ import org.opencastproject.playlists.PlaylistEntry;
 import org.opencastproject.playlists.PlaylistRestService;
 import org.opencastproject.playlists.PlaylistService;
 import org.opencastproject.playlists.serialization.JaxbPlaylist;
-import org.opencastproject.rest.RestConstants;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.systems.OpencastConstants;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.RestUtil;
 import org.opencastproject.util.UrlSupport;
 import org.opencastproject.util.data.Tuple;
 import org.opencastproject.util.doc.rest.RestParameter;
@@ -57,7 +58,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
-import org.json.simple.parser.ParseException;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -85,7 +85,7 @@ import javax.ws.rs.QueryParam;
 import javax.ws.rs.core.Response;
 
 @Path("/api/playlists")
-@Produces({ ApiMediaType.JSON, ApiMediaType.VERSION_1_11_0, ApiMediaType.VERSION_1_12_0 })
+@Produces({ ApiMediaType.JSON, ApiMediaType.VERSION_1_11_0, ApiMediaType.VERSION_1_12_0, ApiMediaType.VERSION_1_13_0 })
 @RestService(
     name = "externalapiplaylists",
     title = "External API Playlists Service",
@@ -97,8 +97,7 @@ import javax.ws.rs.core.Response;
     service = PlaylistsEndpoint.class,
     property = {
         "service.description=External API - Playlists Endpoint",
-        "opencast.service.type=org.opencastproject.external.playlists",
-        "opencast.service.path=/api/playlists"
+        "opencast.service.type=org.opencastproject.external.playlists"
     }
 )
 @JaxrsResource
@@ -132,7 +131,7 @@ public class PlaylistsEndpoint {
     logger.info("Activating External API - Playlists Endpoint");
 
     final Tuple<String, String> endpointUrl = getEndpointUrl(cc, OpencastConstants.EXTERNAL_API_URL_ORG_PROPERTY,
-        RestConstants.SERVICE_PATH_PROPERTY);
+            getClass());
     endpointBaseUrl = UrlSupport.concat(endpointUrl.getA(), endpointUrl.getB());
   }
 
@@ -208,14 +207,21 @@ public class PlaylistsEndpoint {
     SortCriterion sortCriterion = new SortCriterion("", SortCriterion.Order.None);
     Optional<String> optSort = Optional.ofNullable(trimToNull(sort));
     if (optSort.isPresent()) {
-      sortCriterion = SortCriterion.parse(optSort.get());
+      try {
+        sortCriterion = SortCriterion.parse(optSort.get());
+      } catch (IllegalArgumentException e) {
+        return RestUtil.R.badRequest(String.format(
+            "Invalid sort parameter '%s': %s. Expected <field>:ASC or <field>:DESC, supported fields: updated",
+            optSort.get(), e.getMessage()));
+      }
 
       switch (sortCriterion.getFieldName()) {
         case "updated":
           break;
         default:
           logger.info("Unknown sort criteria {}", sortCriterion.getFieldName());
-          return Response.serverError().status(Response.Status.BAD_REQUEST).build();
+          return RestUtil.R.badRequest(String.format(
+              "Unknown sort field '%s', supported fields: updated", sortCriterion.getFieldName()));
       }
     }
 
@@ -226,7 +232,7 @@ public class PlaylistsEndpoint {
       playlistsJson.add(playlistToJson(p));
     }
 
-    return Response.ok(playlistsJson.toString(), acceptHeader).build();
+    return ApiResponseBuilder.Json.ok(acceptHeader, playlistsJson);
   }
 
   @POST
@@ -262,7 +268,7 @@ public class PlaylistsEndpoint {
       );
     } catch (UnauthorizedException e) {
       return Response.status(Response.Status.FORBIDDEN).build();
-    } catch (ParseException | IOException | IllegalArgumentException e) {
+    } catch (IOException | IllegalArgumentException e) {
       return Response.status(Response.Status.BAD_REQUEST).build();
     }
   }

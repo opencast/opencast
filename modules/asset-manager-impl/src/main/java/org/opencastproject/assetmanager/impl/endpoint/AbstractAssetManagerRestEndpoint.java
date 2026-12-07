@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.assetmanager.impl.endpoint;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
@@ -43,6 +44,7 @@ import org.opencastproject.assetmanager.api.PropertyId;
 import org.opencastproject.assetmanager.api.Value;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageImpl;
+import org.opencastproject.mediapackage.MediaPackageSupport;
 import org.opencastproject.rest.AbstractJobProducerEndpoint;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.util.Checksum;
@@ -101,37 +103,6 @@ public abstract class AbstractAssetManagerRestEndpoint extends AbstractJobProduc
 
   public abstract AssetManager getAssetManager();
 
-  /**
-   * @deprecated use {@link #snapshot} instead
-   */
-  @POST
-  @Path("add")
-  @RestQuery(
-      name = "add",
-      description = "Adds a media package to the asset manager. This method is deprecated in "
-          + "favor of method POST 'snapshot'.",
-      restParameters = {
-          @RestParameter(
-              name = "mediapackage",
-              isRequired = true,
-              type = Type.TEXT,
-              description = "The media package to add to the search index.")},
-      responses = {
-          @RestResponse(
-              description = "The media package was added, no content to return.",
-              responseCode = SC_NO_CONTENT),
-          @RestResponse(
-              description = "Not allowed to add a media package.",
-              responseCode = SC_FORBIDDEN),
-          @RestResponse(
-              description = "There has been an internal error and the media package could not be added",
-              responseCode = SC_INTERNAL_SERVER_ERROR)},
-      returnDescription = "No content is returned.")
-  @Deprecated
-  public Response add(@FormParam("mediapackage") final MediaPackageImpl mediaPackage) {
-    return snapshot(mediaPackage);
-  }
-
   @POST
   @Path("snapshot")
   @RestQuery(name = "snapshot", description = "Take a versioned snapshot of a media package.",
@@ -153,6 +124,18 @@ public abstract class AbstractAssetManagerRestEndpoint extends AbstractJobProduc
               responseCode = SC_INTERNAL_SERVER_ERROR)},
       returnDescription = "No content is returned.")
   public Response snapshot(@FormParam("mediapackage") final MediaPackageImpl mediaPackage) {
+    if (mediaPackage == null) {
+      return badRequest("Missing mediapackage");
+    }
+    // The form parameter is converted by JAX-RS through MediaPackageImpl.valueOf(String),
+    // which already validates the identifiers; repeat the check here so the endpoint stays
+    // safe even if the conversion path ever changes.
+    try {
+      MediaPackageSupport.checkPathSafety(mediaPackage);
+    } catch (IllegalArgumentException e) {
+      logger.warn("Rejected snapshot: invalid mediapackage identifiers", e);
+      return badRequest("Invalid mediapackage identifiers");
+    }
     try {
       getAssetManager().takeSnapshot(DEFAULT_OWNER, mediaPackage);
       return noContent();
@@ -483,6 +466,11 @@ public abstract class AbstractAssetManagerRestEndpoint extends AbstractJobProduc
       return badRequest();
     }
     for (final Map.Entry<String, String> entry : properties.entrySet()) {
+      // A null value would persist a Property row with every value column null, which then throws on every
+      // later read of that property, so entries without a value are skipped rather than stored.
+      if (entry.getValue() == null) {
+        continue;
+      }
       final PropertyId propertyId = PropertyId.mk(mediaPackageId, WORKFLOW_PROPERTIES_NAMESPACE, entry.getKey());
       final Property property = Property.mk(propertyId, Value.mk(entry.getValue()));
       if (!getAssetManager().setProperty(property)) {

@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.assetmanager.impl.persistence;
 
 import static org.opencastproject.db.Queries.namedQuery;
@@ -44,6 +45,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -121,20 +123,31 @@ public class Database {
 
 
   /**
-   * Claim a new version for media package <code>mpId</code>.
+   * Claim a new version for media package <code>mpId</code>, atomically: concurrent callers are serialized by
+   * the database's own row-level locking.
    */
   public VersionImpl claimVersion(final String mpId) {
-    return db.execTx(em -> {
-      final Optional<VersionClaimDto> lastOpt = VersionClaimDto.findLastQuery(mpId).apply(em);
-      if (lastOpt.isPresent()) {
-        final VersionImpl claim = VersionImpl.next(lastOpt.get().getLastClaimed());
-        VersionClaimDto.updateQuery(mpId, claim.value()).apply(em);
-        return claim;
-      } else {
-        final VersionImpl first = VersionImpl.FIRST;
-        em.persist(VersionClaimDto.mk(mpId, first.value()));
-        return first;
+    return tryClaimByIncrement(mpId).orElseGet(() -> {
+      try {
+        db.execTx(em -> {
+          em.persist(VersionClaimDto.mk(mpId, VersionImpl.FIRST.value()));
+        });
+        return VersionImpl.FIRST;
+      } catch (Exception e) {
+        // Lost the race to create the first row -- another caller got there first. Its row now exists,
+        // so claiming by increment will succeed.
+        return tryClaimByIncrement(mpId)
+                .orElseThrow(() -> new IllegalStateException("Unable to claim a version for media package " + mpId));
       }
+    });
+  }
+
+  private Optional<VersionImpl> tryClaimByIncrement(final String mpId) {
+    return db.execTx(em -> {
+      if (VersionClaimDto.incrementQuery(mpId).apply(em) == 0) {
+        return Optional.empty();
+      }
+      return VersionClaimDto.findLastQuery(mpId).apply(em).map(dto -> new VersionImpl(dto.getLastClaimed()));
     });
   }
 
@@ -559,7 +572,7 @@ public class Database {
     });
   }
 
-  public List<Snapshot> getLatestSnapshotsByMediaPackageIds(Collection mediaPackageIds, String orgId) {
+  public List<Snapshot> getLatestSnapshotsByMediaPackageIds(Collection<String> mediaPackageIds, String orgId) {
     if (mediaPackageIds.isEmpty()) {
       return Collections.emptyList();
     }
@@ -636,10 +649,26 @@ public class Database {
     }
   }
 
+  /**
+   * Converts the snapshot DTOs of a query result to snapshots. A single broken or invalid
+   * snapshot (e.g. one persisted with an unsafe media package identifier by an older version)
+   * must not make the whole result unavailable, so such a snapshot is skipped and an error is
+   * logged.
+   */
   private List<Snapshot> snapshotDtoToSnapshot(List<SnapshotDto> snapshotDtos) {
     return snapshotDtos.stream()
-        .map(s -> s.toSnapshot())
-        .map(s -> httpAssetProvider.prepareForDelivery(s))
+        .map(dto -> {
+          try {
+            return httpAssetProvider.prepareForDelivery(dto.toSnapshot());
+          } catch (Exception e) {
+            logger.error("Could not parse snapshot {} of media package {}, skipping: {}",
+                dto.getVersion(),
+                dto.getMediaPackageId(),
+                e.getMessage());
+            return null;
+          }
+        })
+        .filter(Objects::nonNull)
         .collect(Collectors.toList());
   }
 }

@@ -60,6 +60,7 @@ nav:
       - General: 'develop/setup-opencast-for-develop.md'
       - With Docker: 'develop/development-environment-docker.md'
    - Tips for developing: 'develop/development-tips.md'
+   - Creating a service: 'develop/creating-services.md'
    - Dev ops:
       - Local cluster for testing: 'develop/devops/local-cluster.md'
       - Explore H2 database: 'develop/devops/explore-h2-database.md'
@@ -85,6 +86,7 @@ nav:
       - Base API: 'architecture/api/base-api.md'
       - Agents API: 'architecture/api/agents-api.md'
       - Events API: 'architecture/api/events-api.md'
+      - LifeCycle Management API: 'architecture/api/lifecycle-management-api.md'
       - ListProvider API: 'architecture/api/listprovider-api.md'
       - Playlists API: 'architecture/api/playlists-api.md'
       - Series API: 'architecture/api/series-api.md'
@@ -102,6 +104,7 @@ nav:
    - Scheduler: 'architecture/scheduler.md'
    - Statistics: 'architecture/statistics.md'
    - Stream security: 'architecture/stream-security.md'
+   - Video editor: 'architecture/video-editor.md'
 - Licenses and Legal Matters: 'license.md'
 - Glossary: 'glossary.md'
 

@@ -38,13 +38,14 @@ import org.opencastproject.mediapackage.MediaPackageImpl;
 import org.opencastproject.mediapackage.MediaPackageParser;
 import org.opencastproject.mediapackage.MediaPackageSupport;
 import org.opencastproject.rest.AbstractJobProducerEndpoint;
-import org.opencastproject.rest.RestConstants;
 import org.opencastproject.security.api.Permissions;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.systems.OpencastConstants;
+import org.opencastproject.util.GsonUtil;
 import org.opencastproject.util.LocalHashMap;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.RestUtil;
 import org.opencastproject.util.UrlSupport;
 import org.opencastproject.util.doc.rest.RestParameter;
 import org.opencastproject.util.doc.rest.RestParameter.Type;
@@ -70,11 +71,11 @@ import org.opencastproject.workflow.impl.WorkflowServiceImpl.HandlerRegistration
 import org.opencastproject.workspace.api.Workspace;
 
 import com.google.common.util.concurrent.Striped;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -126,7 +127,6 @@ import javax.ws.rs.core.Response.Status;
     property = {
         "service.description=Workflow REST Endpoint",
         "opencast.service.type=org.opencastproject.workflow",
-        "opencast.service.path=/workflow",
         "opencast.service.jobproducer=true"
     }
 )
@@ -208,7 +208,7 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
       } else {
         serverUrl = ccServerUrl;
       }
-      serviceUrl = (String) cc.getProperties().get(RestConstants.SERVICE_PATH_PROPERTY);
+      serviceUrl = RestUtil.getServicePath(getClass());
     }
   }
 
@@ -326,7 +326,7 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
               type = STRING)
       },
       responses = {
-      @RestResponse(responseCode = SC_OK, description = "The workflow configuration panel.")
+          @RestResponse(responseCode = SC_OK, description = "The workflow configuration panel.")
       }
   )
   public Response getConfigurationPanel(@QueryParam("definitionId") String definitionId)
@@ -363,21 +363,26 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
   }
 
   @GET
-  @Produces(MediaType.APPLICATION_JSON)
-  @Path("mediaPackage/{id}/instances.json")
+  @Produces({ MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML })
+  @Path("mediaPackage/{id}/instances.{format:xml|json}")
   @RestQuery(name = "workflowsofmediapackage",
       description = "Returns the workflows for a media package",
-      returnDescription = "Returns the workflows that are associated with the media package as JSON.",
+      returnDescription = "Returns the workflows that are associated with the media package.",
       pathParameters = {
-          @RestParameter(name = "id", isRequired = true, description = "The media package identifier", type = STRING)
+          @RestParameter(name = "id", isRequired = true, description = "The media package identifier", type = STRING),
+          @RestParameter(name = "format", isRequired = true, type = STRING,
+              description = "The output format (json or xml) of the response body.")
       },
       responses = {
-          @RestResponse(responseCode = SC_OK, description = "Returns the workflows for a media package.")
+          @RestResponse(responseCode = SC_OK, description = "Returns the workflows for a media package."),
+          @RestResponse(responseCode = SC_FORBIDDEN, description = "Not authorized to access the workflows.")
       }
   )
-  public Response getWorkflowsOfMediaPackage(@PathParam("id") String mediaPackageId) {
+  public Response getWorkflowsOfMediaPackage(@PathParam("id") String mediaPackageId,
+      @PathParam("format") String format) {
     try {
-      return Response.ok(new WorkflowSetImpl(service.getWorkflowInstancesByMediaPackage(mediaPackageId))).build();
+      return Response.ok(new WorkflowSetImpl(service.getWorkflowInstancesByMediaPackage(mediaPackageId)))
+          .type(toMediaType(format)).build();
     } catch (UnauthorizedException e) {
       return Response.status(Status.FORBIDDEN).build();
     } catch (WorkflowDatabaseException e) {
@@ -386,31 +391,56 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
   }
 
   @GET
-  @Produces(MediaType.APPLICATION_JSON)
-  @Path("mediaPackage/{id}/currentInstance.json")
+  @Produces({ MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML })
+  @Path("mediaPackage/{id}/currentInstance.{format:xml|json}")
   @RestQuery(name = "currentworkflowofmediapackage",
       description = "Returns the current workflow for a media package",
-      returnDescription = "Returns the currentworkflow that are associated with the media package as JSON.",
+      returnDescription = "Returns the current workflow that is associated with the media package.",
       pathParameters = {
-          @RestParameter(name = "id", isRequired = true, description = "The media package identifier", type = STRING) },
+          @RestParameter(name = "id", isRequired = true, description = "The media package identifier", type = STRING),
+          @RestParameter(name = "format", isRequired = true, type = STRING,
+              description = "The output format (json or xml) of the response body.")
+      },
+      restParameters = {
+          @RestParameter(name = "action", isRequired = false, type = STRING, defaultValue = "read",
+              description = "The permission the user needs on the workflow: read, write or contribute")
+      },
       responses = {
           @RestResponse(responseCode = SC_OK, description = "Returns the workflows for a media package."),
+          @RestResponse(responseCode = SC_BAD_REQUEST, description = "Unknown action."),
+          @RestResponse(responseCode = SC_FORBIDDEN, description = "Not authorized to access the workflow."),
           @RestResponse(responseCode = SC_NOT_FOUND, description = "Current workflow not found.")
       }
   )
-  public Response getRunningWorkflowOfMediaPackage(@PathParam("id") String mediaPackageId) {
+  public Response getRunningWorkflowOfMediaPackage(@PathParam("id") String mediaPackageId,
+      @PathParam("format") String format, @QueryParam("action") String action) {
+    final Permissions.Action requiredAction;
     try {
-      Optional<WorkflowInstance> optWorkflowInstance = service.
-              getRunningWorkflowInstanceByMediaPackage(mediaPackageId, Permissions.Action.READ.toString());
+      requiredAction = StringUtils.isBlank(action)
+          ? Permissions.Action.READ
+          : Permissions.Action.getEnum(action.trim());
+    } catch (IllegalArgumentException e) {
+      return Response.status(Status.BAD_REQUEST).build();
+    }
+    try {
+      Optional<WorkflowInstance> optWorkflowInstance = service
+          .getRunningWorkflowInstanceByMediaPackage(mediaPackageId, requiredAction.toString());
       if (optWorkflowInstance.isPresent()) {
-        return Response.ok(new JaxbWorkflowInstance(optWorkflowInstance.get())).build();
+        return Response.ok(new JaxbWorkflowInstance(optWorkflowInstance.get())).type(toMediaType(format)).build();
       } else {
-        return Response.status(Response.Status.NOT_FOUND).build();
+        return Response.status(Status.NOT_FOUND).build();
       }
 
-    } catch (WorkflowException | UnauthorizedException e) {
+    } catch (UnauthorizedException e) {
+      return Response.status(Status.FORBIDDEN).build();
+    } catch (WorkflowException e) {
       throw new WebApplicationException(Status.INTERNAL_SERVER_ERROR);
     }
+  }
+
+  /** The media type of a response in the given format, which is either "json" or "xml" */
+  private static String toMediaType(String format) {
+    return "json".equals(format) ? MediaType.APPLICATION_JSON : MediaType.APPLICATION_XML;
   }
 
   @GET
@@ -421,10 +451,10 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
       returnDescription = "Returns if there are currently workflow(s) running that were started by the given user "
               + "as a boolean.",
       pathParameters = {
-              @RestParameter(name = "id", isRequired = true, description = "The user identifier", type = STRING)
+          @RestParameter(name = "id", isRequired = true, description = "The user identifier", type = STRING)
       },
       responses = {
-              @RestResponse(responseCode = SC_OK, description = "Whether there are active workflow for the user.")
+          @RestResponse(responseCode = SC_OK, description = "Whether there are active workflow for the user.")
       }
   )
   public Response userHasActiveWorkflows(@PathParam("id") String userId) {
@@ -490,7 +520,9 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
           @RestParameter(name = "parent", isRequired = false, description = "An optional parent workflow instance "
               + "identifier", type = STRING),
           @RestParameter(name = "properties", isRequired = false, description = "An optional set of key=value\\n "
-              + "properties", type = TEXT) }, responses = {
+              + "properties", type = TEXT)
+      },
+      responses = {
           @RestResponse(responseCode = SC_OK, description = "An XML representation of the new workflow instance."),
           @RestResponse(responseCode = SC_UNAUTHORIZED, description = "You do not have permission to resume. Maybe you "
               + "need to authenticate."),
@@ -502,6 +534,14 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
           @FormParam("properties") LocalHashMap localMap) {
     if (mp == null || StringUtils.isBlank(workflowDefinitionXmlOrId)) {
       throw new WebApplicationException(Status.BAD_REQUEST);
+    }
+    // The media package form parameter is converted by JAX-RS through
+    // MediaPackageImpl.valueOf(String), which already validates the identifiers; repeat the
+    // check here so the endpoint stays safe even if the conversion path ever changes.
+    try {
+      MediaPackageSupport.checkPathSafety(mp);
+    } catch (IllegalArgumentException e) {
+      throw new WebApplicationException(e, Status.BAD_REQUEST);
     }
 
     WorkflowDefinition workflowDefinition;
@@ -771,20 +811,19 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
       }
   )
   public Response getOperationHandlers() {
-    JSONArray jsonArray = new JSONArray();
+    JsonArray jsonArray = new JsonArray();
     for (HandlerRegistration reg : ((WorkflowServiceImpl) service).getRegisteredHandlers()) {
       WorkflowOperationHandler handler = reg.getHandler();
-      JSONObject jsonHandler = new JSONObject();
-      jsonHandler.put("id", handler.getId());
-      jsonHandler.put("description", handler.getDescription());
+      JsonObject jsonHandler = new JsonObject();
+      jsonHandler.addProperty("id", handler.getId());
+      jsonHandler.addProperty("description", handler.getDescription());
       jsonArray.add(jsonHandler);
     }
-    return Response.ok(jsonArray.toJSONString()).header("Content-Type", MediaType.APPLICATION_JSON).build();
+    return Response.ok(jsonArray.toString()).header("Content-Type", MediaType.APPLICATION_JSON).build();
   }
 
   @GET
   @Path("statemappings.json")
-  @SuppressWarnings("unchecked")
   @RestQuery(name = "statemappings",
       description = "Get all workflow state mappings",
       returnDescription = "A JSON representation of the workflow state mappings.",
@@ -793,7 +832,7 @@ public class WorkflowRestService extends AbstractJobProducerEndpoint {
       }
   )
   public Response getStateMappings() {
-    return Response.ok(new JSONObject(service.getWorkflowStateMappings()).toJSONString())
+    return Response.ok(GsonUtil.gson().toJson(service.getWorkflowStateMappings()))
         .header("Content-Type", MediaType.APPLICATION_JSON).build();
   }
 

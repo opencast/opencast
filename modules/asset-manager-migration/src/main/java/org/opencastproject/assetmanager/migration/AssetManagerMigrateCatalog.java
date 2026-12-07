@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.assetmanager.migration;
 
 
@@ -55,7 +56,7 @@ import javax.persistence.EntityManagerFactory;
 
 @Component(
     property = {
-      "service.description=Opencast Asset Manager Catalog Migrator"
+        "service.description=Opencast Asset Manager Catalog Migrator"
     },
     immediate = true,
     service = { AssetManagerMigrateCatalog.class }

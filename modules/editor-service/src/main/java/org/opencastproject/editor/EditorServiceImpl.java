@@ -35,12 +35,10 @@ import org.opencastproject.editor.api.EditorServiceException;
 import org.opencastproject.editor.api.ErrorStatus;
 import org.opencastproject.editor.api.LockData;
 import org.opencastproject.editor.api.SegmentData;
+import org.opencastproject.editor.api.ThumbnailTime;
 import org.opencastproject.editor.api.TrackData;
 import org.opencastproject.editor.api.TrackSubData;
 import org.opencastproject.editor.api.WorkflowData;
-import org.opencastproject.elasticsearch.api.SearchIndexException;
-import org.opencastproject.elasticsearch.index.ElasticsearchIndex;
-import org.opencastproject.elasticsearch.index.objects.event.Event;
 import org.opencastproject.index.service.api.IndexService;
 import org.opencastproject.index.service.exception.IndexServiceException;
 import org.opencastproject.index.service.impl.util.EventUtils;
@@ -58,15 +56,18 @@ import org.opencastproject.metadata.dublincore.DublinCoreMetadataCollection;
 import org.opencastproject.metadata.dublincore.EventCatalogUIAdapter;
 import org.opencastproject.metadata.dublincore.MetadataJson;
 import org.opencastproject.metadata.dublincore.MetadataList;
+import org.opencastproject.opensearch.api.SearchIndexException;
+import org.opencastproject.opensearch.index.OpenSearchIndex;
+import org.opencastproject.opensearch.index.objects.event.Event;
 import org.opencastproject.security.api.AuthorizationService;
 import org.opencastproject.security.api.Organization;
-import org.opencastproject.security.api.SecurityConstants;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.security.api.User;
 import org.opencastproject.security.urlsigning.exception.UrlSigningException;
 import org.opencastproject.security.urlsigning.service.UrlSigningService;
 import org.opencastproject.security.urlsigning.utils.UrlSigningServiceOsgiUtil;
+import org.opencastproject.security.util.SecurityUtil;
 import org.opencastproject.smil.api.SmilException;
 import org.opencastproject.smil.api.SmilResponse;
 import org.opencastproject.smil.api.SmilService;
@@ -81,7 +82,6 @@ import org.opencastproject.util.data.Tuple;
 import org.opencastproject.workflow.api.ConfiguredWorkflow;
 import org.opencastproject.workflow.api.WorkflowDatabaseException;
 import org.opencastproject.workflow.api.WorkflowDefinition;
-import org.opencastproject.workflow.api.WorkflowInstance;
 import org.opencastproject.workflow.api.WorkflowService;
 import org.opencastproject.workflow.api.WorkflowUtil;
 import org.opencastproject.workflow.handler.distribution.InternalPublicationChannel;
@@ -115,7 +115,6 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -170,7 +169,7 @@ public class EditorServiceImpl implements EditorService {
   private String waveformSubtype;
   private String thumbnailSubType;
   private MediaPackageElementFlavor smilSilenceFlavor;
-  private ElasticsearchIndex searchIndex;
+  private OpenSearchIndex searchIndex;
   private MediaPackageElementFlavor captionsFlavor;
   private MediaPackageElementFlavor chapterFlavor;
   private String thumbnailWfProperty;
@@ -247,8 +246,8 @@ public class EditorServiceImpl implements EditorService {
   }
 
   @Reference
-  public void setElasticsearchIndex(ElasticsearchIndex elasticsearchIndex) {
-    this.searchIndex = elasticsearchIndex;
+  public void setOpenSearchIndex(OpenSearchIndex opensearchIndex) {
+    this.searchIndex = opensearchIndex;
   }
 
   @Reference
@@ -295,12 +294,7 @@ public class EditorServiceImpl implements EditorService {
 
   @Activate
   @Modified
-  public void activate(ComponentContext cc) {
-    Dictionary<String, Object> properties = cc.getProperties();
-    if (properties == null) {
-      return;
-    }
-
+  public void activate(ComponentContext cc, Map<String, Object> properties) {
     expireSeconds =  UrlSigningServiceOsgiUtil.getUpdatedSigningExpiration(properties, this.getClass().getSimpleName());
     signWithClientIP = UrlSigningServiceOsgiUtil.getUpdatedSignWithClientIP(properties,this.getClass().getSimpleName());
     // Preview tag
@@ -317,7 +311,7 @@ public class EditorServiceImpl implements EditorService {
 
     // SMIL catalog flavor
     smilCatalogFlavor = MediaPackageElementFlavor.parseFlavor(
-            StringUtils.defaultString((String) properties.get(OPT_SMIL_CATALOG_FLAVOR), DEFAULT_SMIL_CATALOG_FLAVOR));
+            Objects.toString(properties.get(OPT_SMIL_CATALOG_FLAVOR), DEFAULT_SMIL_CATALOG_FLAVOR));
     logger.debug("Smil catalog flavor configuration set to '{}'", smilCatalogFlavor);
 
     // SMIL catalog tags
@@ -330,7 +324,7 @@ public class EditorServiceImpl implements EditorService {
 
     // SMIL silence flavor
     smilSilenceFlavor = MediaPackageElementFlavor.parseFlavor(
-            StringUtils.defaultString((String) properties.get(OPT_SMIL_SILENCE_FLAVOR), DEFAULT_SMIL_SILENCE_FLAVOR));
+            Objects.toString(properties.get(OPT_SMIL_SILENCE_FLAVOR), DEFAULT_SMIL_SILENCE_FLAVOR));
     logger.debug("Smil silence flavor configuration set to '{}'", smilSilenceFlavor);
 
     // Preview Video subtype
@@ -340,12 +334,12 @@ public class EditorServiceImpl implements EditorService {
 
     // Flavor for captions
     captionsFlavor = MediaPackageElementFlavor.parseFlavor(
-            StringUtils.defaultString((String) properties.get(OPT_CAPTIONS_FLAVOR), DEFAULT_CAPTIONS_FLAVOR));
+            Objects.toString(properties.get(OPT_CAPTIONS_FLAVOR), DEFAULT_CAPTIONS_FLAVOR));
     logger.debug("Caption flavor set to '{}'", captionsFlavor);
 
     // Flavor for chapters
     chapterFlavor = MediaPackageElementFlavor.parseFlavor(
-        StringUtils.defaultString((String) properties.get(OPT_CHAPTER_FLAVOR), DEFAULT_CHAPTER_FLAVOR));
+        Objects.toString(properties.get(OPT_CHAPTER_FLAVOR), DEFAULT_CHAPTER_FLAVOR));
     logger.debug("Chapter flavor set to '{}'", chapterFlavor);
 
     thumbnailSubType =  Objects.toString(properties.get(OPT_THUMBNAILSUBTYPE), DEFAULT_THUMBNAIL_SUBTYPE);
@@ -637,6 +631,28 @@ public class EditorServiceImpl implements EditorService {
       MediaPackageElementFlavor flavor = new MediaPackageElementFlavor(track.getFlavor().getType(),
               getThumbnailSubtype());
       String uri = track.getThumbnailURI();
+
+      // If thumbnail times, add workflow properties and be done
+      var time = track.getThumbnailTime();
+      if (time != null) {
+        // Remove old thumbnails
+        Arrays.stream(mediaPackage.getElementsByFlavor(flavor)).forEach(mediaPackage::remove);
+
+        WorkflowPropertiesUtil
+            .storeProperty(assetManager, mediaPackage,
+                flavor.getType() + "_thumbnail_time_set", "true");
+        WorkflowPropertiesUtil
+            .storeProperty(assetManager, mediaPackage,
+                flavor.getType() + "_thumbnail_time_time", time.getTime());
+        WorkflowPropertiesUtil
+            .storeProperty(assetManager, mediaPackage,
+                flavor.getType() + "_thumbnail_time_flavor", time.getFlavorType() + "/source");
+        continue;
+      } else {
+        WorkflowPropertiesUtil
+            .storeProperty(assetManager, mediaPackage,
+                flavor.getType() + "_thumbnail_time_set", "false");
+      }
 
       // If no uri, what do?
       if (uri == null || uri.isEmpty()) {
@@ -979,6 +995,25 @@ public class EditorServiceImpl implements EditorService {
             .map(property -> tuple(property.getA()[1], property.getA()[2]))
             .collect(Collectors.toSet());
 
+    Map<String, ThumbnailTime> thumbnailTimes = new HashMap<>();
+    latestWfProperties.forEach((key, value) -> {
+      String[] parts = key.split("_");
+      if (parts.length == 4
+          && "thumbnail".equals(parts[1])
+          && "time".equals(parts[2])
+          && ("time".equals(parts[3]) || "flavor".equals(parts[3]))
+      ) {
+
+        ThumbnailTime tt = thumbnailTimes.computeIfAbsent(parts[0], k -> new ThumbnailTime());
+
+        if (parts.length == 4 && "time".equals(parts[3])) {
+          tt.setTime(value);
+        } else if (parts.length == 4 && "flavor".equals(parts[3])) {
+          tt.setFlavorType(value.split("/")[0]);
+        }
+      }
+    });
+
     List<Track> trackList = Arrays.stream(internalPub.getTracks()).filter(this::elementHasPreviewTag)
             .collect(Collectors.toList());
     if (trackList.isEmpty()) {
@@ -1060,7 +1095,7 @@ public class EditorServiceImpl implements EditorService {
       }
 
       return new TrackData(track.getFlavor().getType(), track.getFlavor().getSubtype(), audio, video, uri,
-          track.getIdentifier(), thumbnailURI, priority);
+          track.getIdentifier(), thumbnailURI, priority, thumbnailTimes.get(track.getFlavor().getType()));
     }).collect(Collectors.toList());
 
     List<String> waveformList = Arrays.stream(internalPub.getAttachments())
@@ -1079,15 +1114,13 @@ public class EditorServiceImpl implements EditorService {
   private boolean isAdmin() {
     final User currentUser = securityService.getUser();
 
-    // Global admin
-    if (currentUser.hasRole(SecurityConstants.GLOBAL_ADMIN_ROLE)) {
+    if (SecurityUtil.isGlobalAdmin(currentUser)) {
       return true;
     }
 
-    // Organization admin
     final Organization currentOrg = securityService.getOrganization();
     return currentUser.getOrganization().getId().equals(currentOrg.getId())
-            && currentUser.hasRole(currentOrg.getAdminRole());
+            && SecurityUtil.isOrganizationAdmin(currentUser, currentOrg);
   }
 
   private MediaPackage getMediaPackage(Event event) throws EditorServiceException {
@@ -1185,22 +1218,17 @@ public class EditorServiceImpl implements EditorService {
     }
 
     try {
+      index.updateMediaPackageMetadata(mediaPackage, editingData.getMetadataJSON());
+    } catch (IllegalArgumentException e) {
+      errorExit("Event metadata can't be updated.", mediaPackageId, ErrorStatus.METADATA_UPDATE_FAIL, e);
+    }
+
+    try {
       assetManager.takeSnapshot(mediaPackage);
     } catch (AssetManagerException e) {
       logger.error("Error while adding the updated media package ({}) to the archive",
               mediaPackage.getIdentifier(), e);
       throw new IOException(e);
-    }
-
-    // Update Metadata
-    try {
-      index.updateAllEventMetadata(mediaPackageId, editingData.getMetadataJSON(), searchIndex);
-    } catch (SearchIndexException | IndexServiceException | IllegalArgumentException e) {
-      errorExit("Event metadata can't be updated.", mediaPackageId, ErrorStatus.METADATA_UPDATE_FAIL, e);
-    } catch (NotFoundException e) {
-      errorExit("Event not found.", mediaPackageId, ErrorStatus.MEDIAPACKAGE_NOT_FOUND, e);
-    } catch (UnauthorizedException e) {
-      errorExit("Not authorized to update event metadata .", mediaPackageId, ErrorStatus.NOT_AUTHORIZED, e);
     }
 
     if (editingData.getPostProcessingWorkflow() != null) {
@@ -1242,7 +1270,7 @@ public class EditorServiceImpl implements EditorService {
     metadataList.add(index.getCommonEventCatalogUIAdapter(), metadataCollection);
 
     final String wfState = event.getWorkflowState();
-    if (wfState != null && WorkflowUtil.isActive(WorkflowInstance.WorkflowState.valueOf(wfState))) {
+    if (wfState != null && WorkflowUtil.isActive(wfState)) {
       metadataList.setLocked(MetadataList.Locked.WORKFLOW_RUNNING);
     }
 

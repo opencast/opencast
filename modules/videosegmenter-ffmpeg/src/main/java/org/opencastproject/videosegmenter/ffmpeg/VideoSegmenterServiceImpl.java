@@ -55,9 +55,10 @@ import org.opencastproject.workspace.api.Workspace;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.osgi.service.cm.ConfigurationException;
-import org.osgi.service.cm.ManagedService;
 import org.osgi.service.component.ComponentContext;
+import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,9 +73,9 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Dictionary;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -92,13 +93,13 @@ import java.util.stream.Collectors;
  */
 @Component(
     immediate = true,
-    service = { VideoSegmenterService.class,ManagedService.class },
+    service = { VideoSegmenterService.class },
     property = {
         "service.description=VideoSegmenter Service"
     }
 )
 public class VideoSegmenterServiceImpl extends AbstractJobProducer implements
-    VideoSegmenterService, ManagedService {
+    VideoSegmenterService {
 
   /** Resulting collection in the working file repository */
   public static final String COLLECTION_ID = "videosegments";
@@ -106,13 +107,13 @@ public class VideoSegmenterServiceImpl extends AbstractJobProducer implements
   /** List of available operations on jobs */
   private enum Operation {
     Segment
-  };
+  }
 
-  private class Chapter {
+  private final class Chapter {
     protected double start;
     protected double end;
     protected Optional<String> title;
-  };
+  }
 
   /** Path to the executable */
   protected String binary;
@@ -249,25 +250,30 @@ public class VideoSegmenterServiceImpl extends AbstractJobProducer implements
     this.binary = FFMPEG_BINARY_DEFAULT;
   }
 
-  @Override
-  public void activate(ComponentContext cc) {
+  @Activate
+  public void activate(ComponentContext cc, Map<String, Object> properties) {
     super.activate(cc);
     /* Configure segmenter */
     final String path = cc.getBundleContext().getProperty(FFMPEG_BINARY_CONFIG);
     this.binary = path == null ? FFMPEG_BINARY_DEFAULT : path;
-    logger.debug("Configuration {}: {}", FFMPEG_BINARY_CONFIG, FFMPEG_BINARY_DEFAULT);
+    logger.debug("Configuration {}: {}", FFMPEG_BINARY_CONFIG, this.binary);
+    try {
+      updated(properties);
+    } catch (ConfigurationException e) {
+      logger.error("Failed to apply the configuration", e);
+    }
   }
 
   /**
-   * {@inheritDoc}
+   * OSGi callback when the configuration is updated.
    *
-   * @see org.osgi.service.cm.ManagedService#updated(java.util.Dictionary)
+   * @param properties
+   *          the configuration properties
+   * @throws ConfigurationException
+   *           if the configuration is invalid
    */
-  @Override
-  public void updated(Dictionary<String, ?> properties) throws ConfigurationException {
-    if (properties == null) {
-      return;
-    }
+  @Modified
+  public void updated(Map<String, Object> properties) throws ConfigurationException {
     logger.debug("Configuring the videosegmenter");
 
     // Stability threshold
@@ -814,13 +820,18 @@ public class VideoSegmenterServiceImpl extends AbstractJobProducer implements
       // calculate errors for "normal" and filtered segmentation
       // and compare them to find better optimization.
       // "normal"
-      OptimizationStep currentStep = new OptimizationStep(changesThresholdLocal, segments.size(), prefNumberLocal,
-              mpeg7, segments);
+      OptimizationStep currentStep = new OptimizationStep(
+          changesThresholdLocal,
+          segments.size(),
+          prefNumberLocal,
+          mpeg7, segments);
       // filtered
       LinkedList<Segment> segmentsNew = new LinkedList<Segment>();
       OptimizationStep currentStepFiltered = new OptimizationStep(
-              changesThresholdLocal, 0,
-              prefNumberLocal, filterSegmentation(segments, track, segmentsNew, stabilityThreshold * 1000), segments);
+          changesThresholdLocal,
+          0,
+          prefNumberLocal,
+          filterSegmentation(segments, track, segmentsNew, stabilityThreshold * 1000), segments);
       currentStepFiltered.setSegmentNumAndRecalcErrors(segmentsNew.size());
 
       logger.info("Segmentation yields {} segments after filtering", segmentsNew.size());
@@ -969,8 +980,13 @@ public class VideoSegmenterServiceImpl extends AbstractJobProducer implements
 
     // if no reasonable segmentation could be found, instead return a uniform segmentation
     if (tmpSegments.size() < absoluteMinLocal || tmpSegments.size() > absoluteMaxLocal) {
-      mpeg7 = uniformSegmentation(track, tmpSegments, prefNumberLocal);
+      //NB: run these log lines first!  The uniformSegmentation below *overwrites* tmpSegments!
       logger.info("Since no reasonable segmentation could be found, a uniform segmentation was created");
+      logger.debug("{}, too few segments? {}, {} < {}",
+          track.getIdentifier(), tmpSegments.size() < absoluteMinLocal, tmpSegments.size(), absoluteMinLocal);
+      logger.debug("{} too many segments? {}, {} > {}",
+          track.getIdentifier(), tmpSegments.size() > absoluteMaxLocal, tmpSegments.size(), absoluteMaxLocal);
+      mpeg7 = uniformSegmentation(track, tmpSegments, prefNumberLocal);
     }
 
     return mpeg7;
@@ -1056,7 +1072,8 @@ public class VideoSegmenterServiceImpl extends AbstractJobProducer implements
               .createSegment("segment-" + segmentcount);
           segment.setMediaTime(new MediaRelTimeImpl(starttime,
               endtime - starttime));
-          logger.debug("Created segment {} at start time {} with duration {}", segmentcount, starttime, endtime);
+          logger.debug("Created segment {} at start time {} with duration {}", segmentcount,
+              starttime, endtime - starttime);
           segments.add(segment);
           segmentcount++;
           starttime = endtime;

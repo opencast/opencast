@@ -18,9 +18,8 @@
  * the License.
  *
  */
-package org.opencastproject.workflow.handler.workflow;
 
-import static org.opencastproject.metadata.dublincore.DublinCore.TERMS_NS_URI;
+package org.opencastproject.workflow.handler.workflow;
 
 import org.opencastproject.job.api.JobContext;
 import org.opencastproject.mediapackage.Catalog;
@@ -38,6 +37,7 @@ import org.opencastproject.workflow.api.WorkflowOperationResult;
 import org.opencastproject.workflow.api.WorkflowOperationResult.Action;
 import org.opencastproject.workspace.api.Workspace;
 
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -47,6 +47,9 @@ import org.slf4j.LoggerFactory;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * Take look in specified catalog for specified term, if the value matches the specified value add the target-tags
@@ -66,6 +69,9 @@ public class ConfigureByDublinCoreTermWOH extends ResumableWorkflowOperationHand
   /** Name of the configuration option that provides the catalog to examine */
   public static final String DCCATALOG_PROPERTY = "dccatalog";
 
+  /** Flavor type of the catalog in case it is not dublincore */
+  public static final String DCCATALOG_TYPE_PROPERTY = "dccatalog-type";
+
   /** Name of the configuration option that provides Dublin Core term/element */
   public static final String DCTERM_PROPERTY = "dcterm";
 
@@ -77,6 +83,9 @@ public class ConfigureByDublinCoreTermWOH extends ResumableWorkflowOperationHand
 
   /** Name of the configuration option that provides the copy boolean we are looking for */
   public static final String COPY_PROPERTY = "copy";
+
+  /** Name of the configuration option that enables regex matching. */
+  public static final String CHECK_REGEX_PROPERTY = "check-regex";
 
   /**
    * Callback for declarative services configuration that will introduce us to the local workspace service.
@@ -104,30 +113,64 @@ public class ConfigureByDublinCoreTermWOH extends ResumableWorkflowOperationHand
     WorkflowOperationInstance currentOperation = workflowInstance.getCurrentOperation();
 
     String configuredCatalog = StringUtils.trimToEmpty(currentOperation.getConfiguration(DCCATALOG_PROPERTY));
-    String configuredDCTerm = StringUtils.trimToEmpty(currentOperation.getConfiguration(DCTERM_PROPERTY));
+    Optional<String> optConfiguredCatalogType = Optional.ofNullable(StringUtils.trimToNull(
+        currentOperation.getConfiguration(DCCATALOG_TYPE_PROPERTY)));
+    String catalogType = optConfiguredCatalogType.isPresent() ? optConfiguredCatalogType.get() : "dublincore";
+    EName configuredDCTerm = EName.fromString(currentOperation.getConfiguration(DCTERM_PROPERTY));
     String configuredDefaultValue = StringUtils.trimToNull(currentOperation.getConfiguration(DEFAULT_VALUE_PROPERTY));
     String configuredMatchValue = StringUtils.trimToEmpty(currentOperation.getConfiguration(MATCH_VALUE_PROPERTY));
+    boolean configuredCheckRegex = BooleanUtils.toBoolean(currentOperation.getConfiguration(CHECK_REGEX_PROPERTY));
+
+    Pattern pattern = null;
+    if (configuredCheckRegex) {
+      try {
+        pattern = Pattern.compile(configuredMatchValue);
+      } catch (PatternSyntaxException e) {
+        logger.warn("Skipping regex check due to invalid regex: '{}': {}", configuredMatchValue, e.getMessage());
+      }
+    }
+    boolean canCheckRegex = pattern != null;
 
     // Find Catalog
     Catalog[] catalogs = mediaPackage
-            .getCatalogs(new MediaPackageElementFlavor("dublincore", StringUtils.lowerCase(configuredCatalog)));
+            .getCatalogs(new MediaPackageElementFlavor(catalogType, StringUtils.lowerCase(configuredCatalog)));
 
     if (catalogs != null && catalogs.length > 0) {
       Boolean foundValue = false;
-      EName dcterm = new EName(TERMS_NS_URI, configuredDCTerm);
 
       // Find DCTerm
       for (Catalog catalog : catalogs) {
         DublinCoreCatalog dc = DublinCoreUtil.loadDublinCore(workspace, catalog);
         // Match Value
-        List<DublinCoreValue> values = dc.get(dcterm);
+        List<DublinCoreValue> values = dc.get(configuredDCTerm);
         if (values.isEmpty()) {
           // Use default
           if (configuredDefaultValue != null) {
-            foundValue = configuredDefaultValue.equals(configuredMatchValue);
+            foundValue = configuredDefaultValue.equals(configuredMatchValue)
+                || (canCheckRegex && pattern.matcher(configuredDefaultValue).matches());
           }
         } else {
           foundValue = values.contains(DublinCoreValue.mk(configuredMatchValue));
+        }
+
+        // As a final step, we check for a regex match if none has been found so far,
+        // allowing the default checker to do their job.
+        if (canCheckRegex && !foundValue && !values.isEmpty()) {
+          // We need to check each value to ensure it matches the Regex.
+          for (int i = 0; i < values.size(); i++) {
+            String valueString = values.get(i).getValue();
+            // If any of the values match the Regex, we consider it as found.
+            // We don't care about those that don't match here!
+            if (pattern.matcher(valueString).matches()) {
+              foundValue = true;
+              break; // Break out of the inner loop to exit the single-value check.
+            }
+          }
+        }
+
+        // Break out of the outer loop here to prevent foundValue from being overwritten in multi-catalog scenarios.
+        if (foundValue) {
+          break;
         }
       }
 
@@ -137,7 +180,7 @@ public class ConfigureByDublinCoreTermWOH extends ResumableWorkflowOperationHand
         for (String key : currentOperation.getConfigurationKeys()) {
           // Ignore this operations configuration
           if (DCCATALOG_PROPERTY.equals(key) || DCTERM_PROPERTY.equals(key) || DEFAULT_VALUE_PROPERTY.equals(key)
-                  || MATCH_VALUE_PROPERTY.equals(key)) {
+                  || MATCH_VALUE_PROPERTY.equals(key) || CHECK_REGEX_PROPERTY.equals(key)) {
             continue;
           }
 

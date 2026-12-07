@@ -39,6 +39,7 @@ import org.opencastproject.util.requests.SortCriterion.Order;
 import com.google.gson.Gson;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -83,8 +84,7 @@ import javax.ws.rs.core.Response;
     service = ServerEndpoint.class,
     property = {
         "service.description=Admin UI - Server facade Endpoint",
-        "opencast.service.type=org.opencastproject.adminui.endpoint.ServerEndpoint",
-        "opencast.service.path=/admin-ng/server"
+        "opencast.service.type=org.opencastproject.adminui.endpoint.ServerEndpoint"
     }
 )
 @JaxrsResource
@@ -148,7 +148,7 @@ public class ServerEndpoint {
     }
   }
 
-  private class Server {
+  private final class Server {
     protected long id;
     protected boolean online;
     protected boolean maintenance;
@@ -159,7 +159,7 @@ public class ServerEndpoint {
     protected long queued;
   }
 
-  private class CachedServer {
+  private final class CachedServer {
     protected long running;
     protected long queued;
   }
@@ -223,7 +223,7 @@ public class ServerEndpoint {
         continue;
       }
 
-      if (!StringUtils.equalsIgnoreCase(filters.getOrDefault(KEY_NODE_NAME, server.nodeName), server.nodeName)) {
+      if (!Strings.CI.equals(filters.getOrDefault(KEY_NODE_NAME, server.nodeName), server.nodeName)) {
         continue;
       }
 
@@ -241,7 +241,7 @@ public class ServerEndpoint {
       }
 
       final String text = filters.getOrDefault(KEY_TEXT_FILTER, "");
-      if (Stream.of(server.hostname, server.nodeName).noneMatch(v -> StringUtils.containsIgnoreCase(v, text))) {
+      if (Stream.of(server.hostname, server.nodeName).noneMatch(v -> Strings.CI.contains(v, text))) {
         continue;
       }
 

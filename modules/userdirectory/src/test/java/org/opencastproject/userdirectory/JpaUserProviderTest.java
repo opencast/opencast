@@ -21,14 +21,15 @@
 
 package org.opencastproject.userdirectory;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
 import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
-import static org.opencastproject.util.data.Collections.set;
 
 import org.opencastproject.security.api.Role;
 import org.opencastproject.security.api.SecurityConstants;
@@ -39,12 +40,11 @@ import org.opencastproject.security.impl.jpa.JpaOrganization;
 import org.opencastproject.security.impl.jpa.JpaRole;
 import org.opencastproject.security.impl.jpa.JpaUser;
 import org.opencastproject.util.NotFoundException;
-import org.opencastproject.util.data.Collections;
 
 import org.apache.commons.collections4.IteratorUtils;
 import org.easymock.EasyMock;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.HashSet;
@@ -59,7 +59,7 @@ public class JpaUserProviderTest {
   private JpaOrganization org2 = null;
   private BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     org1 = new JpaOrganization("org1", "org1", "localhost", 80, "admin", "anon", null);
     org2 = new JpaOrganization("org2", "org2", "127.0.0.1", 80, "admin", "anon", null);
@@ -90,8 +90,8 @@ public class JpaUserProviderTest {
     assertEquals(user.getOrganization(), loadUser.getOrganization());
     assertEquals(user.getRoles(), loadUser.getRoles());
 
-    assertNull("Loading 'does not exist' should return null", provider.loadUser("does not exist"));
-    assertNull("Loading 'does not exist' should return null", provider.loadUser("user1", org2.getId()));
+    assertNull(provider.loadUser("does not exist"), "Loading 'does not exist' should return null");
+    assertNull(provider.loadUser("user1", org2.getId()), "Loading 'does not exist' should return null");
 
     loadUser = provider.loadUser("user1", org1.getId());
     assertNotNull(loadUser);
@@ -107,7 +107,7 @@ public class JpaUserProviderTest {
     JpaUser adminUser = createUserWithRoles(org1, "admin1", SecurityConstants.GLOBAL_ADMIN_ROLE);
     provider.addUser(adminUser);
     User loadedUser = provider.loadUser(adminUser.getUsername());
-    assertNotNull("The currently added user isn't loaded as expected", loadedUser);
+    assertNotNull(loadedUser, "The currently added user isn't loaded as expected");
     assertEquals(adminUser.getUsername(), loadedUser.getUsername());
     assertEquals(adminUser.getRoles(), loadedUser.getRoles());
   }
@@ -117,7 +117,7 @@ public class JpaUserProviderTest {
     JpaUser newUser = createUserWithRoles(org1, "org_admin2", org1.getAdminRole());
     provider.addUser(newUser);
     User loadedUser = provider.loadUser(newUser.getUsername());
-    assertNotNull("The currently added user isn't loaded as expected", loadedUser);
+    assertNotNull(loadedUser, "The currently added user isn't loaded as expected");
     assertEquals(newUser.getUsername(), loadedUser.getUsername());
     assertEquals(newUser.getRoles(), loadedUser.getRoles());
   }
@@ -129,36 +129,95 @@ public class JpaUserProviderTest {
     JpaUser newUser = createUserWithRoles(org1, "org_admin2", org1.getAdminRole());
     provider.addUser(newUser);
     User loadedUser = provider.loadUser(newUser.getUsername());
-    assertNotNull("The currently added user isn't loaded as expected", loadedUser);
+    assertNotNull(loadedUser, "The currently added user isn't loaded as expected");
     assertEquals(newUser.getUsername(), loadedUser.getUsername());
     assertEquals(newUser.getRoles(), loadedUser.getRoles());
   }
 
-  @Test(expected = UnauthorizedException.class)
+  @Test
   public void testAddUserWithGlobalAdminRoleNotAllowedAsNonAdminUser() throws Exception {
-    provider.setSecurityService(mockSecurityServiceWithUser(
-            createUserWithRoles(org1, "user1", "ROLE_USER")));
-    JpaUser newUser = createUserWithRoles(org1, "admin2", SecurityConstants.GLOBAL_ADMIN_ROLE);
-    provider.addUser(newUser);
-    fail("The current user shouldn't able to create an global admin user.");
+    assertThrows(UnauthorizedException.class, () -> {
+      provider.setSecurityService(mockSecurityServiceWithUser(
+          createUserWithRoles(org1, "user1", "ROLE_USER")));
+      JpaUser newUser = createUserWithRoles(org1, "admin2", SecurityConstants.GLOBAL_ADMIN_ROLE);
+      provider.addUser(newUser);
+      fail("The current user shouldn't able to create an global admin user.");
+    });
   }
 
-  @Test(expected = UnauthorizedException.class)
+  @Test
   public void testAddUserWithGlobalAdminRoleNotAllowedAsOrgAdmin() throws Exception {
-    provider.setSecurityService(mockSecurityServiceWithUser(
-            createUserWithRoles(org1, "org1_admin", org1.getAdminRole())));
-    JpaUser newUser = createUserWithRoles(org1, "admin2", SecurityConstants.GLOBAL_ADMIN_ROLE);
-    provider.addUser(newUser);
-    fail("The current user shouldn't able to create an global admin user.");
+    assertThrows(UnauthorizedException.class, () -> {
+      provider.setSecurityService(mockSecurityServiceWithUser(
+          createUserWithRoles(org1, "org1_admin", org1.getAdminRole())));
+      JpaUser newUser = createUserWithRoles(org1, "admin2", SecurityConstants.GLOBAL_ADMIN_ROLE);
+      provider.addUser(newUser);
+      fail("The current user shouldn't able to create an global admin user.");
+    });
   }
 
-  @Test(expected = UnauthorizedException.class)
+  @Test
   public void testAddUserWithOrgAdminRoleNotAllowedAsNonAdminUser() throws Exception {
-    provider.setSecurityService(mockSecurityServiceWithUser(
-            createUserWithRoles(org1, "user1", "ROLE_USER")));
-    JpaUser newUser = createUserWithRoles(org1, "org_admin2", org1.getAdminRole());
+    assertThrows(UnauthorizedException.class, () -> {
+      provider.setSecurityService(mockSecurityServiceWithUser(
+          createUserWithRoles(org1, "user1", "ROLE_USER")));
+      JpaUser newUser = createUserWithRoles(org1, "org_admin2", org1.getAdminRole());
+      provider.addUser(newUser);
+      fail("The current user shouldn't able to create an global admin user.");
+    });
+  }
+
+  @Test
+  public void testAddUserWithSudoRoleAsGlobalAdmin() throws Exception {
+    JpaUser newUser = createUserWithRoles(org1, "sudo1", SecurityConstants.GLOBAL_SUDO_ROLE);
     provider.addUser(newUser);
-    fail("The current user shouldn't able to create an global admin user.");
+    User loadedUser = provider.loadUser(newUser.getUsername());
+    assertNotNull(loadedUser, "The currently added user isn't loaded as expected");
+    assertEquals(newUser.getRoles(), loadedUser.getRoles());
+  }
+
+  @Test
+  public void testAddUserWithSudoRoleNotAllowedAsNonAdminUser() {
+    assertThrows(UnauthorizedException.class, () -> {
+      provider.setSecurityService(mockSecurityServiceWithUser(
+              createUserWithRoles(org1, "user1", "ROLE_USER", "ROLE_UI_USERS_EDIT")));
+      JpaUser newUser = createUserWithRoles(org1, "sudo2", SecurityConstants.GLOBAL_SUDO_ROLE);
+      provider.addUser(newUser);
+      fail("The current user shouldn't be able to create a user with the sudo role.");
+    });
+  }
+
+  @Test
+  public void testAddUserWithSudoRoleNotAllowedAsOrgAdmin() {
+    assertThrows(UnauthorizedException.class, () -> {
+      provider.setSecurityService(mockSecurityServiceWithUser(
+              createUserWithRoles(org1, "org1_admin", org1.getAdminRole())));
+      JpaUser newUser = createUserWithRoles(org1, "sudo2", org1.getAdminRole(), SecurityConstants.GLOBAL_SUDO_ROLE);
+      provider.addUser(newUser);
+      fail("An organization admin shouldn't be able to create a user with the sudo role.");
+    });
+  }
+
+  @Test
+  public void testUserManagerCannotGrantItselfSudoRole() throws Exception {
+    JpaUser userManager = createUserWithRoles(org1, "manager", "ROLE_USER", "ROLE_UI_USERS_EDIT");
+    provider.addUser(userManager);
+
+    provider.setSecurityService(mockSecurityServiceWithUser(userManager));
+    JpaUser escalated = createUserWithRoles(org1, "manager", "ROLE_USER", "ROLE_UI_USERS_EDIT",
+            SecurityConstants.GLOBAL_SUDO_ROLE);
+    try {
+      provider.updateUser(escalated);
+      fail("A user manager shouldn't be able to grant itself the sudo role.");
+    } catch (UnauthorizedException e) {
+      // expected
+    }
+
+    Set<String> roles = provider.loadUser("manager").getRoles().stream()
+            .map(Role::getName)
+            .collect(Collectors.toSet());
+    assertTrue(roles.contains("ROLE_UI_USERS_EDIT"));
+    assertFalse(roles.contains(SecurityConstants.GLOBAL_SUDO_ROLE), "The sudo role must not have been persisted");
   }
 
   @Test
@@ -189,24 +248,26 @@ public class JpaUserProviderTest {
       provider.deleteUser("user1", user1.getOrganization().getId());
       fail("Should throw a NotFoundException");
     } catch (NotFoundException e) {
-      assertTrue("User not found.", true);
+      assertTrue(true, "User not found.");
     }
   }
 
-  @Test(expected = UnauthorizedException.class)
-  public void testDeleteUserNotAllowedAsNonAdmin() throws UnauthorizedException, Exception {
-    JpaUser adminUser = createUserWithRoles(org1, "admin", "ROLE_ADMIN");
-    JpaUser nonAdminUser = createUserWithRoles(org1, "user1", "ROLE_USER");
-    try {
-      provider.addUser(adminUser);
-      provider.addUser(nonAdminUser);
-    } catch (UnauthorizedException ex) {
-      fail("The user shuld be created");
-    }
+  @Test
+  public void testDeleteUserNotAllowedAsNonAdmin() throws Exception {
+    assertThrows(UnauthorizedException.class, () -> {
+      JpaUser adminUser = createUserWithRoles(org1, "admin", "ROLE_ADMIN");
+      JpaUser nonAdminUser = createUserWithRoles(org1, "user1", "ROLE_USER");
+      try {
+        provider.addUser(adminUser);
+        provider.addUser(nonAdminUser);
+      } catch (UnauthorizedException ex) {
+        fail("The user shuld be created");
+      }
 
-    provider.setSecurityService(mockSecurityServiceWithUser(nonAdminUser));
-    provider.deleteUser(adminUser.getUsername(), org1.getId());
-    fail("An non admin user may not delete an admin user");
+      provider.setSecurityService(mockSecurityServiceWithUser(nonAdminUser));
+      provider.deleteUser(adminUser.getUsername(), org1.getId());
+      fail("An non admin user may not delete an admin user");
+    });
   }
 
   @Test
@@ -238,7 +299,7 @@ public class JpaUserProviderTest {
       provider.updateUser(updateUser);
       fail("Should throw a NotFoundException");
     } catch (NotFoundException e) {
-      assertTrue("User not found.", true);
+      assertTrue(true, "User not found.");
     }
 
   }
@@ -253,7 +314,7 @@ public class JpaUserProviderTest {
     provider.setSecurityService(mockSecurityServiceWithUser(user));
 
     // try to add ROLE_USER
-    Set<JpaRole> updatedRoles = Collections.set(
+    Set<JpaRole> updatedRoles = Set.of(
             new JpaRole("ROLE_USER", org1),
             new JpaRole(SecurityConstants.GLOBAL_ADMIN_ROLE, org1));
 
@@ -266,7 +327,7 @@ public class JpaUserProviderTest {
     }
 
     // try to remove ROLE_ADMIN
-    updatedRoles = Collections.set(new JpaRole("ROLE_USER", org1));
+    updatedRoles = Set.of(new JpaRole("ROLE_USER", org1));
     try {
       provider.updateUser(new JpaUser(adminUser.getUsername(), adminUser.getPassword(), org1,
               adminUser.getName(), true, updatedRoles));
@@ -289,9 +350,9 @@ public class JpaUserProviderTest {
 
     // The provider is not authoritative for these roles
     assertEquals(
-        "There should be no roles",
         0,
-        IteratorUtils.toList(provider.findRoles("%", Role.Target.ALL, 0, 0)).size()
+        IteratorUtils.toList(provider.findRoles("%", Role.Target.ALL, 0, 0)).size(),
+        "There should be no roles"
     );
   }
 
@@ -309,13 +370,13 @@ public class JpaUserProviderTest {
     provider.addUser(userThree);
     provider.addUser(userFour);
 
-    assertEquals("There should be two roles", 4, IteratorUtils.toList(provider.getUsers()).size());
+    assertEquals(4, IteratorUtils.toList(provider.getUsers()).size(), "There should be two roles");
   }
 
   @Test
   public void testDuplicateUser() {
-    set(new JpaRole("ROLE_COOL_ONE", org1));
-    set(new JpaRole("ROLE_COOL_ONE", org2));
+    Set.of(new JpaRole("ROLE_COOL_ONE", org1));
+    Set.of(new JpaRole("ROLE_COOL_ONE", org2));
     try {
       provider.addUser(createUserWithRoles(org1, "user1", "ROLE_COOL_ONE"));
       provider.addUser(createUserWithRoles(org1, "user2", "ROLE_COOL_ONE"));
@@ -345,16 +406,16 @@ public class JpaUserProviderTest {
 
     // Provider not authoritative for these roles
     assertEquals(
-        "There should be zero roles",
         0,
-        IteratorUtils.toList(provider.findRoles("%", Role.Target.ALL, 0, 0)).size()
+        IteratorUtils.toList(provider.findRoles("%", Role.Target.ALL, 0, 0)).size(),
+        "There should be zero roles"
     );
 
     List<String> rolesForUser = provider.getRolesForUser("user1").stream()
             .map(Role::getName)
             .sorted()
             .collect(Collectors.toList());
-    assertEquals("There should be two roles", 2, rolesForUser.size());
+    assertEquals(2, rolesForUser.size(), "There should be two roles");
     assertEquals("ROLE_ONE", rolesForUser.get(0));
     assertEquals("ROLE_TWO", rolesForUser.get(1));
   }

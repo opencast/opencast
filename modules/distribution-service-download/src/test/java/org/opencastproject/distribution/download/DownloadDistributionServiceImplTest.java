@@ -23,6 +23,7 @@ package org.opencastproject.distribution.download;
 
 import static org.opencastproject.systems.OpencastConstants.DIGEST_USER_PROPERTY;
 
+import org.opencastproject.distribution.api.DistributionException;
 import org.opencastproject.distribution.api.DistributionService;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.JobBarrier;
@@ -42,22 +43,20 @@ import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.serviceregistry.api.IncidentService;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryInMemoryImpl;
-import org.opencastproject.util.PathSupport;
 import org.opencastproject.util.UrlSupport;
 import org.opencastproject.workspace.api.Workspace;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
-import org.apache.http.HttpResponse;
-import org.apache.http.StatusLine;
-import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.hc.core5.http.ClassicHttpRequest;
+import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.ComponentContext;
 import org.slf4j.Logger;
@@ -67,8 +66,10 @@ import java.io.File;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Dictionary;
+import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -84,7 +85,7 @@ public class DownloadDistributionServiceImplTest {
   private ServiceRegistry serviceRegistry = null;
   private DefaultOrganization defaultOrganization;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     final File mediaPackageRoot = new File(getClass().getResource("/mediapackage.xml").toURI()).getParentFile();
     mp = MediaPackageParser.getFromXml(IOUtils.toString(getClass().getResourceAsStream("/mediapackage.xml"), "UTF-8"));
@@ -92,16 +93,12 @@ public class DownloadDistributionServiceImplTest {
     distributionRoot = new File(mediaPackageRoot, "static");
     service = new DownloadDistributionServiceImpl();
 
-    StatusLine statusLine = EasyMock.createNiceMock(StatusLine.class);
-    EasyMock.expect(statusLine.getStatusCode()).andReturn(HttpServletResponse.SC_OK).anyTimes();
-    EasyMock.replay(statusLine);
-
-    HttpResponse response = EasyMock.createNiceMock(HttpResponse.class);
-    EasyMock.expect(response.getStatusLine()).andReturn(statusLine).anyTimes();
+    ClassicHttpResponse response = EasyMock.createNiceMock(ClassicHttpResponse.class);
+    EasyMock.expect(response.getCode()).andReturn(HttpServletResponse.SC_OK).anyTimes();
     EasyMock.replay(response);
 
     final TrustedHttpClient httpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
-    EasyMock.expect(httpClient.execute((HttpUriRequest) EasyMock.anyObject())).andReturn(response).anyTimes();
+    EasyMock.expect(httpClient.execute((ClassicHttpRequest) EasyMock.anyObject())).andReturn(response).anyTimes();
     EasyMock.replay(httpClient);
 
     defaultOrganization = new DefaultOrganization();
@@ -172,10 +169,10 @@ public class DownloadDistributionServiceImplTest {
     EasyMock.expect(cc.getProperties()).andReturn(p).anyTimes();
     EasyMock.expect(cc.getBundleContext()).andReturn(bc).anyTimes();
     EasyMock.replay(bc, cc);
-    service.activate(cc);
+    service.activate(cc, new HashMap<>());
   }
 
-  @After
+  @AfterEach
   public void tearDown() throws Exception {
     FileUtils.deleteDirectory(distributionRoot);
     ((ServiceRegistryInMemoryImpl) serviceRegistry).dispose();
@@ -191,18 +188,19 @@ public class DownloadDistributionServiceImplTest {
     jobBarrier.waitForJobs();
 
     File mpDir = new File(distributionRoot,
-            PathSupport.path(defaultOrganization.getId(), "engage-player", mp.getIdentifier().toString()));
-    Assert.assertTrue(mpDir.exists());
+            Paths.get(defaultOrganization.getId(), "engage-player", mp.getIdentifier().toString()).toString());
+    Assertions.assertTrue(mpDir.exists());
     File mediaDir = new File(mpDir, "track-1");
     File metadataDir = new File(mpDir, "catalog-1");
     File attachmentsDir = new File(mpDir, "notes");
-    Assert.assertTrue(mediaDir.exists());
-    Assert.assertTrue(metadataDir.exists());
-    Assert.assertFalse(attachmentsDir.exists());
-    Assert.assertTrue(new File(mediaDir, "media.mov").exists()); // the filenames are changed to reflect the element ID
-    Assert.assertTrue(new File(metadataDir, "dublincore.xml").exists());
-    Assert.assertFalse(new File(metadataDir, "mpeg7.xml").exists());
-    Assert.assertFalse(new File(attachmentsDir, "attachment.txt").exists());
+    Assertions.assertTrue(mediaDir.exists());
+    Assertions.assertTrue(metadataDir.exists());
+    Assertions.assertFalse(attachmentsDir.exists());
+    // the filenames are changed to reflect the element ID
+    Assertions.assertTrue(new File(mediaDir, "media.mov").exists());
+    Assertions.assertTrue(new File(metadataDir, "dublincore.xml").exists());
+    Assertions.assertFalse(new File(metadataDir, "mpeg7.xml").exists());
+    Assertions.assertFalse(new File(attachmentsDir, "attachment.txt").exists());
   }
 
   @Test
@@ -224,19 +222,20 @@ public class DownloadDistributionServiceImplTest {
     mp.add(MediaPackageElementParser.getFromXml(job5.getPayload()));
 
     File mpDir = new File(distributionRoot,
-            PathSupport.path(defaultOrganization.getId(), "engage-player", mp.getIdentifier().toString()));
+            Paths.get(defaultOrganization.getId(), "engage-player", mp.getIdentifier().toString()).toString());
     File mediaDir = new File(mpDir, "track-1");
     File metadata1Dir = new File(mpDir, "catalog-1");
     File metadata2Dir = new File(mpDir, "catalog-2");
     File attachmentsDir = new File(mpDir, "notes");
-    Assert.assertTrue(mediaDir.exists());
-    Assert.assertTrue(metadata1Dir.exists());
-    Assert.assertTrue(metadata2Dir.exists());
-    Assert.assertTrue(attachmentsDir.exists());
-    Assert.assertTrue(new File(mediaDir, "media.mov").exists()); // the filenames are changed to reflect the element ID
-    Assert.assertTrue(new File(metadata1Dir, "dublincore.xml").exists());
-    Assert.assertTrue(new File(metadata2Dir, "mpeg7.xml").exists());
-    Assert.assertTrue(new File(attachmentsDir, "attachment.txt").exists());
+    Assertions.assertTrue(mediaDir.exists());
+    Assertions.assertTrue(metadata1Dir.exists());
+    Assertions.assertTrue(metadata2Dir.exists());
+    Assertions.assertTrue(attachmentsDir.exists());
+    // the filenames are changed to reflect the element ID
+    Assertions.assertTrue(new File(mediaDir, "media.mov").exists());
+    Assertions.assertTrue(new File(metadata1Dir, "dublincore.xml").exists());
+    Assertions.assertTrue(new File(metadata2Dir, "mpeg7.xml").exists());
+    Assertions.assertTrue(new File(attachmentsDir, "attachment.txt").exists());
 
     // Now retract the mediapackage and ensure that the distributed files have been removed
     Job job6 = service.retract("engage-player", mp, "track-1");
@@ -246,11 +245,11 @@ public class DownloadDistributionServiceImplTest {
     jobBarrier = new JobBarrier(null, serviceRegistry, 500, job6, job7, job8, job9);
     jobBarrier.waitForJobs();
 
-    Assert.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("track-1")).isFile());
-    Assert.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("catalog-1")).isFile());
-    Assert.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("catalog-2")).isFile());
-    Assert.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("notes")).isFile());
-    Assert.assertTrue(service.getDistributionFile("oai-pmh", mp, mp.getElementById("track-1")).isFile());
+    Assertions.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("track-1")).isFile());
+    Assertions.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("catalog-1")).isFile());
+    Assertions.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("catalog-2")).isFile());
+    Assertions.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("notes")).isFile());
+    Assertions.assertTrue(service.getDistributionFile("oai-pmh", mp, mp.getElementById("track-1")).isFile());
   }
 
   @Test
@@ -279,19 +278,20 @@ public class DownloadDistributionServiceImplTest {
     mp.add(job5Element);
 
     File mpDir = new File(distributionRoot,
-            PathSupport.path(defaultOrganization.getId(), "engage-player", mp.getIdentifier().toString()));
+            Paths.get(defaultOrganization.getId(), "engage-player", mp.getIdentifier().toString()).toString());
     File mediaDir = new File(mpDir, "track-1");
     File metadata1Dir = new File(mpDir, "catalog-1");
     File metadata2Dir = new File(mpDir, "catalog-2");
     File attachmentsDir = new File(mpDir, "notes");
-    Assert.assertTrue(mediaDir.exists());
-    Assert.assertTrue(metadata1Dir.exists());
-    Assert.assertTrue(metadata2Dir.exists());
-    Assert.assertTrue(attachmentsDir.exists());
-    Assert.assertTrue(new File(mediaDir, "media.mov").exists()); // the filenames are changed to reflect the element ID
-    Assert.assertTrue(new File(metadata1Dir, "dublincore.xml").exists());
-    Assert.assertTrue(new File(metadata2Dir, "mpeg7.xml").exists());
-    Assert.assertTrue(new File(attachmentsDir, "attachment.txt").exists());
+    Assertions.assertTrue(mediaDir.exists());
+    Assertions.assertTrue(metadata1Dir.exists());
+    Assertions.assertTrue(metadata2Dir.exists());
+    Assertions.assertTrue(attachmentsDir.exists());
+    // the filenames are changed to reflect the element ID
+    Assertions.assertTrue(new File(mediaDir, "media.mov").exists());
+    Assertions.assertTrue(new File(metadata1Dir, "dublincore.xml").exists());
+    Assertions.assertTrue(new File(metadata2Dir, "mpeg7.xml").exists());
+    Assertions.assertTrue(new File(attachmentsDir, "attachment.txt").exists());
 
     // Now retract the mediapackage and ensure that the distributed files have been removed
     Job job6 = service.retract("engage-player", mp, job1Element.getIdentifier());
@@ -308,17 +308,17 @@ public class DownloadDistributionServiceImplTest {
     mp.remove(MediaPackageElementParser.getFromXml(job9.getPayload()));
 
     // +1 since the oai-pmh distribution has not been retracted
-    Assert.assertEquals(elementCount + 1, mp.getElements().length);
-    Assert.assertNotNull(mp.getElementById("track-1"));
-    Assert.assertNotNull(mp.getElementById("catalog-1"));
-    Assert.assertNotNull(mp.getElementById("catalog-2"));
-    Assert.assertNotNull(mp.getElementById("notes"));
+    Assertions.assertEquals(elementCount + 1, mp.getElements().length);
+    Assertions.assertNotNull(mp.getElementById("track-1"));
+    Assertions.assertNotNull(mp.getElementById("catalog-1"));
+    Assertions.assertNotNull(mp.getElementById("catalog-2"));
+    Assertions.assertNotNull(mp.getElementById("notes"));
 
-    Assert.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("track-1")).isFile());
-    Assert.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("catalog-1")).isFile());
-    Assert.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("catalog-2")).isFile());
-    Assert.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("notes")).isFile());
-    Assert.assertTrue(service.getDistributionFile("oai-pmh", mp, mp.getElementById("notes")).isFile());
+    Assertions.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("track-1")).isFile());
+    Assertions.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("catalog-1")).isFile());
+    Assertions.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("catalog-2")).isFile());
+    Assertions.assertFalse(service.getDistributionFile("engage-player", mp, mp.getElementById("notes")).isFile());
+    Assertions.assertTrue(service.getDistributionFile("oai-pmh", mp, mp.getElementById("notes")).isFile());
   }
 
   @Test
@@ -333,38 +333,186 @@ public class DownloadDistributionServiceImplTest {
     jobBarrier.waitForJobs();
 
     File mpDir = new File(distributionRoot,
-            PathSupport.path(defaultOrganization.getId(), "engage-player", mp.getIdentifier().toString()));
-    Assert.assertTrue(mpDir.exists());
+            Paths.get(defaultOrganization.getId(), "engage-player", mp.getIdentifier().toString()).toString());
+    Assertions.assertTrue(mpDir.exists());
     File mediaDir = new File(mpDir, "master");
     File variantDir = new File(mpDir, "variant");
     File segmentDir = new File(mpDir, "segments");
     File metadataDir = new File(mpDir, "dublincore");
     File attachmentsDir = new File(mpDir, "mpeg7");
-    Assert.assertTrue(mediaDir.exists());
-    Assert.assertTrue(variantDir.exists());
-    Assert.assertTrue(segmentDir.exists());
-    Assert.assertTrue(metadataDir.exists());
-    Assert.assertTrue(attachmentsDir.exists());
-    Assert.assertTrue(new File(mediaDir, "master.m3u8").exists()); // the filenames are changed to reflect the element
+    Assertions.assertTrue(mediaDir.exists());
+    Assertions.assertTrue(variantDir.exists());
+    Assertions.assertTrue(segmentDir.exists());
+    Assertions.assertTrue(metadataDir.exists());
+    Assertions.assertTrue(attachmentsDir.exists());
+    // the filenames are changed to reflect the element
+    Assertions.assertTrue(new File(mediaDir, "master.m3u8").exists());
                                                                    // ID
-    Assert.assertTrue(new File(variantDir, "variant_0.m3u8").exists()); // the filenames are changed to reflect the
+    Assertions.assertTrue(new File(variantDir, "variant_0.m3u8").exists()); // the filenames are changed to reflect the
                                                                       // element ID
-    Assert.assertTrue(new File(segmentDir, "file_0.mp4").exists()); // the filenames are changed to reflect the element
+    // the filenames are changed to reflect the element
+    Assertions.assertTrue(new File(segmentDir, "file_0.mp4").exists());
                                                                     // ID
-    Assert.assertTrue(new File(metadataDir, "dublincore.xml").exists());
-    Assert.assertTrue(new File(attachmentsDir, "mpeg7.xml").exists()); // the filenames are changed to reflect the
+    Assertions.assertTrue(new File(metadataDir, "dublincore.xml").exists());
+    Assertions.assertTrue(new File(attachmentsDir, "mpeg7.xml").exists()); // the filenames are changed to reflect the
                                                                        // element ID
-    Assert.assertFalse(new File(metadataDir, "mpeg7.xml").exists());
-    Assert.assertFalse(new File(attachmentsDir, "attachment.txt").exists());
+    Assertions.assertFalse(new File(metadataDir, "mpeg7.xml").exists());
+    Assertions.assertFalse(new File(attachmentsDir, "attachment.txt").exists());
     File playlist = new File(mediaDir, "master.m3u8");
     logger.info("Reading playlist " + playlist);
     Optional<String> hasRelativeLink = Files.lines(playlist.toPath())
             .filter(s -> s.contains("../variant/variant_0.m3u8"))
             .findFirst();
-    Assert.assertTrue(hasRelativeLink.isPresent());
+    Assertions.assertTrue(hasRelativeLink.isPresent());
     playlist = new File(variantDir, "variant_0.m3u8");
     hasRelativeLink = Files.lines(playlist.toPath()).filter(s -> s.contains("../segments/file_0.mp4"))
             .findFirst();
-    Assert.assertTrue(hasRelativeLink.isPresent());
+    Assertions.assertTrue(hasRelativeLink.isPresent());
+  }
+
+  /**
+   * An element whose publication URI refers to the channel and media package of the current
+   * job resolves to the file in that channel's subtree
+   */
+  @Test
+  public void testGetDistributionFileOfCurrentJob() throws Exception {
+    String orgId = defaultOrganization.getId();
+    String mpId = mp.getIdentifier().toString();
+
+    // Five-segment layout: .../{orgId}/{channelId}/{mpId}/{elementId}/{fileName}
+    MediaPackageElement element = trackElement("track-1",
+            UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, "engage-player", mpId, "track-1", "media.mov"));
+    File file = service.getDistributionFile("engage-player", mp, element);
+    File expected = new File(distributionRoot,
+            Paths.get(orgId, "engage-player", mpId, "track-1", "media.mov").toString());
+    Assertions.assertEquals(expected, file);
+
+    // The element segment of the URI is not compared against the element identifier: a
+    // distributed element is a copy of the original element whose publication URI references
+    // the original element's identifier, and adding the copy to a media package that still
+    // contains the original element generates a new identifier for the copy. Retracting such
+    // a renamed element must still find its file.
+    MediaPackageElement renamedElement = trackElement("renamed-id",
+            UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, "engage-player", mpId, "track-1", "media.mov"));
+    Assertions.assertEquals(expected, service.getDistributionFile("engage-player", mp, renamedElement));
+
+    // Legacy layout without channel level: .../{orgId}/{mpId}/{elementId}/{fileName}
+    MediaPackageElement legacyElement = trackElement("track-1",
+            UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, mpId, "track-1", "media.mov"));
+    File legacyFile = service.getDistributionFile("engage-player", mp, legacyElement);
+    File legacyExpected = new File(distributionRoot,
+            Paths.get(orgId, mpId, "track-1", "media.mov").toString());
+    Assertions.assertEquals(legacyExpected, legacyFile);
+  }
+
+  /**
+   * An element whose publication URI refers to another channel or media package must not be
+   * able to address that channel's or media package's files, nor may the URI use unsafe path
+   * segments. A URI that stays within the channel and media package of the current job but
+   * names a different element is deliberately accepted (see
+   * {@link #testGetDistributionFileOfCurrentJob()})
+   */
+  @Test
+  public void testGetDistributionFileRejectsForeignUri() throws Exception {
+    String orgId = defaultOrganization.getId();
+    String mpId = mp.getIdentifier().toString();
+
+    // Five-segment layout with a foreign channel or media package
+    assertIllegalState(
+            () -> service.getDistributionFile("engage-player", mp,
+                    trackElement("track-1", UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, "oai-pmh", mpId,
+                            "track-1", "media.mov"))),
+            "URI of another channel");
+    assertIllegalState(
+            () -> service.getDistributionFile("engage-player", mp,
+                    trackElement("track-1", UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId,
+                            "engage-player", "other-mp", "track-1", "media.mov"))),
+            "URI of another media package");
+
+    // Legacy layout with a foreign media package
+    assertIllegalState(
+            () -> service.getDistributionFile("engage-player", mp,
+                    trackElement("track-1",
+                            UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, "other-mp", "track-1",
+                                    "media.mov"))),
+            "legacy URI of another media package");
+
+    // Unsafe path segments
+    assertIllegalState(
+            () -> service.getDistributionFile("engage-player", mp,
+                    trackElement("track-1", UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId,
+                            "engage-player", mpId, "..", "media.mov"))),
+            "traversal segment in URI");
+    assertIllegalState(
+            () -> service.getDistributionFile("engage-player", mp,
+                    trackElement("track-1", UrlSupport.DEFAULT_BASE_URL + "/" + orgId + "//engage-player/" + mpId
+                            + "/track-1/media.mov")),
+            "empty segment in URI");
+  }
+
+  /**
+   * The channel identifier is joined into the distribution path and determines the directory
+   * the containment check is anchored at, so a traversal channel identifier would move that
+   * directory along with the path. It must be rejected outright.
+   */
+  @Test
+  public void testUnsafeChannelIdIsRejected() throws Exception {
+    final MediaPackageElement element = trackElement("track-1", "http://wfr.example/mediapackage/mp/track-1/media.mov");
+    for (String channelId : new String[] { "", ".", "..", "../..", "../../../..", "a/b", "a\\b" }) {
+      assertIllegalState(() -> service.getDistributionFile(channelId, mp, element),
+              "distribution file for channel '" + channelId + "'");
+      assertIllegalState(() -> service.getMediaPackageDirectory(channelId, mp),
+              "media package directory for channel '" + channelId + "'");
+    }
+  }
+
+  /**
+   * A publication URI in the legacy layout without channel level is only compared with the
+   * media package of the job. If that media package is named like a channel directory, such
+   * a URI can address the element directory of another media package in that channel. A
+   * retraction must not delete it (nor its parent, the other media package's directory).
+   */
+  @Test
+  public void testRetractLegacyUriDoesNotDeleteForeignElementDirectory() throws Exception {
+    String orgId = defaultOrganization.getId();
+    File victimFile = new File(distributionRoot,
+            Paths.get(orgId, "engage-player", "victim-mp", "victim-element", "media.mov").toString());
+    FileUtils.forceMkdir(victimFile.getParentFile());
+    FileUtils.writeStringToFile(victimFile, "must not be deleted", "UTF-8");
+
+    MediaPackage channelNamedMp = MediaPackageParser.getFromXml(
+            "<mediapackage xmlns=\"http://mediapackage.opencastproject.org\" id=\"engage-player\"/>");
+    MediaPackageElement element = trackElement("track-1",
+            UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, "engage-player", "victim-mp", "victim-element"));
+    try {
+      service.retractElement("internal", channelNamedMp, element);
+      Assertions.fail("Expected the retraction of a directory to be rejected");
+    } catch (DistributionException e) {
+      // intended
+      Assertions.assertTrue(victimFile.isFile(), "The element of another media package must not be deleted");
+    } finally {
+      FileUtils.deleteQuietly(victimFile.getParentFile().getParentFile());
+    }
+  }
+
+  private static MediaPackageElement trackElement(String id, String url) throws Exception {
+    String xml = "<track xmlns=\"http://mediapackage.opencastproject.org\" id=\"" + id
+            + "\" type=\"presenter/source\"><url>" + url + "</url></track>";
+    return MediaPackageElementParser.getFromXml(xml);
+  }
+
+  private static void assertIllegalState(ThrowingRunnable runnable, String description) {
+    try {
+      runnable.run();
+      Assertions.fail(description + " must be rejected");
+    } catch (IllegalStateException e) {
+      // intended
+    } catch (Exception e) {
+      Assertions.fail(description + " was rejected with " + e + " instead of IllegalStateException");
+    }
+  }
+
+  private interface ThrowingRunnable {
+    void run() throws Exception;
   }
 }

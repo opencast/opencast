@@ -18,17 +18,21 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static io.restassured.RestAssured.given;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
+import static javax.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
 import static javax.servlet.http.HttpServletResponse.SC_NO_CONTENT;
 import static javax.servlet.http.HttpServletResponse.SC_OK;
+import static javax.servlet.http.HttpServletResponse.SC_UNAUTHORIZED;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.opencastproject.test.rest.RestServiceTestEnv.testEnvForClasses;
 
 import org.opencastproject.capture.CaptureParameters;
@@ -42,10 +46,9 @@ import org.opencastproject.security.api.AccessControlList;
 import org.opencastproject.test.rest.RestServiceTestEnv;
 
 import org.apache.commons.io.IOUtils;
-import org.json.simple.parser.ParseException;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
@@ -57,18 +60,36 @@ import uk.co.datumedge.hamcrest.json.SameJSONAs;
 public class EventsEndpointTest {
   private static final RestServiceTestEnv env = testEnvForClasses(TestEventsEndpoint.class);
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     env.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     env.tearDownServer();
   }
 
   @Test
-  public void testDeserializationOfAcl() throws IOException, ParseException {
+  public void testDeleteEventAuthorized() {
+    given().pathParam("eventId", TestEventsEndpoint.DELETE_AUTHORIZED_EVENT)
+           .expect()
+           .statusCode(SC_NO_CONTENT)
+           .when()
+           .delete(env.host("/{eventId}"));
+  }
+
+  @Test
+  public void testDeleteEventUnauthorized() {
+    given().pathParam("eventId", TestEventsEndpoint.DELETE_UNAUTHORIZED_EVENT)
+           .expect()
+           .statusCode(SC_UNAUTHORIZED)
+           .when()
+           .delete(env.host("/{eventId}"));
+  }
+
+  @Test
+  public void testDeserializationOfAcl() throws IOException {
     String emptyAclJson = IOUtils.toString(getClass().getResource("/acl-empty.json"), UTF_8);
     AccessControlList acl = AclUtils.deserializeJsonToAcl(emptyAclJson, false);
     assertEquals(acl.getEntries().size(), 0);
@@ -95,7 +116,7 @@ public class EventsEndpointTest {
   }
 
   @Test
-  public void testDeserializeMetadataFields() throws IOException, ParseException {
+  public void testDeserializeMetadataFields() throws IOException {
     String manyAclJson = IOUtils.toString(getClass().getResource("/event-metadata.json"), UTF_8);
     Map<String, String> fields = RequestUtils.getKeyValueMap(manyAclJson);
     assertEquals(3, fields.size());
@@ -119,6 +140,11 @@ public class EventsEndpointTest {
     } catch (IllegalArgumentException e) {
       assertNotNull(e);
     }
+  }
+
+  @Test
+  public void testGetEventsWithTooLargeLimit() {
+    given().queryParam("limit", 10001).expect().statusCode(SC_BAD_REQUEST).when().get(env.host("/"));
   }
 
   @Test
@@ -153,6 +179,44 @@ public class EventsEndpointTest {
     assertThat(MetadataJson.collectionToJson(
             actualMetadataList.getMetadataByFlavor("dublincore/episode"), true, true).toString(),
             SameJSONAs.sameJSONAs(expectedJson).allowingAnyArrayOrdering());
+  }
+
+  /**
+   * A value sent by the client which does not pass validation is the client's fault and has to result in a bad request.
+   */
+  @Test
+  public void testUpdateEventMetadataByTypeWithInvalidClientValue() throws IOException {
+    String jsonString = IOUtils.toString(getClass().getResource("/event-metadata-update.json"), UTF_8);
+    String eventId = TestEventsEndpoint.METADATA_VALIDATION_EVENT;
+    String result = given().formParam("metadata", jsonString).pathParam("event_id", eventId)
+            .queryParam("type", "dublincore/episode")
+            .expect().statusCode(SC_BAD_REQUEST).when().put(env.host("{event_id}/metadata")).asString();
+    assertTrue(result.contains("'title'"));
+  }
+
+  /**
+   * If a field the client did not touch is invalid in the stored catalog, there is nothing the client can do about it.
+   * That is a server side problem and must not be reported as a bad request.
+   */
+  @Test
+  public void testUpdateEventMetadataByTypeWithIncompleteStoredCatalog() throws IOException {
+    String jsonString = IOUtils.toString(getClass().getResource("/event-metadata-update-subject-only.json"), UTF_8);
+    String eventId = TestEventsEndpoint.METADATA_VALIDATION_EVENT;
+    given().formParam("metadata", jsonString).pathParam("event_id", eventId)
+            .queryParam("type", "dublincore/episode")
+            .expect().statusCode(SC_INTERNAL_SERVER_ERROR).when().put(env.host("{event_id}/metadata"));
+  }
+
+  /**
+   * A start date which does not match the expected pattern is a bad request instead of an unhandled exception.
+   */
+  @Test
+  public void testUpdateEventMetadataByTypeWithInvalidStartDate() throws IOException {
+    String jsonString = IOUtils.toString(getClass().getResource("/event-metadata-update-invalid-date.json"), UTF_8);
+    String eventId = TestEventsEndpoint.METADATA_UPDATE_EVENT;
+    given().formParam("metadata", jsonString).pathParam("event_id", eventId)
+            .queryParam("type", "dublincore/episode")
+            .expect().statusCode(SC_BAD_REQUEST).when().put(env.host("{event_id}/metadata"));
   }
 
   /**

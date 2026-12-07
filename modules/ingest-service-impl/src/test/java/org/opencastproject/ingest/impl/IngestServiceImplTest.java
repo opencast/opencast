@@ -22,6 +22,8 @@
 package org.opencastproject.ingest.impl;
 
 import org.opencastproject.capture.CaptureParameters;
+import org.opencastproject.ingest.api.IngestException;
+import org.opencastproject.ingest.api.MediaFetchException;
 import org.opencastproject.inspection.api.MediaInspectionService;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.Job.Status;
@@ -50,10 +52,12 @@ import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClient;
+import org.opencastproject.security.api.TrustedHttpClientException;
 import org.opencastproject.security.api.User;
 import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.series.api.SeriesService;
 import org.opencastproject.serviceregistry.api.IncidentService;
+import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.serviceregistry.api.ServiceRegistryInMemoryImpl;
 import org.opencastproject.util.MimeTypes;
 import org.opencastproject.util.NotFoundException;
@@ -71,21 +75,20 @@ import org.opencastproject.workingfilerepository.impl.WorkingFileRepositoryImpl;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
-import org.apache.http.Header;
-import org.apache.http.HttpEntity;
-import org.apache.http.HttpResponse;
-import org.apache.http.StatusLine;
-import org.apache.http.client.methods.CloseableHttpResponse;
-import org.apache.http.client.methods.HttpGet;
-import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.Header;
+import org.apache.hc.core5.http.HttpEntity;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
 import org.xml.sax.InputSource;
 
@@ -94,12 +97,15 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.NoRouteToHostException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.util.Dictionary;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
 
 public class IngestServiceImplTest {
@@ -108,7 +114,7 @@ public class IngestServiceImplTest {
   private WorkflowService workflowService = null;
   private WorkflowInstance workflowInstance = null;
   private WorkingFileRepository wfr = null;
-  private CloseableHttpResponse httpResponse = null;
+  private ClassicHttpResponse httpResponse = null;
   private CloseableHttpClient customClient = null;
   private TrustedHttpClient httpClient;
   private static URI baseDir;
@@ -128,11 +134,13 @@ public class IngestServiceImplTest {
 
   private static long workflowInstanceID = 1L;
   private ServiceRegistryInMemoryImpl serviceRegistry;
+  /** The failure reasons of all jobs that were updated to the status failed */
+  private final List<Job.FailureReason> failedJobReasons = new ArrayList<>();
 
   private MediaPackage ingestMediaPackage;
   private MediaPackage schedulerMediaPackage;
 
-  @BeforeClass
+  @BeforeAll
   public static void beforeClass() throws URISyntaxException {
     baseDir = IngestServiceImplTest.class.getResource("/").toURI();
     urlTrack = IngestServiceImplTest.class.getResource("/av.mov").toURI();
@@ -151,7 +159,7 @@ public class IngestServiceImplTest {
 
   }
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     //This looks dumb, but is required so we can override things in testAuthWhitelist
     setupService();
@@ -260,16 +268,12 @@ public class IngestServiceImplTest {
     EasyMock.expect(entity.getContent()).andReturn(new ByteArrayInputStream(movie)).anyTimes();
     EasyMock.replay(entity);
 
-    StatusLine statusLine = EasyMock.createMock(StatusLine.class);
-    EasyMock.expect(statusLine.getStatusCode()).andReturn(200).anyTimes();
-    EasyMock.replay(statusLine);
-
     Header contentDispositionHeader = EasyMock.createMock(Header.class);
     EasyMock.expect(contentDispositionHeader.getValue()).andReturn("attachment; filename=fname.mp4").anyTimes();
     EasyMock.replay(contentDispositionHeader);
 
-    httpResponse = EasyMock.createMock(CloseableHttpResponse.class);
-    EasyMock.expect(httpResponse.getStatusLine()).andReturn(statusLine).anyTimes();
+    httpResponse = EasyMock.createMock(ClassicHttpResponse.class);
+    EasyMock.expect(httpResponse.getCode()).andReturn(200).anyTimes();
     EasyMock.expect(httpResponse.getFirstHeader("Content-Disposition")).andReturn(contentDispositionHeader).anyTimes();
     EasyMock.expect(httpResponse.getEntity()).andReturn(entity).anyTimes();
     EasyMock.replay(httpResponse);
@@ -309,7 +313,8 @@ public class IngestServiceImplTest {
         protected CloseableHttpClient getAuthedHttpClient() {
           CloseableHttpClient client = EasyMock.createMock(CloseableHttpClient.class);
           try {
-            EasyMock.expect(client.execute((HttpGet) EasyMock.anyObject())).andReturn(httpResponse).anyTimes();
+            EasyMock.expect(client.execute((HttpGet) EasyMock.anyObject()))
+                .andReturn(CloseableHttpResponse.adapt(httpResponse)).anyTimes();
             client.close();
             EasyMock.expectLastCall().once();
           } catch (Exception e) { }
@@ -326,18 +331,26 @@ public class IngestServiceImplTest {
     service.setSchedulerService(schedulerService);
     service.setMediaInspectionService(mediaInspectionService);
     serviceRegistry = new ServiceRegistryInMemoryImpl(service, securityService, userDirectoryService,
-            organizationDirectoryService, EasyMock.createNiceMock(IncidentService.class));
+            organizationDirectoryService, EasyMock.createNiceMock(IncidentService.class)) {
+      @Override
+      public Job updateJob(Job job) throws NotFoundException, ServiceRegistryException {
+        if (Status.FAILED.equals(job.getStatus())) {
+          failedJobReasons.add(job.getFailureReason());
+        }
+        return super.updateJob(job);
+      }
+    };
     serviceRegistry.registerService(service);
     service.setServiceRegistry(serviceRegistry);
     service.defaultWorkflowDefinionId = "sample";
     serviceRegistry.registerService(service);
-    Dictionary<String, String> p = new Hashtable<>();
+    Map<String, Object> p = new HashMap<>();
     p.put(IngestServiceImpl.DOWNLOAD_SOURCE, "http://localhost.*|http://www.test.com/.*");
     service.updated(p);
     service.testMode = true;
   }
 
-  @After
+  @AfterEach
   public void tearDown() {
     FileUtils.deleteQuietly(ingestTempDir);
   }
@@ -347,7 +360,7 @@ public class IngestServiceImplTest {
     MediaPackage mediaPackage = null;
 
     // Use default properties
-    Dictionary<String, String> properties = new Hashtable<>();
+    Map<String, Object> properties = new HashMap<>();
     service.updated(properties);
 
     mediaPackage = service.createMediaPackage();
@@ -356,10 +369,10 @@ public class IngestServiceImplTest {
     mediaPackage = service.addAttachment(urlAttachment, MediaPackageElements.MEDIAPACKAGE_COVER_FLAVOR, null,
         mediaPackage);
     WorkflowInstance instance = service.ingest(mediaPackage);
-    Assert.assertEquals(1, mediaPackage.getTracks().length);
-    Assert.assertEquals(1, mediaPackage.getCatalogs().length);
-    Assert.assertEquals(1, mediaPackage.getAttachments().length);
-    Assert.assertEquals(workflowInstanceID, instance.getId());
+    Assertions.assertEquals(1, mediaPackage.getTracks().length);
+    Assertions.assertEquals(1, mediaPackage.getCatalogs().length);
+    Assertions.assertEquals(1, mediaPackage.getAttachments().length);
+    Assertions.assertEquals(workflowInstanceID, instance.getId());
   }
 
   @Test
@@ -374,9 +387,9 @@ public class IngestServiceImplTest {
 
       // Assert.assertEquals(2, mediaPackage.getTracks().length);
       // Assert.assertEquals(3, mediaPackage.getCatalogs().length);
-      Assert.assertEquals(workflowInstanceID, instance.getId());
+      Assertions.assertEquals(workflowInstanceID, instance.getId());
     } catch (IOException e) {
-      Assert.fail(e.getMessage());
+      Assertions.fail(e.getMessage());
     } finally {
       IOUtils.closeQuietly(packageStream);
     }
@@ -395,9 +408,9 @@ public class IngestServiceImplTest {
 
       // Assert.assertEquals(2, mediaPackage.getTracks().length);
       // Assert.assertEquals(3, mediaPackage.getCatalogs().length);
-      Assert.assertEquals(workflowInstanceID, instance.getId());
+      Assertions.assertEquals(workflowInstanceID, instance.getId());
     } catch (IOException e) {
-      Assert.fail(e.getMessage());
+      Assertions.fail(e.getMessage());
     } finally {
       IOUtils.closeQuietly(packageStream);
     }
@@ -412,14 +425,14 @@ public class IngestServiceImplTest {
     try {
       mediaPackage = service.addTrack(URI.create("http://www.test.com/testfile"), null, null, mediaPackage);
     } catch (Exception e) {
-      Assert.fail("Unable to read content dispostion filename: " + e.getMessage());
+      Assertions.fail("Unable to read content dispostion filename: " + e.getMessage());
     }
 
     try {
       mediaPackage = service.addTrack(urlTrackNoFilename, null, null, mediaPackage);
-      Assert.fail("Allowed adding content without filename!");
+      Assertions.fail("Allowed adding content without filename!");
     } catch (Exception e) {
-      Assert.assertNotNull(e);
+      Assertions.assertNotNull(e);
     }
   }
 
@@ -431,12 +444,13 @@ public class IngestServiceImplTest {
     //There's one case (accessing the filesystem) where we *don't* expect the mocks to be used
     if (shouldTouchMocks) {
       if (shouldSendAuth) {
-        EasyMock.expect(customClient.execute(EasyMock.anyObject())).andReturn(httpResponse).once();
+        EasyMock.expect(customClient.execute(EasyMock.anyObject()))
+            .andReturn(CloseableHttpResponse.adapt(httpResponse)).once();
         customClient.close();
         EasyMock.expectLastCall().once();
       } else {
         EasyMock.expect(httpClient.execute(EasyMock.anyObject())).andReturn(httpResponse).once();
-        httpClient.close(EasyMock.anyObject(HttpResponse.class));
+        httpClient.close(EasyMock.anyObject(ClassicHttpResponse.class));
         EasyMock.expectLastCall().once();
       }
     }
@@ -453,7 +467,7 @@ public class IngestServiceImplTest {
 
     MediaPackage mediaPackage = service.createMediaPackage();
 
-    Dictionary<String, String> props = new Hashtable<>();
+    Map<String, Object> props = new HashMap<>();
     props.put(IngestServiceImpl.DOWNLOAD_SOURCE, regex);
     props.put(IngestServiceImpl.DOWNLOAD_USER, "user");
     props.put(IngestServiceImpl.DOWNLOAD_PASSWORD, "password");
@@ -464,7 +478,7 @@ public class IngestServiceImplTest {
       service.addTrack(URI.create(url), null, null, mediaPackage);
     } catch (IOException e) {
       if (!shouldFail) {
-        Assert.fail("Should not have failed!");
+        Assertions.fail("Should not have failed!");
       }
     }
     EasyMock.verify(customClient, httpClient);
@@ -507,7 +521,7 @@ public class IngestServiceImplTest {
               throws IOException {
         File file = new File(FileUtils.getTempDirectory(), mediaPackageElementID);
         file.deleteOnExit();
-        FileUtils.write(file, IOUtils.toString(in), "UTF-8");
+        FileUtils.write(file, IOUtils.toString(in, StandardCharsets.UTF_8), "UTF-8");
         return file.toURI();
       }
 
@@ -525,7 +539,7 @@ public class IngestServiceImplTest {
 
     MediaPackage mediaPackage = service.createMediaPackage();
     Catalog[] catalogs = mediaPackage.getCatalogs(MediaPackageElements.SMIL);
-    Assert.assertEquals(0, catalogs.length);
+    Assertions.assertEquals(0, catalogs.length);
 
     mediaPackage = service.addPartialTrack(presenterUri, MediaPackageElements.PRESENTER_SOURCE_PARTIAL, 60000L,
             mediaPackage);
@@ -535,22 +549,22 @@ public class IngestServiceImplTest {
             mediaPackage);
 
     catalogs = mediaPackage.getCatalogs(MediaPackageElements.SMIL);
-    Assert.assertEquals(0, catalogs.length);
+    Assertions.assertEquals(0, catalogs.length);
 
     FieldUtils.writeField(FieldUtils.getField(IngestServiceImpl.class, "skipCatalogs", true),
             service, false, true);
     service.ingest(mediaPackage);
     catalogs = mediaPackage.getCatalogs(MediaPackageElements.SMIL);
-    Assert.assertEquals(1, catalogs.length);
+    Assertions.assertEquals(1, catalogs.length);
 
-    Assert.assertEquals(MimeTypes.SMIL, catalogs[0].getMimeType());
+    Assertions.assertEquals(MimeTypes.SMIL, catalogs[0].getMimeType());
     Either<Exception, Document> eitherDoc = XmlUtil.parseNs(new InputSource(catalogs[0].getURI().toURL().openStream()));
-    Assert.assertTrue(eitherDoc.isRight());
+    Assertions.assertTrue(eitherDoc.isRight());
     Document document = eitherDoc.right().value();
-    Assert.assertEquals(1, document.getElementsByTagName("par").getLength());
-    Assert.assertEquals(2, document.getElementsByTagName("seq").getLength());
-    Assert.assertEquals(2, document.getElementsByTagName("video").getLength());
-    Assert.assertEquals(1, document.getElementsByTagName("audio").getLength());
+    Assertions.assertEquals(1, document.getElementsByTagName("par").getLength());
+    Assertions.assertEquals(2, document.getElementsByTagName("seq").getLength());
+    Assertions.assertEquals(2, document.getElementsByTagName("video").getLength());
+    Assertions.assertEquals(1, document.getElementsByTagName("audio").getLength());
   }
 
   @Test
@@ -558,7 +572,7 @@ public class IngestServiceImplTest {
     MediaPackage ingestMediaPackage = MediaPackageParser
             .getFromXml(IOUtils.toString(getClass().getResourceAsStream("/source-manifest-partial.xml"), "UTF-8"));
 
-    Dictionary<String, String> properties = new Hashtable<>();
+    Map<String, Object> properties = new HashMap<>();
     properties.put(IngestServiceImpl.SKIP_ATTACHMENTS_KEY, "false");
     properties.put(IngestServiceImpl.SKIP_CATALOGS_KEY, "false");
     properties.put(IngestServiceImpl.ADD_ONLY_NEW_FLAVORS_KEY, "false");
@@ -574,26 +588,26 @@ public class IngestServiceImplTest {
     service.setDublinCoreService(dcService);
 
     MediaPackage mergedMediaPackage = service.ingest(ingestMediaPackage).getMediaPackage();
-    Assert.assertEquals(4, mergedMediaPackage.getTracks().length);
+    Assertions.assertEquals(4, mergedMediaPackage.getTracks().length);
     Track track = mergedMediaPackage.getTrack("track-1");
-    Assert.assertEquals("/vonlya1.mov", track.getURI().toString());
-    Assert.assertEquals(4, mergedMediaPackage.getCatalogs().length);
-    Assert.assertEquals(2, mergedMediaPackage.getAttachments().length);
+    Assertions.assertEquals("/vonlya1.mov", track.getURI().toString());
+    Assertions.assertEquals(4, mergedMediaPackage.getCatalogs().length);
+    Assertions.assertEquals(2, mergedMediaPackage.getAttachments().length);
     Attachment attachment = mergedMediaPackage.getAttachment("cover");
-    Assert.assertEquals("attachments/cover.png", attachment.getURI().toString());
+    Assertions.assertEquals("attachments/cover.png", attachment.getURI().toString());
 
     // Validate fields
-    Assert.assertEquals(10045L, mergedMediaPackage.getDuration().doubleValue(), 0L);
-    Assert.assertEquals("t2", mergedMediaPackage.getTitle());
-    Assert.assertEquals("s2", mergedMediaPackage.getSeries());
-    Assert.assertEquals("st2", mergedMediaPackage.getSeriesTitle());
-    Assert.assertEquals("l2", mergedMediaPackage.getLicense());
-    Assert.assertEquals(1, mergedMediaPackage.getSubjects().length);
-    Assert.assertEquals("s2", mergedMediaPackage.getSubjects()[0]);
-    Assert.assertEquals(1, mergedMediaPackage.getContributors().length);
-    Assert.assertEquals("sd2", mergedMediaPackage.getContributors()[0]);
-    Assert.assertEquals(1, mergedMediaPackage.getCreators().length);
-    Assert.assertEquals("p2", mergedMediaPackage.getCreators()[0]);
+    Assertions.assertEquals(10045L, mergedMediaPackage.getDuration().doubleValue(), 0L);
+    Assertions.assertEquals("t2", mergedMediaPackage.getTitle());
+    Assertions.assertEquals("s2", mergedMediaPackage.getSeries());
+    Assertions.assertEquals("st2", mergedMediaPackage.getSeriesTitle());
+    Assertions.assertEquals("l2", mergedMediaPackage.getLicense());
+    Assertions.assertEquals(1, mergedMediaPackage.getSubjects().length);
+    Assertions.assertEquals("s2", mergedMediaPackage.getSubjects()[0]);
+    Assertions.assertEquals(1, mergedMediaPackage.getContributors().length);
+    Assertions.assertEquals("sd2", mergedMediaPackage.getContributors()[0]);
+    Assertions.assertEquals(1, mergedMediaPackage.getCreators().length);
+    Assertions.assertEquals("p2", mergedMediaPackage.getCreators()[0]);
 
 
   }
@@ -611,7 +625,7 @@ public class IngestServiceImplTest {
     EasyMock.expect(dcService.load(EasyMock.anyObject())).andReturn(dcCatalog).anyTimes();
     EasyMock.replay(dcService);
     service.setDublinCoreService(dcService);
-    Dictionary<String, String> properties = new Hashtable<>();
+    Map<String, Object> properties = new HashMap<>();
     MediaPackage mergedMediaPackage = service.ingest(ingestMediaPackage).getMediaPackage();
     // check element skipping
     properties.put(IngestServiceImpl.SKIP_ATTACHMENTS_KEY, "true");
@@ -620,13 +634,13 @@ public class IngestServiceImplTest {
     service.updated(properties);
     // Existing Opencast mp has 3 catalogs and 1 attachment, the ingest mp has 4 and 2.
     mergedMediaPackage = service.ingest(ingestMediaPackage).getMediaPackage();
-    Assert.assertEquals(0, mergedMediaPackage.getCatalogs().length);
-    Assert.assertEquals(1, mergedMediaPackage.getAttachments().length);
+    Assertions.assertEquals(0, mergedMediaPackage.getCatalogs().length);
+    Assertions.assertEquals(1, mergedMediaPackage.getAttachments().length);
   }
 
   @Test
   public void testVaryEpisodeWithOnlyNewFlavorsFalse() throws Exception {
-    Dictionary<String, String> properties = new Hashtable<>();
+    Map<String, Object> properties = new HashMap<>();
     boolean isAddOnlyNew;
     // Test with properties and key is false
     properties.put(IngestServiceImpl.ADD_ONLY_NEW_FLAVORS_KEY, "false");
@@ -640,31 +654,32 @@ public class IngestServiceImplTest {
     EasyMock.replay(dcService);
     service.setDublinCoreService(dcService);
     isAddOnlyNew = service.isAddOnlyNew;
-    Assert.assertFalse("Updated overwrite property to false", isAddOnlyNew);
+    Assertions.assertFalse(isAddOnlyNew, "Updated overwrite property to false");
     testEpisodeUpdateNewAndExisting();
   }
 
   @Test
   public void testVaryEpisodeWithOnlyNewFlavorsMissingParam() throws Exception {
-    Dictionary<String, String> properties = new Hashtable<>();
+    Map<String, Object> properties = new HashMap<>();
     boolean isAddOnlyNew;
     // Test with properties file but no overwrite param
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     properties.put("blahblah", "blahblah");
     service.updated(properties);
     isAddOnlyNew = service.isAddOnlyNew;
-    Assert.assertTrue("Is Add Only New defaults to true when param is not found (i.e. commented out)", isAddOnlyNew);
+    Assertions.assertTrue(isAddOnlyNew,
+        "Is Add Only New defaults to true when param is not found (i.e. commented out)");
 
   }
 
   @Test
   public void testNoPropertiesEpisodeOverwriteParam() throws Exception {
-    Dictionary<String, String> properties = new Hashtable<>();
+    Map<String, Object> properties = new HashMap<>();
     boolean isAddOnlyNew;
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     service.updated(properties);
     isAddOnlyNew = service.isAddOnlyNew;
-    Assert.assertTrue("Overwrite property defaults to true when param is commented out", isAddOnlyNew);
+    Assertions.assertTrue(isAddOnlyNew, "Overwrite property defaults to true when param is commented out");
   }
 
 
@@ -704,7 +719,7 @@ public class IngestServiceImplTest {
     Map<String, String> wfConfig = new HashMap<>();
     wfConfig.put(IngestServiceImpl.LEGACY_MEDIAPACKAGE_ID_KEY, "6f7a7850-3232-4719-9064-24c9bad2832f");
     service.ingest(ingestMediaPackage, null, wfConfig);
-    Assert.assertFalse(captureConfig.getValue().containsKey(IngestServiceImpl.LEGACY_MEDIAPACKAGE_ID_KEY));
+    Assertions.assertFalse(captureConfig.getValue().containsKey(IngestServiceImpl.LEGACY_MEDIAPACKAGE_ID_KEY));
   }
 
   /**
@@ -716,7 +731,7 @@ public class IngestServiceImplTest {
   @Test
   public void testVarySeriesOverwriteConfiguration() throws Exception {
     boolean isAddOnlyNewSeries;
-    Dictionary<String, String> properties = makeIngestProperties();
+    Map<String, Object> properties = makeIngestProperties();
 
     // Test with no properties
     // NOTE: This test only works if the serivce.update() was not triggered by any previous tests
@@ -738,19 +753,219 @@ public class IngestServiceImplTest {
 
   @Test
   public void testFailedJobs() throws Exception {
-    Assert.assertEquals(0, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FINISHED).size());
-    Assert.assertEquals(0, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FAILED).size());
+    Assertions.assertEquals(0, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FINISHED).size());
+    Assertions.assertEquals(0, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FAILED).size());
     service.addTrack(urlTrack, MediaPackageElements.PRESENTATION_SOURCE, null, service.createMediaPackage());
-    Assert.assertEquals(1, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FINISHED).size());
-    Assert.assertEquals(0, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FAILED).size());
+    Assertions.assertEquals(1, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FINISHED).size());
+    Assertions.assertEquals(0, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FAILED).size());
     try {
       service.addTrack(URI.create("file//baduri"), MediaPackageElements.PRESENTATION_SOURCE, null,
               service.createMediaPackage());
     } catch (Exception e) {
       // Ignore exception
     }
-    Assert.assertEquals(1, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FINISHED).size());
-    Assert.assertEquals(1, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FAILED).size());
+    Assertions.assertEquals(1, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FINISHED).size());
+    Assertions.assertEquals(1, serviceRegistry.getJobs(IngestServiceImpl.JOB_TYPE, Job.Status.FAILED).size());
+  }
+
+  @Test
+  public void testInterruptedUploadIsDataFailure() throws Exception {
+    useWorkingFileRepositoryReadingUploads();
+
+    try {
+      service.addTrack(brokenUpload(), "track.mp4", MediaPackageElements.PRESENTATION_SOURCE,
+              service.createMediaPackage());
+      Assertions.fail("The interrupted upload should have failed");
+    } catch (IOException e) {
+      // expected
+    }
+    Assertions.assertEquals(List.of(Job.FailureReason.DATA), failedJobReasons);
+  }
+
+  @Test
+  public void testInterruptedUploadIsDataFailureForAllUploadMethods() throws Exception {
+    useWorkingFileRepositoryReadingUploads();
+
+    final MediaPackageElementFlavor flavor = MediaPackageElements.PRESENTATION_SOURCE;
+    final List<ThrowingUpload> uploads = List.of(
+            () -> service.addPartialTrack(brokenUpload(), "track.mp4", flavor, 0L, service.createMediaPackage()),
+            () -> service.addCatalog(brokenUpload(), "catalog.xml", flavor, service.createMediaPackage()),
+            () -> service.addAttachment(brokenUpload(), "attachment.txt", flavor, service.createMediaPackage()));
+    for (ThrowingUpload upload : uploads) {
+      try {
+        upload.run();
+        Assertions.fail("The interrupted upload should have failed");
+      } catch (IOException e) {
+        // expected
+      }
+    }
+    Assertions.assertEquals(List.of(Job.FailureReason.DATA, Job.FailureReason.DATA, Job.FailureReason.DATA),
+            failedJobReasons);
+  }
+
+  @Test
+  public void testInterruptedZipUploadIsDataFailure() throws Exception {
+    try {
+      service.addZippedMediaPackage(brokenUpload());
+      Assertions.fail("The interrupted upload should have failed");
+    } catch (IngestException e) {
+      // expected
+    }
+    Assertions.assertEquals(List.of(Job.FailureReason.DATA), failedJobReasons);
+  }
+
+  @Test
+  public void testStorageFailureIsNoDataFailure() throws Exception {
+    service.setWorkingFileRepository(new WorkingFileRepositoryImpl() {
+      @Override
+      public URI put(String mediaPackageID, String mediaPackageElementID, String filename, InputStream in)
+              throws IOException {
+        IOUtils.toByteArray(in);
+        throw new IOException("No space left on device");
+      }
+    });
+
+    try {
+      service.addTrack(new ByteArrayInputStream("data".getBytes()), "track.mp4",
+              MediaPackageElements.PRESENTATION_SOURCE, service.createMediaPackage());
+      Assertions.fail("The failing storage should have failed the ingest");
+    } catch (IOException e) {
+      // expected
+    }
+    Assertions.assertEquals(List.of(Job.FailureReason.NONE), failedJobReasons);
+  }
+
+  @Test
+  public void testUnreachableMediaUriIsDataFailure() throws Exception {
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.execute(EasyMock.anyObject(HttpGet.class)))
+            .andThrow(new TrustedHttpClientException(new NoRouteToHostException("No route to host"))).anyTimes();
+    EasyMock.replay(httpClient);
+
+    try {
+      service.addTrack(URI.create("https://user:secret@example.org/media/track.mp4?token=secret"),
+              MediaPackageElements.PRESENTATION_SOURCE, null, service.createMediaPackage());
+      Assertions.fail("Adding a track from an unreachable host should have failed");
+    } catch (MediaFetchException e) {
+      Assertions.assertEquals("https://example.org/media/track.mp4", e.getSource());
+      Assertions.assertFalse(e.getMessage().contains("secret"));
+      Assertions.assertTrue(e.getMessage().contains("No route to host"));
+    }
+    Assertions.assertEquals(List.of(Job.FailureReason.DATA), failedJobReasons);
+  }
+
+  @Test
+  public void testMediaUriWithErrorResponseIsDataFailureForAllUrlMethods() throws Exception {
+    respondWith(404, null);
+
+    final MediaPackageElementFlavor flavor = MediaPackageElements.PRESENTATION_SOURCE;
+    final URI uri = URI.create("https://example.org/missing.mp4");
+    final List<ThrowingUpload> downloads = List.of(
+            () -> service.addTrack(uri, flavor, null, service.createMediaPackage()),
+            () -> service.addPartialTrack(uri, flavor, 0L, service.createMediaPackage()),
+            () -> service.addCatalog(uri, flavor, null, service.createMediaPackage()),
+            () -> service.addAttachment(uri, flavor, null, service.createMediaPackage()));
+    for (ThrowingUpload download : downloads) {
+      try {
+        download.run();
+        Assertions.fail("Adding content which cannot be fetched should have failed");
+      } catch (MediaFetchException e) {
+        Assertions.assertTrue(e.getMessage().contains("404"));
+      }
+    }
+    Assertions.assertEquals(Collections.nCopies(4, Job.FailureReason.DATA), failedJobReasons);
+  }
+
+  @Test
+  public void testInterruptedDownloadIsDataFailure() throws Exception {
+    useWorkingFileRepositoryReadingUploads();
+    respondWith(200, brokenUpload());
+
+    try {
+      service.addTrack(URI.create("https://example.org/track.mp4"), MediaPackageElements.PRESENTATION_SOURCE, null,
+              service.createMediaPackage());
+      Assertions.fail("The interrupted download should have failed");
+    } catch (MediaFetchException e) {
+      // expected
+    }
+    Assertions.assertEquals(List.of(Job.FailureReason.DATA), failedJobReasons);
+  }
+
+  @Test
+  public void testStorageFailureOfDownloadIsNoDataFailure() throws Exception {
+    service.setWorkingFileRepository(new WorkingFileRepositoryImpl() {
+      @Override
+      public URI put(String mediaPackageID, String mediaPackageElementID, String filename, InputStream in)
+              throws IOException {
+        IOUtils.toByteArray(in);
+        throw new IOException("No space left on device");
+      }
+    });
+    respondWith(200, new ByteArrayInputStream("data".getBytes()));
+
+    try {
+      service.addTrack(URI.create("https://example.org/track.mp4"), MediaPackageElements.PRESENTATION_SOURCE, null,
+              service.createMediaPackage());
+      Assertions.fail("The failing storage should have failed the ingest");
+    } catch (IOException e) {
+      Assertions.assertFalse(e instanceof MediaFetchException);
+    }
+    Assertions.assertEquals(List.of(Job.FailureReason.NONE), failedJobReasons);
+  }
+
+  @Test
+  public void testMediaUriWithoutFilenameIsDataFailure() throws Exception {
+    respondWith(200, new ByteArrayInputStream("data".getBytes()));
+
+    try {
+      service.addTrack(URI.create("https://example.org/track"), MediaPackageElements.PRESENTATION_SOURCE, null,
+              service.createMediaPackage());
+      Assertions.fail("Adding content without filename should have failed");
+    } catch (MediaFetchException e) {
+      // expected
+    }
+    Assertions.assertEquals(List.of(Job.FailureReason.DATA), failedJobReasons);
+  }
+
+  /** Makes the default HTTP client answer every request with the given status code and content */
+  private void respondWith(int statusCode, InputStream content) throws Exception {
+    HttpEntity entity = EasyMock.createMock(HttpEntity.class);
+    EasyMock.expect(entity.getContent()).andReturn(content).anyTimes();
+    ClassicHttpResponse response = EasyMock.createNiceMock(ClassicHttpResponse.class);
+    EasyMock.expect(response.getCode()).andReturn(statusCode).anyTimes();
+    EasyMock.expect(response.getEntity()).andReturn(entity).anyTimes();
+    EasyMock.replay(entity, response);
+
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.execute(EasyMock.anyObject(HttpGet.class))).andReturn(response).anyTimes();
+    EasyMock.replay(httpClient);
+  }
+
+  /** Makes the working file repository read all of an upload, like the real one does */
+  private void useWorkingFileRepositoryReadingUploads() {
+    service.setWorkingFileRepository(new WorkingFileRepositoryImpl() {
+      @Override
+      public URI put(String mediaPackageID, String mediaPackageElementID, String filename, InputStream in)
+              throws IOException {
+        IOUtils.toByteArray(in);
+        return urlTrack;
+      }
+    });
+  }
+
+  @FunctionalInterface
+  private interface ThrowingUpload {
+    void run() throws Exception;
+  }
+
+  /** An upload of which the client goes away half way through */
+  private static InputStream brokenUpload() {
+    return new InputStream() {
+      @Override
+      public int read() throws IOException {
+        throw new IOException("Idle timeout expired: 30000/30000 ms");
+      }
+    };
   }
 
   private void testEpisodeUpdateNewAndExisting() throws Exception {
@@ -761,51 +976,51 @@ public class IngestServiceImplTest {
     WorkflowInstance instance = service.ingest(partialIngestMediaPackage);
 
     MediaPackage mergedMediaPackage = instance.getMediaPackage();
-    Assert.assertEquals(4, mergedMediaPackage.getTracks().length);
+    Assertions.assertEquals(4, mergedMediaPackage.getTracks().length);
     Track track = mergedMediaPackage.getTrack("track-1");
-    Assert.assertEquals("/vonlya1.mov", track.getURI().toString());
+    Assertions.assertEquals("/vonlya1.mov", track.getURI().toString());
     // Existing mp has 3 catalogs 1 attachments, ingest mp has 4 and 2.
-    Assert.assertEquals(4, mergedMediaPackage.getCatalogs().length);
-    Assert.assertEquals(2, mergedMediaPackage.getAttachments().length);
+    Assertions.assertEquals(4, mergedMediaPackage.getCatalogs().length);
+    Assertions.assertEquals(2, mergedMediaPackage.getAttachments().length);
     Attachment attachment = mergedMediaPackage.getAttachment("cover");
 
     // The live pub is always omitted, regardless of state of isAddOnlyNew
     Publication[] pubs = this.schedulerMediaPackage.getPublications();
-    Assert.assertEquals("Pub is part of asset managed mediapackage", 1, pubs.length);
+    Assertions.assertEquals(1, pubs.length, "Pub is part of asset managed mediapackage");
     Publication[] pubs2 = mergedMediaPackage.getPublications();
-    Assert.assertEquals("Pub is not added back into ingested mediapackage", 0, pubs2.length);
+    Assertions.assertEquals(0, pubs2.length, "Pub is not added back into ingested mediapackage");
 
     // Validate fields
     if (!isAddOnlyNew) { // overwrite
-      Assert.assertEquals("attachments/cover.png", attachment.getURI().toString());
-      Assert.assertEquals("t2", mergedMediaPackage.getTitle());
-      Assert.assertEquals("t2", mergedMediaPackage.getTitle());
-      Assert.assertEquals("s2", mergedMediaPackage.getSeries());
-      Assert.assertEquals("st2", mergedMediaPackage.getSeriesTitle());
-      Assert.assertEquals("l2", mergedMediaPackage.getLicense());
-      Assert.assertEquals(1, mergedMediaPackage.getSubjects().length);
-      Assert.assertEquals("s2", mergedMediaPackage.getSubjects()[0]);
-      Assert.assertEquals(1, mergedMediaPackage.getContributors().length);
-      Assert.assertEquals("sd2", mergedMediaPackage.getContributors()[0]);
-      Assert.assertEquals(1, mergedMediaPackage.getCreators().length);
-      Assert.assertEquals("p2", mergedMediaPackage.getCreators()[0]);
+      Assertions.assertEquals("attachments/cover.png", attachment.getURI().toString());
+      Assertions.assertEquals("t2", mergedMediaPackage.getTitle());
+      Assertions.assertEquals("t2", mergedMediaPackage.getTitle());
+      Assertions.assertEquals("s2", mergedMediaPackage.getSeries());
+      Assertions.assertEquals("st2", mergedMediaPackage.getSeriesTitle());
+      Assertions.assertEquals("l2", mergedMediaPackage.getLicense());
+      Assertions.assertEquals(1, mergedMediaPackage.getSubjects().length);
+      Assertions.assertEquals("s2", mergedMediaPackage.getSubjects()[0]);
+      Assertions.assertEquals(1, mergedMediaPackage.getContributors().length);
+      Assertions.assertEquals("sd2", mergedMediaPackage.getContributors()[0]);
+      Assertions.assertEquals(1, mergedMediaPackage.getCreators().length);
+      Assertions.assertEquals("p2", mergedMediaPackage.getCreators()[0]);
 
     } else { // no overwrite
-      Assert.assertEquals("/cover.png", attachment.getURI().toString());
-      Assert.assertEquals("t1", mergedMediaPackage.getTitle());
-      Assert.assertEquals("t1", mergedMediaPackage.getTitle());
-      Assert.assertEquals("s1", mergedMediaPackage.getSeries());
-      Assert.assertEquals("st1", mergedMediaPackage.getSeriesTitle());
-      Assert.assertEquals("l1", mergedMediaPackage.getLicense());
-      Assert.assertEquals(1, mergedMediaPackage.getSubjects().length);
-      Assert.assertEquals("s1", mergedMediaPackage.getSubjects()[0]);
-      Assert.assertEquals(1, mergedMediaPackage.getContributors().length);
-      Assert.assertEquals("sd1", mergedMediaPackage.getContributors()[0]);
-      Assert.assertEquals(1, mergedMediaPackage.getCreators().length);
-      Assert.assertEquals("p1", mergedMediaPackage.getCreators()[0]);
+      Assertions.assertEquals("/cover.png", attachment.getURI().toString());
+      Assertions.assertEquals("t1", mergedMediaPackage.getTitle());
+      Assertions.assertEquals("t1", mergedMediaPackage.getTitle());
+      Assertions.assertEquals("s1", mergedMediaPackage.getSeries());
+      Assertions.assertEquals("st1", mergedMediaPackage.getSeriesTitle());
+      Assertions.assertEquals("l1", mergedMediaPackage.getLicense());
+      Assertions.assertEquals(1, mergedMediaPackage.getSubjects().length);
+      Assertions.assertEquals("s1", mergedMediaPackage.getSubjects()[0]);
+      Assertions.assertEquals(1, mergedMediaPackage.getContributors().length);
+      Assertions.assertEquals("sd1", mergedMediaPackage.getContributors()[0]);
+      Assertions.assertEquals(1, mergedMediaPackage.getCreators().length);
+      Assertions.assertEquals("p1", mergedMediaPackage.getCreators()[0]);
     }
 
-    Assert.assertEquals(10045L, mergedMediaPackage.getDuration().doubleValue(), 0L);
+    Assertions.assertEquals(10045L, mergedMediaPackage.getDuration().doubleValue(), 0L);
 
   }
 
@@ -814,8 +1029,8 @@ public class IngestServiceImplTest {
    *
    * @return default properties
    */
-  private Dictionary<String, String> makeIngestProperties() {
-    Dictionary<String, String> properties = new Hashtable<>();
+  private Map<String, Object> makeIngestProperties() {
+    Map<String, Object> properties = new HashMap<>();
     String downloadPassword = "CHANGE_ME";
     String downloadSource = "http://localhost";
     String downloadUser = "opencast_system_account";
@@ -831,7 +1046,7 @@ public class IngestServiceImplTest {
    * Test method for {@link org.opencastproject.ingest.impl.IngestServiceImpl#updateSeries(
    * org.opencastproject.mediapackage.MediaPackage)}
    */
-  private void testSeriesUpdateNewAndExisting(Dictionary<String, String> properties) throws Exception {
+  private void testSeriesUpdateNewAndExisting(Map<String, Object> properties) throws Exception {
 
     // default expectation for series overwrite
     boolean isUpdateSeries = IngestServiceImpl.DEFAULT_ALLOW_SERIES_MODIFICATIONS;
@@ -839,8 +1054,8 @@ public class IngestServiceImplTest {
     if (properties != null) {
       service.updated(properties);
       try {
-        boolean testForValue = Boolean.parseBoolean(properties.get(IngestServiceImpl.MODIFY_OPENCAST_SERIES_KEY)
-            .trim());
+        boolean testForValue = Boolean.parseBoolean(
+            ((String) properties.get(IngestServiceImpl.MODIFY_OPENCAST_SERIES_KEY)).trim());
         isUpdateSeries = testForValue;
       } catch (Exception e) {
         // If key or value not found or not boolean, use the default overwrite expectation
@@ -882,8 +1097,8 @@ public class IngestServiceImplTest {
     service.setSeriesService(seriesService);
 
     // This is true or false depending on the isAddOnlyNew value
-    Assert.assertEquals("Desire to update series is " + isUpdateSeries + ".",
-            isUpdateSeries, service.updateSeries(mp));
+    Assertions.assertEquals(isUpdateSeries,
+            service.updateSeries(mp), "Desire to update series is " + isUpdateSeries + ".");
 
     // Test with mock not found exception
     EasyMock.reset(seriesService);
@@ -894,7 +1109,7 @@ public class IngestServiceImplTest {
     service.setSeriesService(seriesService);
 
     // This should be true, i.e. create new series, in all cases
-    Assert.assertEquals("Always create a new series catalog.", true, service.updateSeries(mp));
+    Assertions.assertEquals(true, service.updateSeries(mp), "Always create a new series catalog.");
   }
 
 }

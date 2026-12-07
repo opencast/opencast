@@ -18,12 +18,15 @@
  * the License.
  *
  */
+
 package org.opencastproject.workflow.handler.distribution;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.distribution.api.DistributionException;
 import org.opencastproject.distribution.api.DownloadDistributionService;
@@ -57,8 +60,8 @@ import org.opencastproject.workflow.api.WorkflowOperationResult;
 
 import org.easymock.Capture;
 import org.easymock.EasyMock;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -69,7 +72,7 @@ public class ConfigurablePublishWorkflowOperationHandlerTest {
   private Organization org;
   private String examplePlayer = "/paella/ui/watch.html?id=";
 
-  @Before
+  @BeforeEach
   public void setUp() {
     Map<String, String> properties = new HashMap<String, String>();
     properties.put(ConfigurablePublishWorkflowOperationHandler.PLAYER_PROPERTY, examplePlayer);
@@ -78,19 +81,21 @@ public class ConfigurablePublishWorkflowOperationHandlerTest {
     EasyMock.replay(org);
   }
 
-  @Test(expected = WorkflowOperationException.class)
-  public void testNoChannelIdThrowsException() throws WorkflowOperationException {
-    MediaPackage mediapackage = EasyMock.createNiceMock(MediaPackage.class);
-    WorkflowOperationInstance workflowOperationInstance = EasyMock.createNiceMock(WorkflowOperationInstance.class);
-    WorkflowInstance workflowInstance = EasyMock.createNiceMock(WorkflowInstance.class);
-    EasyMock.expect(workflowInstance.getMediaPackage()).andStubReturn(mediapackage);
-    EasyMock.expect(workflowInstance.getCurrentOperation()).andStubReturn(workflowOperationInstance);
-    JobContext jobContext = EasyMock.createNiceMock(JobContext.class);
+  @Test
+  public void testNoChannelIdThrowsException() {
+    assertThrows(WorkflowOperationException.class, () -> {
+      MediaPackage mediapackage = EasyMock.createNiceMock(MediaPackage.class);
+      WorkflowOperationInstance workflowOperationInstance = EasyMock.createNiceMock(WorkflowOperationInstance.class);
+      WorkflowInstance workflowInstance = EasyMock.createNiceMock(WorkflowInstance.class);
+      EasyMock.expect(workflowInstance.getMediaPackage()).andStubReturn(mediapackage);
+      EasyMock.expect(workflowInstance.getCurrentOperation()).andStubReturn(workflowOperationInstance);
+      JobContext jobContext = EasyMock.createNiceMock(JobContext.class);
 
-    EasyMock.replay(jobContext, mediapackage, workflowInstance, workflowOperationInstance);
+      EasyMock.replay(jobContext, mediapackage, workflowInstance, workflowOperationInstance);
 
-    ConfigurablePublishWorkflowOperationHandler configurePublish = new ConfigurablePublishWorkflowOperationHandler();
-    configurePublish.start(workflowInstance, jobContext);
+      ConfigurablePublishWorkflowOperationHandler configurePublish = new ConfigurablePublishWorkflowOperationHandler();
+      configurePublish.start(workflowInstance, jobContext);
+    });
   }
 
   @Test
@@ -168,6 +173,7 @@ public class ConfigurablePublishWorkflowOperationHandlerTest {
     WorkflowInstance workflowInstance = EasyMock.createNiceMock(WorkflowInstance.class);
     EasyMock.expect(workflowInstance.getMediaPackage()).andStubReturn(mediapackage);
     EasyMock.expect(workflowInstance.getCurrentOperation()).andStubReturn(op);
+    EasyMock.expect(workflowInstance.getConfigurations()).andStubReturn(new HashMap<String, String>());
     EasyMock.replay(workflowInstance);
 
     JobContext jobContext = EasyMock.createNiceMock(JobContext.class);
@@ -239,9 +245,9 @@ public class ConfigurablePublishWorkflowOperationHandlerTest {
     WorkflowOperationResult result = configurePublish.start(workflowInstance, jobContext);
     assertNotNull(result.getMediaPackage());
 
-    assertTrue("The publication element has not been added to the mediapackage.", capturePublication.hasCaptured());
-    assertTrue("Some other type of element has been added to the mediapackage instead of the publication element.",
-            capturePublication.getValue().getElementType().equals(MediaPackageElement.Type.Publication));
+    assertTrue(capturePublication.hasCaptured(), "The publication element has not been added to the mediapackage.");
+    assertTrue(capturePublication.getValue().getElementType().equals(MediaPackageElement.Type.Publication),
+            "Some other type of element has been added to the mediapackage instead of the publication element.");
     Publication publication = (Publication) capturePublication.getValue();
     assertEquals(1, publication.getAttachments().length);
     assertNotEquals(attachment.getIdentifier(), publication.getAttachments()[0].getIdentifier());
@@ -276,18 +282,20 @@ public class ConfigurablePublishWorkflowOperationHandlerTest {
     EasyMock.expect(element.getURI()).andStubReturn(elementUri);
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
     EasyMock.expect(securityService.getOrganization()).andStubReturn(org);
-    EasyMock.replay(element, mp, securityService);
+    WorkflowInstance workflowInstance = EasyMock.createNiceMock(WorkflowInstance.class);
+    EasyMock.expect(workflowInstance.getConfigurations()).andStubReturn(new HashMap<String, String>());
+    EasyMock.replay(element, mp, securityService, workflowInstance);
 
     // Test player path and mediapackage id
     ConfigurablePublishWorkflowOperationHandler configurePublish = new ConfigurablePublishWorkflowOperationHandler();
     configurePublish.setSecurityService(securityService);
-    URI result = configurePublish.populateUrlWithVariables("${player_path}${event_id}", mp, pubUUID);
+    URI result = configurePublish.populateUrlWithVariables("${player_path}${event_id}", workflowInstance, mp, pubUUID);
     assertEquals(examplePlayer + "mp-id", result.toString());
 
     // Test without series
     configurePublish = new ConfigurablePublishWorkflowOperationHandler();
     configurePublish.setSecurityService(securityService);
-    result = configurePublish.populateUrlWithVariables("${series_id}/${event_id}", mp, pubUUID);
+    result = configurePublish.populateUrlWithVariables("${series_id}/${event_id}", workflowInstance, mp, pubUUID);
     assertEquals("/mp-id", result.toString());
 
     // Test with series
@@ -298,13 +306,64 @@ public class ConfigurablePublishWorkflowOperationHandlerTest {
 
     configurePublish = new ConfigurablePublishWorkflowOperationHandler();
     configurePublish.setSecurityService(securityService);
-    result = configurePublish.populateUrlWithVariables("${series_id}/${event_id}", mp, pubUUID);
+    result = configurePublish.populateUrlWithVariables("${series_id}/${event_id}", workflowInstance, mp, pubUUID);
     assertEquals("series-id/mp-id", result.toString());
 
     // Test publication uuid
     configurePublish = new ConfigurablePublishWorkflowOperationHandler();
     configurePublish.setSecurityService(securityService);
-    result = configurePublish.populateUrlWithVariables("${publication_id}", mp, pubUUID);
+    result = configurePublish.populateUrlWithVariables("${publication_id}", workflowInstance, mp, pubUUID);
     assertEquals(pubUUID, result.toString());
+  }
+
+  @Test
+  public void testTemplateReplacementWithWorkflowProperties() throws WorkflowOperationException, URISyntaxException {
+    String mpId = "mp-id";
+    String pubUUID = "test-uuid";
+
+    MediaPackage mp = EasyMock.createNiceMock(MediaPackage.class);
+    Id id = new IdImpl(mpId);
+    EasyMock.expect(mp.getIdentifier()).andStubReturn(id);
+    SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
+    EasyMock.expect(securityService.getOrganization()).andStubReturn(org);
+    EasyMock.replay(mp, securityService);
+
+    // An organization property (mapped to org_transcriber) colliding with a workflow property
+    org.getProperties().put("transcriber", "org-value");
+    // A dotted organization property, as found in the default organization configuration
+    org.getProperties().put("my.var", "dotted-value");
+    // A workflow property colliding with a canonical data model key, plus custom properties
+    Map<String, String> properties = new HashMap<>();
+    properties.put("event_id", "should-not-win");
+    properties.put("custom_suffix", "v1");
+    properties.put("org_transcriber", "wf-value");
+    WorkflowInstance workflowInstance = EasyMock.createNiceMock(WorkflowInstance.class);
+    EasyMock.expect(workflowInstance.getConfigurations()).andStubReturn(properties);
+    EasyMock.replay(workflowInstance);
+
+    ConfigurablePublishWorkflowOperationHandler configurePublish = new ConfigurablePublishWorkflowOperationHandler();
+    configurePublish.setSecurityService(securityService);
+
+    // The canonical event id takes precedence over a workflow property with the same name
+    URI result = configurePublish.populateUrlWithVariables("${event_id}", workflowInstance, mp, pubUUID);
+    assertEquals(mpId, result.toString());
+
+    // Custom workflow properties are available as template data
+    result = configurePublish.populateUrlWithVariables("${event_id}-${custom_suffix}", workflowInstance, mp, pubUUID);
+    assertEquals(mpId + "-v1", result.toString());
+
+    // A workflow property takes precedence over an organization property with the same name
+    result = configurePublish.populateUrlWithVariables("${org_transcriber}", workflowInstance, mp, pubUUID);
+    assertEquals("wf-value", result.toString());
+
+    // The dotted organization property form documented in the workflow configuration guide is available
+    result = configurePublish.populateUrlWithVariables("${org_my.var}", workflowInstance, mp, pubUUID);
+    assertEquals("dotted-value", result.toString());
+
+    // The synthetic keys are added to a copy and must not pollute the organization's own property map
+    assertFalse(org.getProperties().containsKey("id"));
+    assertFalse(org.getProperties().containsKey("name"));
+    assertFalse(org.getProperties().containsKey("admin_role"));
+    assertFalse(org.getProperties().containsKey("anonymous_role"));
   }
 }

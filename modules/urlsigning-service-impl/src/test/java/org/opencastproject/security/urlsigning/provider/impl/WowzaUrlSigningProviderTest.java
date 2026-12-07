@@ -18,9 +18,10 @@
  * the License.
  *
  */
+
 package org.opencastproject.security.urlsigning.provider.impl;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.security.api.JaxbOrganization;
 import org.opencastproject.security.api.SecurityService;
@@ -30,13 +31,13 @@ import org.opencastproject.urlsigning.common.Policy;
 
 import org.easymock.EasyMock;
 import org.joda.time.DateTime;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.service.cm.ConfigurationException;
 
-import java.util.Dictionary;
-import java.util.Hashtable;
+import java.util.HashMap;
+import java.util.Map;
 
 public class WowzaUrlSigningProviderTest {
   private static final String KEY_ID = "wowza";
@@ -45,9 +46,9 @@ public class WowzaUrlSigningProviderTest {
   private static final String ORGANIZATION_ID = "mh_default_org";
 
   private static WowzaUrlSigningProvider signer;
-  private static Dictionary<String, String> properties;
+  private static Map<String, Object> properties;
 
-  @BeforeClass
+  @BeforeAll
   public static void setUpClass() throws Exception {
     JaxbOrganization organization = EasyMock.createNiceMock(JaxbOrganization.class);
     EasyMock.expect(organization.getId()).andReturn(ORGANIZATION_ID).anyTimes();
@@ -59,12 +60,12 @@ public class WowzaUrlSigningProviderTest {
     signer = new WowzaUrlSigningProvider();
     signer.setSecurityService(securityService);
 
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
   }
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     signer.updated(properties);
   }
 

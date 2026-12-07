@@ -18,12 +18,13 @@
  * the License.
  *
  */
+
 package org.opencastproject.waveform.ffmpeg;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.JobImpl;
@@ -38,8 +39,8 @@ import org.opencastproject.workspace.api.Workspace;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -48,8 +49,8 @@ import java.io.InputStreamReader;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Dictionary;
-import java.util.Hashtable;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -59,7 +60,7 @@ public class WaveformServiceImplTest {
   private static Track audioTrack = null;
   private static Track dummyTrack = null;
 
-  @BeforeClass
+  @BeforeAll
   public static void setUpClass() throws Exception {
     audioTrack = readTrackFromResource("/audio-track.xml");
     audioTrack.setURI(Objects.requireNonNull(WaveformServiceImplTest.class.getResource("/test.mp3")).toURI());
@@ -90,7 +91,7 @@ public class WaveformServiceImplTest {
    */
   @Test
   public void testUpdated() throws Exception {
-    Dictionary<String, String> properties = new Hashtable<>();
+    Map<String, Object> properties = new HashMap<>();
     properties.put(WaveformServiceImpl.WAVEFORM_COLOR_CONFIG_KEY, "blue green 0x2A2A2A 323232CC");
     properties.put(WaveformServiceImpl.WAVEFORM_SPLIT_CHANNELS_CONFIG_KEY, "false");
     properties.put(WaveformServiceImpl.WAVEFORM_SCALE_CONFIG_KEY, "lin");

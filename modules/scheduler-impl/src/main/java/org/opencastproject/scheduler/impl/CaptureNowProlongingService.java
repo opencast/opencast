@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.scheduler.impl;
 
 import static org.opencastproject.metadata.dublincore.DublinCore.PROPERTY_TEMPORAL;
@@ -49,18 +50,21 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.joda.time.DateTime;
 import org.osgi.service.cm.ConfigurationException;
-import org.osgi.service.cm.ManagedService;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.quartz.Job;
+import org.quartz.JobBuilder;
 import org.quartz.JobDetail;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
+import org.quartz.SimpleScheduleBuilder;
 import org.quartz.Trigger;
-import org.quartz.TriggerUtils;
+import org.quartz.TriggerBuilder;
+import org.quartz.TriggerKey;
 import org.quartz.impl.StdSchedulerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,19 +72,19 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Date;
-import java.util.Dictionary;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Prolong immediate recordings before reaching the end, as long as there are no conflicts */
 @Component(
     immediate = true,
-    service = { ManagedService.class,CaptureNowProlongingService.class },
+    service = { CaptureNowProlongingService.class },
     property = {
         "service.description=Capture Prolonging Service"
     }
 )
-public class CaptureNowProlongingService implements ManagedService {
+public class CaptureNowProlongingService {
 
   /** Log facility */
   private static final Logger logger = LoggerFactory.getLogger(CaptureNowProlongingService.class);
@@ -157,20 +161,22 @@ public class CaptureNowProlongingService implements ManagedService {
    *          the component's context
    */
   @Activate
-  public void activate(ComponentContext cc) {
+  public void activate(ComponentContext cc, Map<String, Object> properties) throws ConfigurationException {
     componentContext = cc;
     try {
       quartz = new StdSchedulerFactory().getScheduler();
       quartz.start();
       // create and set the job. To actually run it call schedule(..)
-      final JobDetail job = new JobDetail(JOB_NAME, JOB_GROUP, Runner.class);
-      job.setDurability(true);
-      job.setVolatility(true);
+      final JobDetail job = JobBuilder.newJob(Runner.class)
+          .withIdentity(JOB_NAME, JOB_GROUP)
+          .storeDurably()
+          .build();
       job.getJobDataMap().put(JOB_PARAM_PARENT, this);
       quartz.addJob(job, true);
     } catch (org.quartz.SchedulerException e) {
       throw new RuntimeException(e);
     }
+    updated(properties);
   }
 
   /**
@@ -182,8 +188,8 @@ public class CaptureNowProlongingService implements ManagedService {
     shutdown();
   }
 
-  @Override
-  public void updated(Dictionary<String, ?> properties) throws ConfigurationException {
+  @Modified
+  public void updated(Map<String, Object> properties) throws ConfigurationException {
     // Read configuration for the default initial duration
     try {
       initialTime = Integer.parseInt(StringUtils.defaultIfBlank((String) properties.get(CFG_KEY_INITIAL_TIME), "300"));
@@ -207,22 +213,23 @@ public class CaptureNowProlongingService implements ManagedService {
    */
   public void schedule(String agentId) throws org.quartz.SchedulerException {
     logger.debug("Capture prolonging job for agent '{}' is run every minute.", agentId);
-    final Trigger trigger = TriggerUtils.makeMinutelyTrigger();
-    trigger.setStartTime(DateTime.now().plusMinutes(1).toDate());
-    trigger.setName(agentId);
-    trigger.setGroup(TRIGGER_GROUP);
-    trigger.setJobName(JOB_NAME);
-    trigger.setJobGroup(JOB_GROUP);
-    if (quartz.getTrigger(agentId, TRIGGER_GROUP) == null) {
+    final TriggerKey triggerKey = TriggerKey.triggerKey(agentId, TRIGGER_GROUP);
+    final Trigger trigger = TriggerBuilder.newTrigger()
+        .withIdentity(triggerKey)
+        .forJob(JOB_NAME, JOB_GROUP)
+        .startAt(DateTime.now().plusMinutes(1).toDate())
+        .withSchedule(SimpleScheduleBuilder.repeatMinutelyForever())
+        .build();
+    if (quartz.getTrigger(triggerKey) == null) {
       quartz.scheduleJob(trigger);
     } else {
-      quartz.rescheduleJob(agentId, TRIGGER_GROUP, trigger);
+      quartz.rescheduleJob(triggerKey, trigger);
     }
   }
 
   public void stop(String agentId) {
     try {
-      quartz.unscheduleJob(agentId, TRIGGER_GROUP);
+      quartz.unscheduleJob(TriggerKey.triggerKey(agentId, TRIGGER_GROUP));
       logger.info("Stopped prolonging capture for agent '{}'", agentId);
     } catch (Exception e) {
       logger.error("Error stopping Quartz job for agent '{}'", agentId, e);
@@ -235,13 +242,6 @@ public class CaptureNowProlongingService implements ManagedService {
       quartz.shutdown();
     } catch (org.quartz.SchedulerException ignore) {
     }
-  }
-
-  // just to make sure Quartz is being shut down...
-  @Override
-  protected void finalize() throws Throwable {
-    super.finalize();
-    shutdown();
   }
 
   /**
@@ -289,14 +289,15 @@ public class CaptureNowProlongingService implements ManagedService {
 
     @Override
     public void execute(JobExecutionContext jobExecutionContext) throws JobExecutionException {
-      logger.debug("Starting ad-hoc prolonging job for agent '{}'", jobExecutionContext.getTrigger().getName());
+      final String agentId = jobExecutionContext.getTrigger().getKey().getName();
+      logger.debug("Starting ad-hoc prolonging job for agent '{}'", agentId);
       try {
         execute((CaptureNowProlongingService) jobExecutionContext.getJobDetail().getJobDataMap().get(JOB_PARAM_PARENT),
-                jobExecutionContext.getTrigger().getName());
+                agentId);
       } catch (Exception e) {
         throw new JobExecutionException("An error occurred while prolonging ad-hoc recordings", e);
       }
-      logger.debug("Finished ad-hoc prolonging job for agent '{}'", jobExecutionContext.getTrigger().getName());
+      logger.debug("Finished ad-hoc prolonging job for agent '{}'", agentId);
     }
 
     private void execute(final CaptureNowProlongingService prolongingService, final String agentId) {

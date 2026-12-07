@@ -28,23 +28,25 @@ import org.opencastproject.mediapackage.Track;
 import org.opencastproject.security.api.TrustedHttpClient;
 import org.opencastproject.serviceregistry.api.RemoteBase;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
+import org.opencastproject.videogrid.api.VideoGridSection;
 import org.opencastproject.videogrid.api.VideoGridService;
 import org.opencastproject.videogrid.api.VideoGridServiceException;
 
 import com.google.gson.Gson;
 
 import org.apache.commons.codec.EncoderException;
-import org.apache.http.HttpResponse;
-import org.apache.http.NameValuePair;
-import org.apache.http.client.entity.UrlEncodedFormEntity;
-import org.apache.http.client.methods.HttpPost;
-import org.apache.http.message.BasicNameValuePair;
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.entity.UrlEncodedFormEntity;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.NameValuePair;
+import org.apache.hc.core5.http.message.BasicNameValuePair;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -68,33 +70,36 @@ public class VideoGridServiceRemoteImpl extends RemoteBase implements VideoGridS
   }
 
   @Override
-  public Job createPartialTrack(List<String> command, Track... tracks)
+  public Job createPartialTrack(VideoGridSection section, Track... tracks)
           throws VideoGridServiceException, EncoderException {
 
+    // fail early on invalid input
+    section.validate();
+
     // serialize arguments and metadata
-    String commandJson = gson.toJson(command);
+    String sectionJson = gson.toJson(section);
 
     // Build form parameters
     List<NameValuePair> params = new ArrayList<>();
     try {
-      params.add(new BasicNameValuePair("command", commandJson));
+      params.add(new BasicNameValuePair("section", sectionJson));
       params.add(
               new BasicNameValuePair("sourceTracks", MediaPackageElementParser.getArrayAsXml(Arrays.asList(tracks))));
     } catch (Exception e) {
       throw new EncoderException(e);
     }
 
-    logger.info("Video-gridding {}", commandJson);
-    HttpResponse response = null;
+    logger.info("Video-gridding {}", sectionJson);
+    ClassicHttpResponse response = null;
     try {
       HttpPost post = new HttpPost("/videogrid");
-      post.setEntity(new UrlEncodedFormEntity(params, "UTF-8"));
+      post.setEntity(new UrlEncodedFormEntity(params, StandardCharsets.UTF_8));
       response = getResponse(post);
       if (response == null) {
         throw new VideoGridServiceException("No response from service");
       }
       Job receipt = JobParser.parseJob(response.getEntity().getContent());
-      logger.info("Completed video-gridding {}", command);
+      logger.info("Completed video-gridding {}", sectionJson);
       return receipt;
     } catch (IOException e) {
       throw new VideoGridServiceException("Failed building service request", e);

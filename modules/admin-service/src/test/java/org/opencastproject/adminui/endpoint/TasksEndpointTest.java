@@ -22,19 +22,19 @@
 package org.opencastproject.adminui.endpoint;
 
 import static io.restassured.RestAssured.given;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.opencastproject.test.rest.RestServiceTestEnv.testEnvForClasses;
 
 import org.opencastproject.test.rest.RestServiceTestEnv;
 
-import org.apache.http.HttpStatus;
-import org.json.simple.JSONArray;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
+
+import org.apache.hc.core5.http.HttpStatus;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -46,22 +46,22 @@ public class TasksEndpointTest {
 
   private static final RestServiceTestEnv rt = testEnvForClasses(TestTasksEndpoint.class);
 
-  private JSONParser parser;
 
   @Test
-  public void testGetProcessing() throws ParseException, IOException {
+  public void testGetProcessing() throws IOException {
     InputStream stream = TasksEndpointTest.class.getResourceAsStream("/taskProcessing.json");
     InputStreamReader reader = new InputStreamReader(stream);
-    JSONArray expected = (JSONArray) new JSONParser().parse(reader);
-    JSONArray actual = (JSONArray) parser
-            .parse(given().queryParam("tags", "archive").expect().statusCode(HttpStatus.SC_OK)
-                    .contentType(ContentType.JSON).when().get(rt.host("/processing.json")).asString());
+    JsonArray expected = JsonParser.parseReader(reader).getAsJsonArray();
+    JsonArray actual = JsonParser.parseString(
+            given().queryParam("tags", "archive").expect().statusCode(HttpStatus.SC_OK)
+                    .contentType(ContentType.JSON).when().get(rt.host("/processing.json")).asString())
+            .getAsJsonArray();
 
     assertEquals(expected, actual);
   }
 
   @Test
-  public void testCreateTask() throws ParseException, IOException {
+  public void testCreateTask() throws IOException {
     given().expect().statusCode(HttpStatus.SC_BAD_REQUEST).when().post(rt.host("/new"));
 
     given().formParam("metadata", "empty").expect().statusCode(HttpStatus.SC_BAD_REQUEST).when().post(rt.host("/new"));
@@ -85,17 +85,16 @@ public class TasksEndpointTest {
     assertEquals("[5,10]", result);
   }
 
-  @Before
+  @BeforeEach
   public void setUp() {
-    parser = new JSONParser();
   }
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     rt.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     rt.tearDownServer();
   }

@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.editor;
 
 import static org.easymock.EasyMock.anyObject;
@@ -26,9 +27,9 @@ import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.same;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.assetmanager.api.AssetManager;
 import org.opencastproject.editor.api.SegmentData;
@@ -49,13 +50,14 @@ import org.opencastproject.workspace.api.Workspace;
 
 import org.apache.commons.io.IOUtils;
 import org.easymock.EasyMock;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.ComponentContext;
 
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
@@ -66,7 +68,7 @@ public class EditorServiceImplTest {
   private static EditorServiceImpl editorService;
   private static Smil smil;
 
-  @BeforeClass
+  @BeforeAll
   public static void setUpClass() throws Exception {
 
     /* Start of Smil mockups */
@@ -75,7 +77,7 @@ public class EditorServiceImplTest {
     String trackSrc = "http://mh-allinone.localdomain/archive/archive/mediapackage/"
             + "0f2a2ada-0584-4d4d-a248-111f654aa217/6ec443e7-b097-4470-a618-5e0d848f5252/0/track.mp4";
     URI smilUrl = EditorServiceImplTest.class.getResource("/smil1.xml").toURI();
-    String smilString = IOUtils.toString(smilUrl);
+    String smilString = IOUtils.toString(smilUrl, StandardCharsets.UTF_8);
 
     String trackParamGroupId = "pg-a6d8e576-495f-44c7-8ed7-b5b47c807f0f";
 
@@ -215,11 +217,10 @@ public class EditorServiceImplTest {
     replay(bundleContext);
 
     ComponentContext cc = EasyMock.createNiceMock(ComponentContext.class);
-    expect(cc.getProperties()).andReturn(dictionary).anyTimes();
     expect(cc.getBundleContext()).andReturn(bundleContext).anyTimes();
     replay(cc);
 
-    editorService.activate(cc);
+    editorService.activate(cc, dictionary);
   }
 
   /** Test method for {@link EditorServiceImpl#getSegmentsFromSmil(Smil)} */

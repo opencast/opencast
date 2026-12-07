@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.kernel.security;
 
 import org.imsglobal.lti.launch.LtiOauthVerifier;
@@ -33,6 +34,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -51,6 +53,11 @@ public class Lti11AuthenticationFilter extends OncePerRequestFilter {
   private static Set<String> ltiMessageTypes = new HashSet<String>(
           Set.of("basic-lti-launch-request", "ContentItemSelectionRequest"));
   private static final String LTI_MESSAGE_TYPE = "lti_message_type";
+  private static final String OAUTH_CONSUMER_KEY = "oauth_consumer_key";
+  private static final String OAUTH_SIGNATURE_METHOD = "oauth_signature_method";
+
+  /** The only signature method LTI 1.1 allows. In particular, PLAINTEXT must not be accepted. */
+  private static final String SIGNATURE_METHOD_HMAC_SHA1 = "HMAC-SHA1";
 
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -63,7 +70,7 @@ public class Lti11AuthenticationFilter extends OncePerRequestFilter {
       try {
         // 2. Verify the OAuth 1.0a signature
         // Use the IMS Global basiclti-util-java library for that.
-        String consumerKey = request.getParameter("oauth_consumer_key");
+        String consumerKey = request.getParameter(OAUTH_CONSUMER_KEY);
         request.setCharacterEncoding("UTF-8");
         // Canvas already adds the query string parameters as request parameters and this makes
         // the LtiVerifier verify(request, secret) fail with invalid signature so we use
@@ -85,10 +92,29 @@ public class Lti11AuthenticationFilter extends OncePerRequestFilter {
           logger.trace("Request parameter {}: {}", key, parameterMap.get(key));
         }
         // ---
+
+        // Launches of consumers we do not know must be rejected before the signature is verified. The verifier
+        // treats a missing secret as an empty one, which would allow anyone to compute a valid signature.
+        Optional<String> consumerSecret = oAuthConsumerDetailsService.getConsumerSecret(consumerKey);
+        if (consumerSecret.isEmpty()) {
+          logger.warn("Rejecting LTI launch with missing or unknown OAuth consumer key for request: {}",
+                  request.getRequestURI());
+          response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid LTI signature");
+          return;
+        }
+
+        // LTI 1.1 requires HMAC-SHA1. Do not accept any of the other methods the OAuth library supports.
+        if (!SIGNATURE_METHOD_HMAC_SHA1.equals(parameterMap.get(OAUTH_SIGNATURE_METHOD))) {
+          logger.warn("Rejecting LTI launch with unsupported OAuth signature method for request: {}",
+                  request.getRequestURI());
+          response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid LTI signature");
+          return;
+        }
+
         LtiVerifier verifier = new LtiOauthVerifier();
 
         LtiVerificationResult result = verifier.verifyParameters(parameterMap, urlWithoutQueryString, HttpMethod.POST,
-                oAuthConsumerDetailsService.getConsumerSecret(consumerKey));
+                consumerSecret.get());
 
         if (result.getSuccess()) {
           logger.trace("Oauth signature verification success.");

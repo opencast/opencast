@@ -30,13 +30,14 @@ import org.opencastproject.security.api.Permissions.Action;
 import org.opencastproject.test.rest.RestServiceTestEnv;
 import org.opencastproject.util.UrlSupport;
 
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
 
@@ -60,7 +61,7 @@ public class OsgiAclServiceRestEndpointTest {
   private String privateAcl
       = "{\"acl\": {\"ace\": {\"allow\":false, \"action\":\"read\", \"role\":\"SERIES_10_INSTRUCTOR\" }}}";
 
-  @Before
+  @BeforeEach
   public void setUpTest() throws Exception {
     publicAclId = extractAclId(given().formParam("name", "Public").formParam("acl", publicAcl).expect().statusCode(OK)
         .when().post(host("/acl")));
@@ -69,7 +70,7 @@ public class OsgiAclServiceRestEndpointTest {
         .statusCode(OK).when().post(host("/acl")));
   }
 
-  @After
+  @AfterEach
   public void tearDownTest() {
     given().pathParam("aclId", publicAclId).when().delete(host("/acl/{aclId}"));
     given().pathParam("aclId", privateAclId).when().delete(host("/acl/{aclId}"));
@@ -318,12 +319,12 @@ public class OsgiAclServiceRestEndpointTest {
 
   private static final RestServiceTestEnv env = testEnvForClasses(TestRestService.class, NotFoundExceptionMapper.class);
 
-  @BeforeClass
+  @BeforeAll
   public static void oneTimeSetUp() {
     env.setUpServer();
   }
 
-  @AfterClass
+  @AfterAll
   public static void oneTimeTearDown() {
     env.tearDownServer();
   }
@@ -333,8 +334,8 @@ public class OsgiAclServiceRestEndpointTest {
   }
 
   public static Long extractAclId(io.restassured.response.Response r) throws Exception {
-    JSONObject json = (JSONObject) new JSONParser().parse(r.asString());
-    return (Long) json.get("id");
+    JsonObject json = JsonParser.parseString(r.asString()).getAsJsonObject();
+    return json.get("id").getAsLong();
   }
 
 }

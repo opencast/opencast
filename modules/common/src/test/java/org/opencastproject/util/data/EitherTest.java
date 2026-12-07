@@ -19,15 +19,15 @@
  *
  */
 
-
 package org.opencastproject.util.data;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.opencastproject.util.data.Either.left;
 import static org.opencastproject.util.data.Either.right;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 public class EitherTest {
 
@@ -38,17 +38,19 @@ public class EitherTest {
     Either<String, Integer> a = left("error");
     assertEquals("error", a.left().value());
     Either<String, Integer> b = right(1);
-    assertEquals(new Integer(1), b.right().value());
+    assertEquals(Integer.valueOf(1), b.right().value());
   }
 
-  @Test(expected = java.lang.Error.class)
+  @Test
   public void testProjection1() {
-    left("a").right().value();
+    assertThrows(java.lang.Error.class, () ->
+        left("a").right().value());
   }
 
-  @Test(expected = java.lang.Error.class)
+  @Test
   public void testProjection2() {
-    right("a").left().value();
+    assertThrows(java.lang.Error.class, () ->
+        right("a").left().value());
   }
 
   @Test
@@ -59,7 +61,7 @@ public class EitherTest {
     assertEquals("a", left("a").left().getOrElse("x"));
     Either<String, Integer> a = left("a");
     assertEquals("a", a.left().getOrElse("x"));
-    assertEquals(new Integer(10), a.right().getOrElse(10));
+    assertEquals(Integer.valueOf(10), a.right().getOrElse(10));
   }
 
   @Test
@@ -90,4 +92,3 @@ public class EitherTest {
     }));
   }
 }
-

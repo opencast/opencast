@@ -38,13 +38,6 @@ import org.opencastproject.authorization.xacml.manager.impl.ManagedAclImpl;
 import org.opencastproject.capture.CaptureParameters;
 import org.opencastproject.capture.admin.api.Agent;
 import org.opencastproject.capture.admin.api.CaptureAgentStateService;
-import org.opencastproject.elasticsearch.api.SearchResultItem;
-import org.opencastproject.elasticsearch.impl.SearchResultImpl;
-import org.opencastproject.elasticsearch.impl.SearchResultItemImpl;
-import org.opencastproject.elasticsearch.index.ElasticsearchIndex;
-import org.opencastproject.elasticsearch.index.objects.event.Event;
-import org.opencastproject.elasticsearch.index.objects.event.EventSearchQuery;
-import org.opencastproject.elasticsearch.index.objects.series.Series;
 import org.opencastproject.event.comment.EventComment;
 import org.opencastproject.event.comment.EventCommentReply;
 import org.opencastproject.event.comment.EventCommentService;
@@ -73,6 +66,13 @@ import org.opencastproject.metadata.dublincore.DublinCoreMetadataCollection;
 import org.opencastproject.metadata.dublincore.EventCatalogUIAdapter;
 import org.opencastproject.metadata.dublincore.MetadataList;
 import org.opencastproject.metadata.dublincore.StaticMetadataServiceDublinCoreImpl;
+import org.opencastproject.opensearch.api.SearchResultItem;
+import org.opencastproject.opensearch.impl.SearchResultImpl;
+import org.opencastproject.opensearch.impl.SearchResultItemImpl;
+import org.opencastproject.opensearch.index.OpenSearchIndex;
+import org.opencastproject.opensearch.index.objects.event.Event;
+import org.opencastproject.opensearch.index.objects.event.EventSearchQuery;
+import org.opencastproject.opensearch.index.objects.series.Series;
 import org.opencastproject.scheduler.api.SchedulerService;
 import org.opencastproject.scheduler.api.TechnicalMetadata;
 import org.opencastproject.scheduler.api.TechnicalMetadataImpl;
@@ -87,6 +87,7 @@ import org.opencastproject.security.api.JaxbUser;
 import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.Permissions;
 import org.opencastproject.security.api.SecurityService;
+import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.security.api.User;
 import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.security.urlsigning.service.UrlSigningService;
@@ -112,7 +113,7 @@ import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
 import org.joda.time.DateTime;
-import org.junit.Ignore;
+import org.junit.jupiter.api.Disabled;
 import org.osgi.service.cm.ConfigurationException;
 
 import java.io.File;
@@ -138,7 +139,7 @@ import java.util.TimeZone;
 import javax.ws.rs.Path;
 
 @Path("/")
-@Ignore
+@Disabled
 public class TestEventEndpoint extends AbstractEventEndpoint {
   private final TestEnv env;
 
@@ -269,7 +270,7 @@ public class TestEventEndpoint extends AbstractEventEndpoint {
         final URI uri = (URI) EasyMock.getCurrentArguments()[0];
         if ("file".equals(uri.getScheme())) {
           return new File(uri);
-        } else if (uri.toString().startsWith("http://episodes/10.0000/1/publish-catalog-1/1/")) {
+        } else if (uri.toString().startsWith("http://episodes/10.0000-1/publish-catalog-1/1/")) {
           return new File(getClass().getResource("/dublincore.xml").toURI());
         } else {
           return new File(getClass().getResource("/" + uri.toString()).toURI());
@@ -504,6 +505,8 @@ public class TestEventEndpoint extends AbstractEventEndpoint {
     Event event = createEvent("asdasd", "title", Source.SCHEDULE);
     Event event2 = createEvent("archivedid", "title 2", Source.ARCHIVE);
     Event event3 = createEvent("workflowid", "title 3", Source.WORKFLOW);
+    Event deletableEvent = createEvent("deletableid", "deletable", Source.ARCHIVE);
+    Event undeletableEvent = createEvent("undeletableid", "undeletable", Source.ARCHIVE);
 
     SearchResultItem[] list = new SearchResultItem[3];
     list[0] = new SearchResultItemImpl<>(1, event);
@@ -516,7 +519,7 @@ public class TestEventEndpoint extends AbstractEventEndpoint {
     EasyMock.expect(eventSearchResult.getItems()).andReturn(list).anyTimes();
     EasyMock.replay(eventSearchResult);
 
-    ElasticsearchIndex searchIndex = EasyMock.createNiceMock(ElasticsearchIndex.class);
+    OpenSearchIndex searchIndex = EasyMock.createNiceMock(OpenSearchIndex.class);
     EasyMock.expect(searchIndex.getByQuery(EasyMock.anyObject(EventSearchQuery.class))).andReturn(eventSearchResult)
             .anyTimes();
     EasyMock.replay(searchIndex);
@@ -535,6 +538,16 @@ public class TestEventEndpoint extends AbstractEventEndpoint {
     EasyMock.expect(indexService.getEvent("notExists", searchIndex)).andReturn(Optional.<Event> empty()).anyTimes();
     EasyMock.expect(indexService.getEvent("notExists2", searchIndex)).andReturn(Optional.<Event> empty()).anyTimes();
     EasyMock.expect(indexService.getEvent("updateFailure", searchIndex)).andReturn(Optional.of(event3)).anyTimes();
+    // Deleting an event: the write-access check lives in the index service, so the endpoint is expected to simply
+    // pass an UnauthorizedException on to the caller as a 401.
+    EasyMock.expect(indexService.getEvent("deletableid", searchIndex)).andReturn(Optional.of(deletableEvent))
+            .anyTimes();
+    EasyMock.expect(indexService.removeEvent(EasyMock.eq(deletableEvent), EasyMock.anyString()))
+            .andReturn(IndexService.EventRemovalResult.SUCCESS).anyTimes();
+    EasyMock.expect(indexService.getEvent("undeletableid", searchIndex)).andReturn(Optional.of(undeletableEvent))
+            .anyTimes();
+    EasyMock.expect(indexService.removeEvent(EasyMock.eq(undeletableEvent), EasyMock.anyString()))
+            .andThrow(new UnauthorizedException("Not authorized to remove event")).anyTimes();
     EasyMock.expect(indexService.getEventMediapackage(event)).andReturn(mp1).anyTimes();
     EasyMock.expect(indexService.getEventCatalogUIAdapters()).andReturn(eventCatalogAdapterList).anyTimes();
     EasyMock.expect(indexService.getExtendedEventCatalogUIAdapters()).andReturn(Collections.emptyList()).anyTimes();
@@ -544,9 +557,9 @@ public class TestEventEndpoint extends AbstractEventEndpoint {
     EasyMock.expect(indexService.getEventSource(event3)).andReturn(Source.WORKFLOW).anyTimes();
     MetadataList metaDataList = new MetadataList();
     EasyMock.expect(indexService.updateAllEventMetadata(EasyMock.eq("updateFailure"), EasyMock.anyString(),
-      EasyMock.anyObject(ElasticsearchIndex.class))).andThrow(new IllegalArgumentException());
+      EasyMock.anyObject(OpenSearchIndex.class))).andThrow(new IllegalArgumentException());
     EasyMock.expect(indexService.updateAllEventMetadata(EasyMock.anyString(), EasyMock.anyString(),
-      EasyMock.anyObject(ElasticsearchIndex.class))).andReturn(metaDataList).anyTimes();
+      EasyMock.anyObject(OpenSearchIndex.class))).andReturn(metaDataList).anyTimes();
     EasyMock.replay(indexService);
     env.setIndexService(indexService);
 
@@ -575,7 +588,7 @@ public class TestEventEndpoint extends AbstractEventEndpoint {
     EasyMock.expect(event.getAccessPolicy())
         .andReturn(
             "{\"acl\":{\"ace\":[{\"allow\":true,\"action\":\"read\",\"role\":\"ROLE_ADMIN\"},"
-                + "{\"allow\":true,\"action\":\"write\",\"role\":\"ROLE_ADMIN\"}]}}\"")
+                + "{\"allow\":true,\"action\":\"write\",\"role\":\"ROLE_ADMIN\"}]}}")
         .anyTimes();
 
     EasyMock.expect(event.hasRecordingStarted()).andReturn(true);
@@ -739,7 +752,7 @@ public class TestEventEndpoint extends AbstractEventEndpoint {
   }
 
   @Override
-  public ElasticsearchIndex getIndex() {
+  public OpenSearchIndex getIndex() {
     return env.getIndex();
   }
 

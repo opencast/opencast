@@ -78,8 +78,7 @@ import javax.ws.rs.core.Response;
 @Component(
     property = {
         "service.description=UI Config REST Endpoint",
-        "opencast.service.type=org.opencastproject.uiconfig",
-        "opencast.service.path=/ui/config"
+        "opencast.service.type=org.opencastproject.uiconfig"
     },
     immediate = true,
     service = UIConfigRest.class
@@ -138,7 +137,7 @@ public class UIConfigRest {
   }
 
   @GET
-  @Path("{component}/{filename : .+}")
+  @Path("{component}/{filename:.+}")
   @Produces(MediaType.WILDCARD)
   @RestQuery(name = "getConfigFile",
       description = "Returns the requested configuration file (json, css, etc..)",

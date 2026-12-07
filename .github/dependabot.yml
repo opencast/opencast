@@ -7,16 +7,6 @@ updates:
 
 # JavaScript dependencies
 - package-ecosystem: npm
-  directory: "/docs/guides"
-  schedule:
-    interval: monthly
-  open-pull-requests-limit: 10
-- package-ecosystem: npm
-  directory: "/docs/checkstyle/eslint-config"
-  schedule:
-    interval: monthly
-  open-pull-requests-limit: 10
-- package-ecosystem: npm
   directory: "/modules/engage-ui"
   schedule:
     interval: monthly
@@ -26,7 +16,7 @@ updates:
   schedule:
     interval: monthly
   groups:
-    minor-and-patch:
+    lti-minor-and-patch:
       update-types:
         - minor
         - patch
@@ -41,15 +31,43 @@ updates:
   schedule:
     interval: monthly
   open-pull-requests-limit: 10
+- package-ecosystem: npm
+  directory: "/modules/graphql-ui"
+  schedule:
+    interval: monthly
+  open-pull-requests-limit: 10
 
-# Java dependencies
+# Java dependencies (root pom.xml and all modules it aggregates)
 - package-ecosystem: maven
-  directory: "/modules/metrics-exporter"
+  directory: /
   schedule:
     interval: monthly
+  groups:
+    # httpclient5, httpcore5, httpcore5-h2 and httpcore5-reactive are released
+    # in lockstep and must be bumped together
+    httpcomponents:
+      patterns:
+        - "org.apache.httpcomponents.*"
+    httpcomponents-security:
+      applies-to: security-updates
+      patterns:
+        - "org.apache.httpcomponents.*"
+    # graphql-java and its companion libraries need to move together
+    graphql:
+      patterns:
+        - "com.graphql-java:*"
+        - "io.github.graphql-java:*"
   open-pull-requests-limit: 10
-- package-ecosystem: maven
-  directory: /modules/db
+
+# Development dependency containers
+- package-ecosystem: docker-compose
+  directory: /docs/scripts/devel-dependency-containers
   schedule:
     interval: monthly
-  open-pull-requests-limit: 10
+  ignore:
+    # Built locally from opensearch.Containerfile, not pulled from a registry
+    - dependency-name: opencast/opensearch
+- package-ecosystem: docker
+  directory: /docs/scripts/devel-dependency-containers
+  schedule:
+    interval: monthly

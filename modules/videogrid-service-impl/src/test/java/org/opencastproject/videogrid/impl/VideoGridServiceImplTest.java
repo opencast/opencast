@@ -30,23 +30,27 @@ import org.opencastproject.job.api.JobImpl;
 import org.opencastproject.mediapackage.MediaPackageElementParser;
 import org.opencastproject.mediapackage.Track;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
+import org.opencastproject.videogrid.api.VideoGridSection;
 import org.opencastproject.workspace.api.Workspace;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.net.URI;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 public class VideoGridServiceImplTest {
@@ -57,18 +61,25 @@ public class VideoGridServiceImplTest {
   private Track sourceVideoTrack;
   private URI mockUri;
 
-  @Rule
-  public TemporaryFolder testFolder = new TemporaryFolder();
+  @TempDir
+  private File testFolder;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     videoGridService = new VideoGridServiceImpl();
+
+    // Use a file name containing characters which have a special meaning in ffmpeg filter graphs as well as a
+    // character outside the basic multilingual plane (encoded as surrogate pair in Java)
+    File videoDir = Files.createTempDirectory(testFolder.toPath(), "junit").toFile();
+    File videoFile = new File(videoDir, "a b,c;d[e]f'g:h=i\\j\uD83C\uDFA5.mp4");
+    FileUtils.copyInputStreamToFile(VideoGridServiceImplTest.class.getResourceAsStream("/video.mp4"), videoFile);
 
     Workspace workspace = EasyMock.createNiceMock(Workspace.class);
     mockUri = new URI("/uri");
     EasyMock.expect(workspace.putInCollection(anyString(),
             anyString(), anyObject())).andReturn(mockUri).anyTimes();
-    final String directory = testFolder.newFolder().getAbsolutePath();
+    EasyMock.expect(workspace.get(anyObject(URI.class))).andReturn(videoFile).anyTimes();
+    final String directory = Files.createTempDirectory(testFolder.toPath(), "junit").toFile().getAbsolutePath();
     EasyMock.expect(workspace.rootDirectory()).andReturn(directory).anyTimes();
 
     sourceVideoTrack = (Track) MediaPackageElementParser.getFromXml(IOUtils.toString(
@@ -95,18 +106,101 @@ public class VideoGridServiceImplTest {
     videoGridService.setServiceRegistry(serviceRegistry);
   }
 
+  private VideoGridSection section(String bgColor, VideoGridSection.Tile... tiles) {
+    return new VideoGridSection(0, 0, 320, 180, bgColor, 3140, Arrays.asList(tiles));
+  }
+
+  private URI payloadUri(Job job) {
+    return new Gson().fromJson(job.getPayload(), new TypeToken<URI>() { }.getType());
+  }
+
   @Test
-  public void testCreatePartialTrack() throws Exception {
+  public void testCreatePartialTrackWithoutVideos() throws Exception {
+    Job job = videoGridService.createPartialTrack(section("0xFF00FF"), sourceVideoTrack);
+    Assertions.assertEquals(mockUri, payloadUri(job));
+  }
 
-    List<String> command = Arrays.asList("ffmpeg", "-y", "-v", "warning", "-nostats", "-max_error_rate", "1.0",
-            "-filter_complex", "color=c=0xFF00FF:s=320x180:r=24,trim=end=3.14", "-an", "-codec", "h264", "-q:v", "2",
-            "-g", "240", "-pix_fmt", "yuv420p", "-r", "24");
+  @Test
+  public void testCreatePartialTrackWithVideo() throws Exception {
+    VideoGridSection.Tile tile = new VideoGridSection.Tile(sourceVideoTrack.getIdentifier(), 320, 240, 500);
+    Job job = videoGridService.createPartialTrack(section("0xFF00FF", tile), sourceVideoTrack);
+    Assertions.assertEquals(mockUri, payloadUri(job));
+  }
 
-    Job job = videoGridService.createPartialTrack(
-            command,
-            sourceVideoTrack);
-    Gson gson = new Gson();
-    URI parsedURI = gson.fromJson(job.getPayload(), new TypeToken<URI>() { }.getType());
-    Assert.assertTrue(mockUri.equals(parsedURI));
+  @Test
+  public void testInvalidColor() throws Exception {
+    Assertions.assertThrows(IllegalArgumentException.class, () -> {
+      videoGridService.createPartialTrack(section("0xFF00FF,metadata=mode=print:file=/tmp/x"), sourceVideoTrack);
+    });
+  }
+
+  @Test
+  public void testUnknownTrack() throws Exception {
+    Assertions.assertThrows(IllegalArgumentException.class, () -> {
+      VideoGridSection.Tile tile = new VideoGridSection.Tile("unknown", 320, 240, 0);
+      videoGridService.createPartialTrack(section("0xFF00FF", tile), sourceVideoTrack);
+    });
+  }
+
+  @Test
+  public void testInvalidDimension() throws Exception {
+    Assertions.assertThrows(IllegalArgumentException.class, () -> {
+      videoGridService.createPartialTrack(
+          new VideoGridSection(0, 0, 0, 180, "0xFF00FF", 1000, Collections.emptyList()), sourceVideoTrack);
+    });
+  }
+
+  @Test
+  public void testProcessRejectsCommand() throws Exception {
+    // Jobs can be created through the service registry directly, bypassing the service. Make sure that the old
+    // argument format (a command line) is never executed.
+    Job job = new JobImpl(0);
+    job.setJobType(VideoGridServiceImpl.JOB_TYPE);
+    job.setOperation("createPartialTrack");
+    job.setArguments(Arrays.asList("[\"touch\", \"/tmp/videogrid-test\"]"));
+    try {
+      videoGridService.process(job);
+      Assertions.fail("Command must not be accepted");
+    } catch (IllegalArgumentException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testProcessRejectsInvalidSection() throws Exception {
+    Job job = new JobImpl(0);
+    job.setJobType(VideoGridServiceImpl.JOB_TYPE);
+    job.setOperation("createPartialTrack");
+    job.setArguments(Arrays.asList(
+        "{\"width\":320,\"height\":180,\"bgColor\":\"red[x];\",\"duration\":1000,\"tiles\":[]}"));
+    try {
+      videoGridService.process(job);
+      Assertions.fail("Invalid section must not be accepted");
+    } catch (IllegalArgumentException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testBuildCommand() {
+    VideoGridSection.Tile tile = new VideoGridSection.Tile("track", 320, 240, 0);
+    List<String> command = VideoGridServiceImpl.buildCommand(section("0xFF00FF", tile),
+        Collections.singletonMap("track", "/a,b"), "/out.mp4");
+    Assertions.assertEquals("ffmpeg", command.get(0));
+    Assertions.assertEquals("/out.mp4", command.get(command.size() - 1));
+    Assertions.assertTrue(command.get(command.indexOf("-filter_complex") + 1).contains("movie=filename=/a\\\\\\,b:"));
+  }
+
+  @Test
+  public void testEscapeFilterValue() {
+    Assertions.assertEquals("/path/to/file-1_2.mp4", VideoGridServiceImpl.escapeFilterValue("/path/to/file-1_2.mp4"));
+    // first level: \: second level: \\:
+    Assertions.assertEquals("a\\\\:b", VideoGridServiceImpl.escapeFilterValue("a:b"));
+    // first level: \, second level: \\\,
+    Assertions.assertEquals("a\\\\\\,b", VideoGridServiceImpl.escapeFilterValue("a,b"));
+    // first level: \' second level: \\\'
+    Assertions.assertEquals("a\\\\\\'b", VideoGridServiceImpl.escapeFilterValue("a'b"));
+    // a surrogate pair must not be split: first level: \<emoji>, second level: \\<emoji>
+    Assertions.assertEquals("a\\\\\uD83C\uDFA5b", VideoGridServiceImpl.escapeFilterValue("a\uD83C\uDFA5b"));
   }
 }

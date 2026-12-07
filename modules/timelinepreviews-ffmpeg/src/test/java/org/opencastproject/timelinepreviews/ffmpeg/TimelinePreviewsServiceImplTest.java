@@ -18,12 +18,13 @@
  * the License.
  *
  */
+
 package org.opencastproject.timelinepreviews.ffmpeg;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.JobImpl;
@@ -40,16 +41,16 @@ import org.opencastproject.workspace.api.Workspace;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Dictionary;
-import java.util.Hashtable;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Test class for TimelinePreviewsServiceImpl.
@@ -64,7 +65,7 @@ public class TimelinePreviewsServiceImplTest {
   /** The media url */
   protected static TrackImpl track = null;
 
-  @BeforeClass
+  @BeforeAll
   public static void setUpClass() throws Exception {
     track = TrackImpl.fromURI(TimelinePreviewsServiceImplTest.class.getResource(mediaResource).toURI());
     track.setFlavor(MediaPackageElements.PRESENTATION_SOURCE);
@@ -80,7 +81,7 @@ public class TimelinePreviewsServiceImplTest {
    */
   @Test
   public void testUpdated() throws Exception {
-    Dictionary<String, String> properties = new Hashtable<>();
+    Map<String, Object> properties = new HashMap<>();
     properties.put(TimelinePreviewsServiceImpl.OPT_RESOLUTION_X, "200");
     properties.put(TimelinePreviewsServiceImpl.OPT_RESOLUTION_Y, "90");
     properties.put(TimelinePreviewsServiceImpl.OPT_OUTPUT_FORMAT, ".jpg");

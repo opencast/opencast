@@ -43,8 +43,8 @@ import org.opencastproject.workspace.api.Workspace;
 
 import org.apache.commons.io.IOUtils;
 import org.easymock.EasyMock;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.framework.BundleContext;
 
 import java.io.File;
@@ -53,6 +53,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.Dictionary;
 import java.util.Hashtable;
 import java.util.Properties;
@@ -80,7 +81,7 @@ public class EventCatalogUIAdapterTest {
   private MediaPackageElementFlavor mediaPackageElementFlavor;
   private Workspace workspace;
 
-  @Before
+  @BeforeEach
   public void setUp() throws URISyntaxException, NotFoundException, IOException, ListProviderException {
     TreeMap<String, String> collection = new TreeMap<String, String>();
     collection.put("Entry 1", "Value 1");
@@ -145,7 +146,7 @@ public class EventCatalogUIAdapterTest {
 
   @Test
   public void testGetFields() throws Exception {
-    String eventJson = IOUtils.toString(getClass().getResource("/catalog-adapter/event.json"));
+    String eventJson = IOUtils.toString(getClass().getResource("/catalog-adapter/event.json"), StandardCharsets.UTF_8);
 
     ConfigurableEventDCCatalogUIAdapter configurationDublinCoreCatalogUIAdapter =
         new ConfigurableEventDCCatalogUIAdapter();

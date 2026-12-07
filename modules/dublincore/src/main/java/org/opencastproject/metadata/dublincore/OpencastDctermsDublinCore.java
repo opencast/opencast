@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.metadata.dublincore;
 
 import static org.opencastproject.metadata.dublincore.DublinCore.LANGUAGE_ANY;
@@ -370,7 +371,7 @@ public abstract class OpencastDctermsDublinCore {
       String doLang = lang;
       if (lang.length() == 2) {
         try {
-          doLang = new Locale(lang).getISO3Language();
+          doLang = Locale.of(lang).getISO3Language();
         } catch (MissingResourceException ignore) {
         }
       }

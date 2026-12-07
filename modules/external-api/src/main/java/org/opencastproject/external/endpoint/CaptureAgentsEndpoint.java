@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static org.opencastproject.external.util.CaptureAgentUtils.generateJsonAgent;
@@ -59,7 +60,8 @@ import javax.ws.rs.core.Response;
 @Produces({ ApiMediaType.JSON, ApiMediaType.VERSION_1_1_0, ApiMediaType.VERSION_1_2_0, ApiMediaType.VERSION_1_3_0,
             ApiMediaType.VERSION_1_4_0, ApiMediaType.VERSION_1_5_0, ApiMediaType.VERSION_1_6_0,
             ApiMediaType.VERSION_1_7_0, ApiMediaType.VERSION_1_8_0, ApiMediaType.VERSION_1_9_0,
-            ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0, ApiMediaType.VERSION_1_12_0 })
+            ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0, ApiMediaType.VERSION_1_12_0,
+            ApiMediaType.VERSION_1_13_0 })
 @RestService(
     name = "externalapicaptureagents",
     title = "External API Capture Agents Service",
@@ -71,8 +73,7 @@ import javax.ws.rs.core.Response;
     service = CaptureAgentsEndpoint.class,
     property = {
         "service.description=External API - Capture Agents Endpoint",
-        "opencast.service.type=org.opencastproject.external.agents",
-        "opencast.service.path=/api/agents"
+        "opencast.service.type=org.opencastproject.external.agents"
     }
 )
 @JaxrsResource

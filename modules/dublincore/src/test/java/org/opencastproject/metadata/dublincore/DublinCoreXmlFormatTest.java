@@ -18,12 +18,13 @@
  * the License.
  *
  */
+
 package org.opencastproject.metadata.dublincore;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.mediapackage.EName;
 import org.opencastproject.mediapackage.MediaPackage;
@@ -34,7 +35,7 @@ import org.opencastproject.util.XmlNamespaceContext;
 import org.opencastproject.util.XmlSafeParser;
 import org.opencastproject.util.Xpath;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
@@ -94,12 +95,12 @@ public class DublinCoreXmlFormatTest {
     final Node mpNode = Xpath.mk(doc, ctx).node("//inlined:inlined/mp:mediapackage").get();
     final MediaPackage mp = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder().loadFromXml(mpNode);
     assertNotNull(mp);
-    assertEquals("10.0000/5820", mp.getIdentifier().toString());
+    assertEquals("10.0000-5820", mp.getIdentifier().toString());
     // extract episode DublinCore
     final Node dcNode = Xpath.mk(doc, ctx).node("//inlined:inlined/inlined:episode-dc/dc:dublincore").get();
     final DublinCoreCatalog dc = DublinCoreXmlFormat.read(dcNode);
     assertNotNull(dc);
-    assertEquals("10.0000/5820", DublinCores.mkOpencastEpisode(dc).getDcIdentifier().get());
+    assertEquals("10.0000-5820", DublinCores.mkOpencastEpisode(dc).getDcIdentifier().get());
   }
 
   @Test
@@ -140,8 +141,8 @@ public class DublinCoreXmlFormatTest {
     assertEquals("lab2", mergedToMergeNoEmpty.getFirst(DublinCore.PROPERTY_SPATIAL));
     assertNull(mergedToMergeNoEmpty.getAsText(DublinCore.PROPERTY_TITLE, irishLang, delimiter));
     assertNotNull(mergedToMergeNoEmpty.getAsText(DublinCore.PROPERTY_TITLE, germanLang, delimiter));
-    assertTrue("Property foo:id should be in the list of known properties.",
-            mergedToMergeNoEmpty.getProperties().contains(eNamepropertyFooId));
+    assertTrue(mergedToMergeNoEmpty.getProperties().contains(eNamepropertyFooId),
+            "Property foo:id should be in the list of known properties.");
     assertEquals(fooId, mergedToMergeNoEmpty.getFirstVal(eNamepropertyFooId).getValue());
   }
 }

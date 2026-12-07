@@ -22,14 +22,14 @@
 package org.opencastproject.workingfilerepository.impl;
 
 import org.opencastproject.cleanup.RecursiveDirectoryCleaner;
-import org.opencastproject.rest.RestConstants;
+import org.opencastproject.mediapackage.MediaPackageSupport;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.systems.OpencastConstants;
 import org.opencastproject.util.Checksum;
 import org.opencastproject.util.FileSupport;
 import org.opencastproject.util.NotFoundException;
-import org.opencastproject.util.PathSupport;
+import org.opencastproject.util.RestUtil;
 import org.opencastproject.util.UrlSupport;
 import org.opencastproject.workingfilerepository.api.PathMappable;
 import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
@@ -39,6 +39,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.osgi.service.component.ComponentContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +52,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -142,7 +144,7 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
     }
 
     // working file repository 'facade' configuration
-    servicePath = (String) cc.getProperties().get(RestConstants.SERVICE_PATH_PROPERTY);
+    servicePath = RestUtil.getServicePath(getClass());
 
     // root directory
     rootDirectory = StringUtils.trimToNull(cc.getBundleContext().getProperty("org.opencastproject.file.repo.path"));
@@ -391,7 +393,7 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
       // Store the hash
       String md5 = Checksum.convertToHex(dis.getMessageDigest().digest());
       try {
-        FileUtils.writeStringToFile(md5FileTmp, md5);
+        FileUtils.writeStringToFile(md5FileTmp, md5, StandardCharsets.UTF_8);
       } catch (IOException e) {
         FileUtils.deleteQuietly(md5FileTmp);
         throw e;
@@ -424,7 +426,7 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
         if (!fileToDelete.equals(f) && !fileToDelete.equals(md5File)
             // On shared filesystems like NFS the move operation may create temporary .nfsXXX files
             // which will be removed by the NFS subsystem itself. We should skip these files.
-            && !StringUtils.startsWith(fileToDelete.getName(), ".nfs")) {
+            && !Strings.CS.startsWith(fileToDelete.getName(), ".nfs")) {
           logger.trace("delete {}", fileToDelete.getAbsolutePath());
           if (!fileToDelete.delete() && fileToDelete.exists()) {
             throw new IllegalStateException("Unable to delete file: " + fileToDelete.getAbsolutePath());
@@ -452,7 +454,7 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
       String md5 = DigestUtils.md5Hex(md5In);
       IOUtils.closeQuietly(md5In);
       md5File = getMd5File(f);
-      FileUtils.writeStringToFile(md5File, md5);
+      FileUtils.writeStringToFile(md5File, md5, StandardCharsets.UTF_8);
       return md5File;
     } catch (IOException e) {
       FileUtils.deleteQuietly(md5File);
@@ -489,8 +491,9 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
     if (id == null) {
       throw new NullPointerException("IDs can not be null");
     }
-    if (id.indexOf("..") > -1 || id.indexOf(File.separator) > -1) {
-      throw new IllegalArgumentException("Invalid media package, element ID, or file name");
+    if (MediaPackageSupport.containsPathTraversal(id)) {
+      throw new IllegalArgumentException("Invalid media package, element ID, or file name: must not be "
+              + "empty, must not be '.' or '..' and must not contain path separators");
     }
   }
 
@@ -556,7 +559,7 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
       directory = getCollectionDirectory(collectionId, false);
       if (directory == null) {
         //getCollectionDirectory returns null on a non-existant directory which is not being created...
-        directory = new File(PathSupport.concat(new String[] { rootDirectory, COLLECTION_PATH_PREFIX, collectionId }));
+        directory = Paths.get(rootDirectory, COLLECTION_PATH_PREFIX, collectionId).toFile();
         throw new NotFoundException(directory.getAbsolutePath());
       }
     } catch (IOException e) {
@@ -588,10 +591,14 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
    * @return the collection directory or <code>null</code> if it does not exist and should not be created
    * @throws IOException
    *         if creating a non-existing directory fails
+   * @throws IllegalArgumentException
+   *         if the collection identifier is unsafe
    */
   private File getCollectionDirectory(String collectionId, boolean create) throws IOException {
-    File collectionDir = new File(
-            PathSupport.concat(new String[]{rootDirectory, COLLECTION_PATH_PREFIX, collectionId}));
+    // The collection identifier is joined into the collection path, so it is checked here
+    // to cover all callers, not only the ones that checked it themselves
+    checkPathSafe(collectionId);
+    File collectionDir = Paths.get(rootDirectory, COLLECTION_PATH_PREFIX, collectionId).toFile();
     if (!collectionDir.exists()) {
       if (!create) {
         return null;
@@ -688,7 +695,7 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
       File md5File = null;
       try {
         md5File = getMd5File(f);
-        FileUtils.writeStringToFile(md5File, md5);
+        FileUtils.writeStringToFile(md5File, md5, StandardCharsets.UTF_8);
       } catch (IOException e) {
         FileUtils.deleteQuietly(md5File);
         throw e;
@@ -708,12 +715,15 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
 
   public URI copyTo(String fromCollection, String fromFileName, String toMediaPackage, String toMediaPackageElement,
                     String toFileName) throws NotFoundException, IOException {
+    checkPathSafe(toMediaPackage);
+    checkPathSafe(toMediaPackageElement);
     File source = getFileFromCollection(fromCollection, fromFileName);
     if (source == null) {
       throw new IllegalArgumentException("Source file " + fromCollection + "/" + fromFileName + " does not exist");
     }
     File destDir = getElementDirectory(toMediaPackage, toMediaPackageElement);
-    if (!destDir.exists()) {
+    final boolean createdDestDir = !destDir.exists();
+    if (createdDestDir) {
       // we needed to create the directory, but couldn't
       try {
         FileUtils.forceMkdir(destDir);
@@ -722,13 +732,28 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
                                                 + "' : " + e);
       }
     }
-    File destFile;
+    final File destFile = new File(destDir, toSafeName(toFileName));
     try {
-      destFile = new File(destDir, toSafeName(toFileName));
+      // link() throws when the destination exists, so afterwards the file is guaranteed to
+      // have been created by this call
       FileSupport.link(source, destFile);
+    } catch (IOException e) {
+      // Never touch a pre-existing destination file; only remove the directory this call
+      // created, and report the failure instead of a bogus success URI
+      if (createdDestDir) {
+        destDir.delete();
+      }
+      throw new IOException("Unable to copy file to " + destFile.getAbsolutePath(), e);
+    }
+    try {
       createMd5(destFile);
-    } catch (Exception e) {
-      FileUtils.deleteDirectory(destDir);
+    } catch (IOException e) {
+      // the file was created by this call, so it may be removed
+      FileUtils.deleteQuietly(destFile);
+      if (createdDestDir) {
+        destDir.delete();
+      }
+      throw e;
     }
     return getURI(toMediaPackage, toMediaPackageElement, toFileName);
   }
@@ -742,13 +767,16 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
   @Override
   public URI moveTo(String fromCollection, String fromFileName, String toMediaPackage, String toMediaPackageElement,
                     String toFileName) throws NotFoundException, IOException {
+    checkPathSafe(toMediaPackage);
+    checkPathSafe(toMediaPackageElement);
     File source = getFileFromCollection(fromCollection, fromFileName);
     File sourceMd5 = getMd5File(source);
     File destDir = getElementDirectory(toMediaPackage, toMediaPackageElement);
 
     logger.debug("Moving {} from {} to {}/{}", new String[]{fromFileName, fromCollection, toMediaPackage,
         toMediaPackageElement});
-    if (!destDir.exists()) {
+    final boolean createdDestDir = !destDir.exists();
+    if (createdDestDir) {
       // we needed to create the directory, but couldn't
       try {
         FileUtils.forceMkdir(destDir);
@@ -766,13 +794,32 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
     } catch (NotFoundException e) {
       dest = new File(getElementDirectory(toMediaPackage, toMediaPackageElement), toSafeName(toFileName));
     }
+    // An incomplete element (a payload without its MD5 checksum, e.g. left behind by a
+    // previously failed move) may already exist at the destination. It must not be touched
+    // on failure: deleting it would lose data this call never created.
+    final boolean destPreExisted = dest.exists();
 
+    boolean payloadMoved = false;
     try {
       FileUtils.moveFile(source, dest);
+      payloadMoved = true;
       FileUtils.moveFile(sourceMd5, getMd5File(dest));
     } catch (IOException e) {
-      FileUtils.deleteDirectory(destDir);
-      throw new IllegalStateException("unable to copy file" + e);
+      if (payloadMoved) {
+        // The payload is already at its destination; deleting it would lose the data, so the
+        // element is left in place (with a missing MD5 checksum) and the failure is reported
+        logger.error("Moved file {} to {} but could not move its MD5 checksum", source, dest, e);
+      } else {
+        // Nothing was moved; remove whatever partial state this call left behind — but never
+        // a file that already existed before this call
+        if (!destPreExisted) {
+          FileUtils.deleteQuietly(dest);
+        }
+        if (createdDestDir) {
+          destDir.delete();
+        }
+      }
+      throw new IllegalStateException("Unable to move file to " + dest.getAbsolutePath() + ": " + e, e);
     }
     return getURI(toMediaPackage, toMediaPackageElement, dest.getName());
   }

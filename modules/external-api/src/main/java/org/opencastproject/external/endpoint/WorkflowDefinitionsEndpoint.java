@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static org.apache.commons.lang3.StringUtils.defaultString;
@@ -78,7 +79,7 @@ import javax.ws.rs.core.Response;
             ApiMediaType.VERSION_1_4_0, ApiMediaType.VERSION_1_5_0, ApiMediaType.VERSION_1_6_0,
             ApiMediaType.VERSION_1_7_0, ApiMediaType.VERSION_1_8_0,
             ApiMediaType.VERSION_1_9_0, ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0,
-            ApiMediaType.VERSION_1_12_0 })
+            ApiMediaType.VERSION_1_12_0, ApiMediaType.VERSION_1_13_0 })
 @RestService(
     name = "externalapiworkflowdefinitions",
     title = "External API Workflow Definitions Service",
@@ -90,8 +91,7 @@ import javax.ws.rs.core.Response;
     service = WorkflowDefinitionsEndpoint.class,
     property = {
         "service.description=External API - Workflow Definitions Endpoint",
-        "opencast.service.type=org.opencastproject.external.workflows.definitions",
-        "opencast.service.path=/api/workflow-definitions"
+        "opencast.service.type=org.opencastproject.external.workflows.definitions"
     }
 )
 @JaxrsResource

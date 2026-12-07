@@ -44,16 +44,17 @@ import com.google.api.services.youtube.model.PlaylistItem;
 import com.google.api.services.youtube.model.Video;
 
 import org.apache.commons.io.FileUtils;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Dictionary;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 public class YouTubeV3PublicationServiceImplTest {
@@ -66,10 +67,10 @@ public class YouTubeV3PublicationServiceImplTest {
   private UserDirectoryService userDirectoryService;
   private Workspace workspace;
 
-  @Rule
-  public TemporaryFolder testFolder = new TemporaryFolder();
+  @TempDir
+  private File testFolder;
 
-  @Before
+  @BeforeEach
   public void before() throws Exception {
     youTubeService = createMock(YouTubeAPIVersion3Service.class);
     youTubeService.initialize(anyObject(ClientCredentials.class));
@@ -95,12 +96,13 @@ public class YouTubeV3PublicationServiceImplTest {
   @Test
   public void testPublishNewPlaylist() throws Exception {
     final File baseDir = new File(this.getClass().getResource("/mediapackage").toURI());
-    final String xml = FileUtils.readFileToString(new File(baseDir, "manifest.xml"));
+    final String xml = FileUtils.readFileToString(new File(baseDir, "manifest.xml"), StandardCharsets.UTF_8);
     final MediaPackage mediaPackage = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder()
         .loadFromXml(xml);
     //
     expect(youTubeService.getMyPlaylistByTitle(mediaPackage.getTitle())).andReturn(null).once();
-    expect(youTubeService.createPlaylist(mediaPackage.getSeriesTitle(), null, mediaPackage.getSeries()))
+    expect(youTubeService.createPlaylist(mediaPackage.getSeriesTitle(), null,
+      YouTubeAPIVersion3Service.PrivacyStatus.PUBLIC, mediaPackage.getSeries()))
       .andReturn(new Playlist()).once();
     expect(youTubeService.addVideoToMyChannel(anyObject(VideoUpload.class))).andReturn(new Video()).once();
     expect(youTubeService.addPlaylistItem(anyObject(String.class), anyObject(String.class)))
@@ -110,21 +112,29 @@ public class YouTubeV3PublicationServiceImplTest {
           anyObject(Float.class))).andReturn(new JobImpl()).once();
     replay(youTubeService, orgDirectory, security, registry, userDirectoryService, workspace);
     service.updated(getServiceProperties());
-    service.publish(mediaPackage, mediaPackage.getTracks()[0]);
+    service.publish(mediaPackage, mediaPackage.getTracks()[0], null, null);
   }
 
-  private Dictionary getServiceProperties() throws IOException {
+  private Map<String, Object> getServiceProperties() throws IOException {
     final Properties p = new Properties();
     YouTubeUtils.put(p, YouTubeKey.credentialDatastore, "credentialDatastore");
     final String absolutePath = UnitTestUtils.getMockClientSecretsFile("clientId",
-        testFolder.newFile("client-secrets-youtube-v3.json")).getAbsolutePath();
+        newFile(testFolder, "client-secrets-youtube-v3.json")).getAbsolutePath();
     YouTubeUtils.put(p, YouTubeKey.clientSecretsV3, absolutePath);
     YouTubeUtils.put(p, YouTubeKey.dataStore, "dataStore");
     YouTubeUtils.put(p, YouTubeKey.keywords, "foo");
     YouTubeUtils.put(p, YouTubeKey.defaultPlaylist, "foo");
     YouTubeUtils.put(p, YouTubeKey.makeVideosPrivate, "true");
     // maxFieldLength is optional so we skip
-    return p;
+    final Map<String, Object> properties = new HashMap<>();
+    p.forEach((key, value) -> properties.put((String) key, value));
+    return properties;
+  }
+
+  private static File newFile(File parent, String child) throws IOException {
+    File result = new File(parent, child);
+    result.createNewFile();
+    return result;
   }
 
 }

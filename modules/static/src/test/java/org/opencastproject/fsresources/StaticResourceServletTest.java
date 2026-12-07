@@ -23,8 +23,8 @@ package org.opencastproject.fsresources;
 
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -34,9 +34,9 @@ import javax.servlet.ServletOutputStream;
 
 /**
  * Test for StaticResourceServlet
- * 
+ *
  * Sept 22, 2014 MH-10447, fix for files of size 2048*C bytes in copyRange()
- * 
+ *
  */
 public class StaticResourceServletTest {
 
@@ -46,7 +46,7 @@ public class StaticResourceServletTest {
   /**
    * @throws java.lang.Exception
    */
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
 
     servlet = new StaticResourceServlet();
@@ -74,7 +74,7 @@ public class StaticResourceServletTest {
 
   /**
    * Helper utility for copyRange() method test
-   * 
+   *
    * @param byteArray
    * @param start
    * @param end

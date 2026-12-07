@@ -68,7 +68,6 @@ import javax.ws.rs.core.Response;
     property = {
         "service.description=Adopter Statistics REST Endpoint",
         "opencast.service.type=org.opencastproject.adopter.registration.AdopterRegistrationRestService",
-        "opencast.service.path=/admin-ng/adopter",
         "opencast.service.jobproducer=false"
     }
 )
@@ -97,20 +96,27 @@ public class AdopterRegistrationRestService {
   @Path("registration")
   @Produces(MediaType.APPLICATION_JSON)
   @RestQuery(name = "getregistrationform", description = "GETs the adopter registration data.", responses = {
-          @RestResponse(description = "Retrieved registration data.",
-                        responseCode = HttpServletResponse.SC_OK),
-          @RestResponse(description = "Error while retrieving adopter registration data.",
-                        responseCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR) },
-                        returnDescription = "GETs the adopter registration data.")
-  public String getRegistrationForm() {
+      @RestResponse(description = "Retrieved registration data.",
+                    responseCode = HttpServletResponse.SC_OK),
+      @RestResponse(description = "No registration data found.",
+                    responseCode = HttpServletResponse.SC_NOT_FOUND),
+      @RestResponse(description = "Error while retrieving adopter registration data.",
+                    responseCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR) },
+                    returnDescription = "GETs the adopter registration data.")
+  public Response getRegistrationForm() {
     logger.debug("Retrieving adopter registration data.");
-    return gson.toJson(registrationService.get());
+    Adopter a = registrationService.get();
+    if (null != a) {
+      return Response.ok(gson.toJson(a)).build();
+    } else {
+      return Response.status(HttpServletResponse.SC_NOT_FOUND).build();
+    }
   }
 
   @GET
-  @Path("summary")
+  @Path("statistics")
   @Produces(MediaType.APPLICATION_JSON)
-  @RestQuery(name = "getsummary", description = "GETs the adopter registration statistics data.",
+  @RestQuery(name = "getstatistics", description = "GETs the adopter registration statistics data.",
       responses = {
           @RestResponse(description = "Retrieved statistic data.",
               responseCode = HttpServletResponse.SC_OK),
@@ -121,7 +127,7 @@ public class AdopterRegistrationRestService {
   public Response getAdopterStatistics() {
     logger.debug("Retrieving adopter registration statistics data.");
     try {
-      return Response.ok(registrationService.getRegistrationDataAsString()).build();
+      return Response.ok(registrationService.getStatsDataAsString()).build();
     } catch (Exception e) {
       return Response.serverError().build();
     }
@@ -133,42 +139,42 @@ public class AdopterRegistrationRestService {
           description = "Saves the adopter registration data.",
           returnDescription = "Status",
           restParameters = {
-                  @RestParameter(description = "The Name of the organisation.",
-                          isRequired = false, name = "organisationName", type = STRING),
-                  @RestParameter(description = "The Name of the department.",
-                          isRequired = false, name = "departmentName", type = STRING),
-                  @RestParameter(description = "The First name.",
-                          isRequired = false, name = "firstName", type = STRING),
-                  @RestParameter(description = "The Last name.",
-                          isRequired = false, name = "lastName", type = STRING),
-                  @RestParameter(description = "The e-mail address.",
-                          isRequired = false, name = "email", type = STRING),
-                  @RestParameter(description = "The country.",
-                          isRequired = false, name = "country", type = STRING),
-                  @RestParameter(description = "The postal code.",
-                          isRequired = false, name = "postalCode", type = STRING),
-                  @RestParameter(description = "The city.",
-                          isRequired = false, name = "city", type = STRING),
-                  @RestParameter(description = "The street.",
-                          isRequired = false, name = "street", type = STRING),
-                  @RestParameter(description = "The street number.",
-                          isRequired = false, name = "streetNo", type = STRING),
-                  @RestParameter(description = "Does the adopter allows to be contacted.",
-                          isRequired = false, name = "contactMe", type = BOOLEAN),
-                  @RestParameter(description = "Does the adopter agreed to the policy.",
-                          isRequired = false, name = "agreedToPolicy", type = BOOLEAN),
-                  @RestParameter(description = "Does the adopter allow the gathering of error reports.",
-                          isRequired = false, name = "allowsErrorReports", type = BOOLEAN),
-                  @RestParameter(description = "Which type of system is this.",
-                          isRequired = false, name = "systemType", type = STRING),
-                  @RestParameter(description = "Does the adopter allow the gathering of statistic data.",
-                          isRequired = false, name = "allowsStatistics", type = BOOLEAN),
-                  @RestParameter(description = "Is the adopter already registered.",
-                          isRequired = false, name = "registered", type = BOOLEAN)
+              @RestParameter(description = "The Name of the organisation.",
+                      isRequired = false, name = "organisationName", type = STRING),
+              @RestParameter(description = "The Name of the department.",
+                      isRequired = false, name = "departmentName", type = STRING),
+              @RestParameter(description = "The First name.",
+                      isRequired = false, name = "firstName", type = STRING),
+              @RestParameter(description = "The Last name.",
+                      isRequired = false, name = "lastName", type = STRING),
+              @RestParameter(description = "The e-mail address.",
+                      isRequired = false, name = "email", type = STRING),
+              @RestParameter(description = "The country.",
+                      isRequired = false, name = "country", type = STRING),
+              @RestParameter(description = "The postal code.",
+                      isRequired = false, name = "postalCode", type = STRING),
+              @RestParameter(description = "The city.",
+                      isRequired = false, name = "city", type = STRING),
+              @RestParameter(description = "The street.",
+                      isRequired = false, name = "street", type = STRING),
+              @RestParameter(description = "The street number.",
+                      isRequired = false, name = "streetNo", type = STRING),
+              @RestParameter(description = "Does the adopter allows to be contacted.",
+                      isRequired = false, name = "contactMe", type = BOOLEAN),
+              @RestParameter(description = "Does the adopter agreed to the policy.",
+                      isRequired = false, name = "agreedToPolicy", type = BOOLEAN),
+              @RestParameter(description = "Does the adopter allow the gathering of error reports.",
+                      isRequired = false, name = "allowsErrorReports", type = BOOLEAN),
+              @RestParameter(description = "Which type of system is this.",
+                      isRequired = false, name = "systemType", type = STRING),
+              @RestParameter(description = "Does the adopter allow the gathering of statistic data.",
+                      isRequired = false, name = "allowsStatistics", type = BOOLEAN),
+              @RestParameter(description = "Is the adopter already registered.",
+                      isRequired = false, name = "registered", type = BOOLEAN)
           },
           responses = {
-          @RestResponse(responseCode = SC_OK, description = "Adopter registration data saved."),
-          @RestResponse(responseCode = SC_BAD_REQUEST, description = "Couldn't save adopter registration data.")})
+              @RestResponse(responseCode = SC_OK, description = "Adopter registration data saved."),
+              @RestResponse(responseCode = SC_BAD_REQUEST, description = "Couldn't save adopter registration data.")})
   public Response register(
           @FormParam("organisationName") String organisationName,
           @FormParam("departmentName") String departmentName,
@@ -244,10 +250,10 @@ public class AdopterRegistrationRestService {
   @DELETE
   @Path("registration")
   @RestQuery(name = "deleteregistrationform", description = "Deletes the adopter registration data", responses = {
-          @RestResponse(description = "Successful deleted form data.",
-                  responseCode = HttpServletResponse.SC_OK),
-          @RestResponse(description = "Error while deleting adopter registration data.",
-                  responseCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR) },
+      @RestResponse(description = "Successful deleted form data.",
+              responseCode = HttpServletResponse.SC_OK),
+      @RestResponse(description = "Error while deleting adopter registration data.",
+              responseCode = HttpServletResponse.SC_INTERNAL_SERVER_ERROR) },
           returnDescription = "DELETEs the adopter registration data.")
   public Response deleteRegistrationData() {
     logger.debug("Deleting adopter registration data.");

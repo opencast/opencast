@@ -21,9 +21,9 @@
 
 package provider;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import org.opencastproject.job.api.Job;
 import org.opencastproject.list.api.ListProviderException;
@@ -35,10 +35,10 @@ import org.opencastproject.workflow.api.WorkflowDefinition;
 import org.opencastproject.workflow.api.WorkflowDefinitionImpl;
 import org.opencastproject.workflow.api.WorkflowService;
 
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.easymock.EasyMock;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,7 +51,7 @@ public class JobsListProviderTest {
 
   private List<WorkflowDefinition> workflowDefinitions;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     jobsListProvider = new JobsListProvider();
     workflowDefinitions = new ArrayList<WorkflowDefinition>();
@@ -86,7 +86,7 @@ public class JobsListProviderTest {
         fail("Can not parse job state");
       }
 
-      assertTrue(StringUtils.startsWith(entry.getValue(), JobsListProvider.JOB_STATUS_FILTER_PREFIX));
+      assertTrue(Strings.CS.startsWith(entry.getValue(), JobsListProvider.JOB_STATUS_FILTER_PREFIX));
     }
   }
 
@@ -102,8 +102,8 @@ public class JobsListProviderTest {
 
       boolean match = false;
       for (WorkflowDefinition wfD : workflowDefinitions) {
-        if (StringUtils.equals(wfD.getId(), entry.getKey())
-                && StringUtils.equals(wfD.getTitle(), entry.getValue())) {
+        if (Strings.CS.equals(wfD.getId(), entry.getKey())
+                && Strings.CS.equals(wfD.getTitle(), entry.getValue())) {
           match = true;
           break;
         }

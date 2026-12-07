@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static org.easymock.EasyMock.anyObject;
@@ -39,9 +40,9 @@ import org.opencastproject.util.requests.SortCriterion;
 import com.google.common.collect.Lists;
 
 import org.easymock.EasyMock;
-import org.json.simple.parser.ParseException;
-import org.junit.Ignore;
+import org.junit.jupiter.api.Disabled;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -49,7 +50,7 @@ import java.util.List;
 import javax.ws.rs.Path;
 
 @Path("")
-@Ignore
+@Disabled
 public class TestPlaylistsEndpoint extends PlaylistsEndpoint {
 
   public TestPlaylistsEndpoint() throws Exception {
@@ -110,7 +111,7 @@ public class TestPlaylistsEndpoint extends PlaylistsEndpoint {
     replay(service);
 
     PlaylistRestService restService = createNiceMock(PlaylistRestService.class);
-    expect(restService.parseJsonToPlaylist(invalidPlaylistJson)).andThrow(new ParseException(0));
+    expect(restService.parseJsonToPlaylist(invalidPlaylistJson)).andThrow(new IOException("invalid playlist"));
     expect(restService.parseJsonToPlaylist(anyObject(String.class))).andReturn(playlist);
     replay(restService);
 

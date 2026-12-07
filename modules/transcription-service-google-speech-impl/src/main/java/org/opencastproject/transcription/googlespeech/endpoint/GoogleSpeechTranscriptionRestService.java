@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.transcription.googlespeech.endpoint;
 
 import org.opencastproject.job.api.JobProducer;
@@ -66,7 +67,6 @@ import javax.ws.rs.core.Response;
     property = {
         "service.description=Google Speech Transcription REST Endpoint",
         "opencast.service.type=org.opencastproject.transcription.googlespeech",
-        "opencast.service.path=/transcripts/googlespeech",
         "opencast.service.jobproducer=true"
     }
 )

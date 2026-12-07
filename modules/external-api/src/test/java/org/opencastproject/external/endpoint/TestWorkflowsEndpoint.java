@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static org.easymock.EasyMock.anyObject;
@@ -28,10 +29,10 @@ import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.isNull;
 import static org.easymock.EasyMock.replay;
 
-import org.opencastproject.elasticsearch.index.objects.event.Event;
 import org.opencastproject.index.service.api.IndexService;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.identifier.IdImpl;
+import org.opencastproject.opensearch.index.objects.event.Event;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.workflow.api.RetryStrategy;
@@ -46,7 +47,7 @@ import org.opencastproject.workflow.api.WorkflowStateException;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 
-import org.junit.Ignore;
+import org.junit.jupiter.api.Disabled;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -56,7 +57,7 @@ import java.util.Optional;
 import javax.ws.rs.Path;
 
 @Path("/")
-@Ignore
+@Disabled
 public class TestWorkflowsEndpoint extends WorkflowsEndpoint {
 
   public TestWorkflowsEndpoint() throws Exception {

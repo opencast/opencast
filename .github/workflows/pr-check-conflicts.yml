@@ -1,17 +1,27 @@
 name: PRs » Merge conflict check
 on:
   push:
-  pull_request_target:
-    types:
-      - opened
-      - synchronize
+    branches:
+      - develop
+      - 'r/*'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# The action checks all open pull requests on every run. Concurrent runs each
+# work with their own snapshot of the labels and may comment on the same pull
+# request twice, so make sure only one run is active at a time.
+concurrency:
+  group: merge-conflict-check
+  cancel-in-progress: false
 
 jobs:
   check-conflicts:
     runs-on: ubuntu-latest
     steps:
       - name: Check for dirty pull requests
-        uses: eps1lon/actions-label-merge-conflict@releases/2.x
+        uses: eps1lon/actions-label-merge-conflict@0273be72a0bbd58fcd71d0d6c02c209b50d1e5e1 # v3.1.0
         with:
           dirtyLabel: has-conflicts
           repoToken: "${{ secrets.GITHUB_TOKEN }}"

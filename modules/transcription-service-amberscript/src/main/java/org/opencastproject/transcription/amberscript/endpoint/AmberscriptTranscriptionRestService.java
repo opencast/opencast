@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.transcription.amberscript.endpoint;
 
 import org.opencastproject.job.api.JobProducer;
@@ -43,7 +44,8 @@ import javax.ws.rs.Path;
     title = "Transcription Service REST Endpoint (uses Amberscript services)",
     abstractText = "Uses external service to generate transcriptions of recordings.",
     notes = {
-        "All paths above are relative to the REST endpoint base (something like http://your.server/transcripts)",
+        "This service has no endpoints for clients. It only provides the internal endpoints Opencast nodes use to"
+            + " dispatch jobs to each other.",
     }
 )
 
@@ -53,7 +55,6 @@ import javax.ws.rs.Path;
     property = {
         "service.description=AmberScript Transcription REST Endpoint",
         "opencast.service.type=org.opencastproject.transcription.amberscript",
-        "opencast.service.path=/transcripts/amberscript",
         "opencast.service.jobproducer=true"
     }
 )

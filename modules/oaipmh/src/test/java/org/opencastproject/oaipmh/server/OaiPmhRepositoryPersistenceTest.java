@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.oaipmh.server;
 
 // use the class extensions to mock concrete classes (DublinCoreCatalogService)
@@ -30,7 +31,6 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.opencastproject.db.DBTestEnv.newDBSession;
 import static org.opencastproject.metadata.dublincore.EncodingSchemeUtils.encodeDate;
 import static org.opencastproject.security.util.SecurityUtil.createSystemUser;
-import static org.opencastproject.util.data.Collections.nil;
 import static org.opencastproject.util.data.functions.Misc.chuck;
 import static org.xmlmatchers.XmlMatchers.hasXPath;
 import static org.xmlmatchers.xpath.XpathReturnType.returningANumber;
@@ -57,10 +57,11 @@ import org.opencastproject.workspace.api.Workspace;
 
 import org.apache.commons.io.IOUtils;
 import org.easymock.EasyMock;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -97,9 +98,9 @@ public class OaiPmhRepositoryPersistenceTest {
             s(repo.selectVerb(params("ListRecords", null, FORMAT_PREFIX, null, null, null))),
             allOf(hasXPath("count(//oai20:ListRecords/oai20:record/oai20:header)", NS_CTX, returningANumber(),
                     equalTo(3.0)),
-                    hasXPath("//oai20:ListRecords/oai20:record/oai20:header[oai20:identifier='10.0000/11']", NS_CTX),
-                    hasXPath("//oai20:ListRecords/oai20:record/oai20:header[oai20:identifier='10.0000/12']", NS_CTX),
-                    hasXPath("//oai20:ListRecords/oai20:record/oai20:header[oai20:identifier='10.0000/13']", NS_CTX)));
+                    hasXPath("//oai20:ListRecords/oai20:record/oai20:header[oai20:identifier='10.0000-11']", NS_CTX),
+                    hasXPath("//oai20:ListRecords/oai20:record/oai20:header[oai20:identifier='10.0000-12']", NS_CTX),
+                    hasXPath("//oai20:ListRecords/oai20:record/oai20:header[oai20:identifier='10.0000-13']", NS_CTX)));
     assertThat("List records from time in the past yields 3 records",
             s(repo.selectVerb(params("ListRecords", null, FORMAT_PREFIX, enc(now), null, null))),
             hasXPath("count(//oai20:ListRecords/oai20:record/oai20:header)", NS_CTX, returningANumber(), equalTo(3.0)));
@@ -253,7 +254,8 @@ public class OaiPmhRepositoryPersistenceTest {
       EasyMock.replay(secSvc);
       // series service
       final SeriesService seriesService = EasyMock.createNiceMock(SeriesService.class);
-      final String xacml = IOUtils.toString(OaiPmhRepositoryPersistenceTest.class.getResource("/xacml.xml").toURI());
+      final String xacml = IOUtils.toString(OaiPmhRepositoryPersistenceTest.class.getResource("/xacml.xml").toURI(),
+          StandardCharsets.UTF_8);
       final AccessControlList securityACL = AccessControlParser.parseAcl(xacml);
       EasyMock.expect(seriesService.getSeriesAccessControl("10.0000/1")).andReturn(securityACL).anyTimes();
       EasyMock.replay(seriesService);
@@ -345,7 +347,7 @@ public class OaiPmhRepositoryPersistenceTest {
 
       @Override
       public List<MetadataProvider> getRepositoryMetadataProviders() {
-        return nil();
+        return List.of();
       }
 
       @Override

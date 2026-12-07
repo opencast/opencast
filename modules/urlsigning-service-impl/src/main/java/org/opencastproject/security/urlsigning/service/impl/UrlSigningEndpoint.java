@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.security.urlsigning.service.impl;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
@@ -58,7 +59,6 @@ import javax.ws.rs.core.Response;
     property = {
         "service.description=Url Signing REST Endpoint",
         "opencast.service.type=org.opencastproject.security.urlsigning.testing",
-        "opencast.service.path=/signing",
         "opencast.service.publish=false",
         "opencast.service.jobproducer=false"
     }
@@ -139,7 +139,7 @@ public class UrlSigningEndpoint {
       if (signingService.accepts(baseUrl)) {
         final String signedUrl = signingService.sign(baseUrl, new DateTime(validUntil
                 * DateTimeConstants.MILLIS_PER_SECOND), (validFrom > 0 ? new DateTime(validFrom
-                * DateTimeConstants.MILLIS_PER_SECOND) : null), trimToNull(ipAddr));
+                    * DateTimeConstants.MILLIS_PER_SECOND) : null), trimToNull(ipAddr));
         return Response.ok(signedUrl).build();
       } else {
         return Response.status(SC_BAD_REQUEST).build();

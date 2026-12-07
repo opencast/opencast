@@ -18,7 +18,10 @@
  * the License.
  *
  */
+
 package org.opencastproject.transcription.workflowoperation;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.opencastproject.caption.api.CaptionService;
 import org.opencastproject.job.api.Job;
@@ -41,12 +44,13 @@ import org.opencastproject.workspace.api.Workspace;
 
 import org.apache.commons.io.FileUtils;
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -68,7 +72,7 @@ public class AttachTranscriptionOperationHandlerTest {
   private Job job2;
   private CaptionService captionService;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     MediaPackageBuilder builder = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder();
 
@@ -76,10 +80,10 @@ public class AttachTranscriptionOperationHandlerTest {
     URI mediaPackageURI = StartTranscriptionOperationHandlerTest.class.getResource("/mp.xml").toURI();
     mediaPackage = builder.loadFromXml(mediaPackageURI.toURL().openStream());
     URI dfxpURI = StartTranscriptionOperationHandlerTest.class.getResource("/attachment_dfxp.xml").toURI();
-    String dfxpXml = FileUtils.readFileToString(new File(dfxpURI));
+    String dfxpXml = FileUtils.readFileToString(new File(dfxpURI), StandardCharsets.UTF_8);
     Attachment captionDfxp = (Attachment) MediaPackageElementParser.getFromXml(dfxpXml);
     URI vttURI = StartTranscriptionOperationHandlerTest.class.getResource("/attachment_vtt.xml").toURI();
-    String vttXml = FileUtils.readFileToString(new File(vttURI));
+    String vttXml = FileUtils.readFileToString(new File(vttURI), StandardCharsets.UTF_8);
     Attachment captionVtt = (Attachment) MediaPackageElementParser.getFromXml(vttXml);
 
     // Service registry set up
@@ -89,7 +93,7 @@ public class AttachTranscriptionOperationHandlerTest {
     EasyMock.expect(job1.getStatus()).andReturn(Job.Status.FINISHED);
     EasyMock.expect(job1.getDateCreated()).andReturn(new Date());
     EasyMock.expect(job1.getDateStarted()).andReturn(new Date());
-    EasyMock.expect(job1.getQueueTime()).andReturn(new Long(0));
+    EasyMock.expect(job1.getQueueTime()).andReturn(Long.valueOf(0));
     EasyMock.replay(job1);
 
     job2 = EasyMock.createNiceMock(Job.class);
@@ -98,7 +102,7 @@ public class AttachTranscriptionOperationHandlerTest {
     EasyMock.expect(job2.getStatus()).andReturn(Job.Status.FINISHED);
     EasyMock.expect(job2.getDateCreated()).andReturn(new Date());
     EasyMock.expect(job2.getDateStarted()).andReturn(new Date());
-    EasyMock.expect(job2.getQueueTime()).andReturn(new Long(0));
+    EasyMock.expect(job2.getQueueTime()).andReturn(Long.valueOf(0));
     EasyMock.replay(job2);
 
     ServiceRegistry serviceRegistry = EasyMock.createNiceMock(ServiceRegistry.class);
@@ -159,18 +163,18 @@ public class AttachTranscriptionOperationHandlerTest {
     operation.setConfiguration(AttachTranscriptionOperationHandler.TARGET_TYPE, "attachment");
 
     WorkflowOperationResult result = operationHandler.start(workflowInstance, null);
-    Assert.assertEquals(Action.CONTINUE, result.getAction());
+    Assertions.assertEquals(Action.CONTINUE, result.getAction());
 
     MediaPackage updatedMp = result.getMediaPackage();
     Attachment[] attachments = updatedMp.getAttachments(MediaPackageElementFlavor.parseFlavor("captions/source"));
 
-    Assert.assertNotNull(attachments);
-    Assert.assertEquals(1, attachments.length);
-    Assert.assertNotNull(attachments[0].getTags());
-    Assert.assertEquals(3, attachments[0].getTags().length);
-    Assert.assertEquals("lang:en", attachments[0].getTags()[0]);
-    Assert.assertEquals("tag1", attachments[0].getTags()[1]);
-    Assert.assertEquals("tag2", attachments[0].getTags()[2]);
+    Assertions.assertNotNull(attachments);
+    Assertions.assertEquals(1, attachments.length);
+    Assertions.assertNotNull(attachments[0].getTags());
+    Assertions.assertEquals(3, attachments[0].getTags().length);
+    Assertions.assertEquals("lang:en", attachments[0].getTags()[0]);
+    Assertions.assertEquals("tag1", attachments[0].getTags()[1]);
+    Assertions.assertEquals("tag2", attachments[0].getTags()[2]);
   }
 
   @Test
@@ -186,22 +190,23 @@ public class AttachTranscriptionOperationHandlerTest {
     operation.setConfiguration(AttachTranscriptionOperationHandler.TARGET_TYPE, "attachment");
 
     WorkflowOperationResult result = operationHandler.start(workflowInstance, null);
-    Assert.assertEquals(Action.CONTINUE, result.getAction());
+    Assertions.assertEquals(Action.CONTINUE, result.getAction());
 
     MediaPackage updatedMp = result.getMediaPackage();
     Attachment[] attachments = updatedMp.getAttachments(MediaPackageElementFlavor.parseFlavor("captions/source"));
 
-    Assert.assertNotNull(attachments);
-    Assert.assertEquals(1, attachments.length);
-    Assert.assertNotNull(attachments[0].getTags());
-    Assert.assertEquals(3, attachments[0].getTags().length);
-    Assert.assertEquals("lang:en", attachments[0].getTags()[0]);
-    Assert.assertEquals("tag1", attachments[0].getTags()[1]);
-    Assert.assertEquals("tag2", attachments[0].getTags()[2]);
+    Assertions.assertNotNull(attachments);
+    Assertions.assertEquals(1, attachments.length);
+    Assertions.assertNotNull(attachments[0].getTags());
+    Assertions.assertEquals(3, attachments[0].getTags().length);
+    Assertions.assertEquals("lang:en", attachments[0].getTags()[0]);
+    Assertions.assertEquals("tag1", attachments[0].getTags()[1]);
+    Assertions.assertEquals("tag2", attachments[0].getTags()[2]);
   }
 
-  @Test(expected = WorkflowOperationException.class)
+  @Test
   public void testStartMissingTargetFlavor() throws Exception {
-    operationHandler.start(workflowInstance, null);
+    assertThrows(WorkflowOperationException.class, () ->
+        operationHandler.start(workflowInstance, null));
   }
 }

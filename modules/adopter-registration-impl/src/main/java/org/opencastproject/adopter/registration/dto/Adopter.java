@@ -22,7 +22,6 @@
 package org.opencastproject.adopter.registration.dto;
 
 import org.opencastproject.security.api.Organization;
-import org.opencastproject.util.EqualsUtil;
 
 import java.util.Date;
 import java.util.Objects;
@@ -45,14 +44,14 @@ import javax.persistence.TemporalType;
 @Access(AccessType.FIELD)
 @Table(name = "oc_adopter_registration")
 @NamedQueries({
-        @NamedQuery(name = "Adopter.findAll", query = "SELECT f FROM Adopter f"),
-        @NamedQuery(name = "Adopter.deleteAll", query = "DELETE FROM Adopter f")
+    @NamedQuery(name = "Adopter.findAll", query = "SELECT f FROM Adopter f"),
+    @NamedQuery(name = "Adopter.deleteAll", query = "DELETE FROM Adopter f")
 })
 public class Adopter {
 
   public enum TERMSOFUSEVERSION {
     PRE_2022, APRIL_2022
-  };
+  }
 
   public static final TERMSOFUSEVERSION getLatestTermsOfUse() {
     return TERMSOFUSEVERSION.APRIL_2022;
@@ -208,7 +207,7 @@ public class Adopter {
 
   @Override
   public int hashCode() {
-    return EqualsUtil.hash(adopterKey);
+    return Objects.hash(adopterKey);
   }
 
   @Override

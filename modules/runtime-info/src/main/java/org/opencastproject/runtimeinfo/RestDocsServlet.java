@@ -22,15 +22,15 @@
 package org.opencastproject.runtimeinfo;
 
 import static org.opencastproject.rest.RestConstants.SERVICES_FILTER;
-import static org.opencastproject.rest.RestConstants.SERVICE_PATH_PROPERTY;
 
 import org.opencastproject.runtimeinfo.rest.RestDocData;
-import org.opencastproject.systems.OpencastConstants;
+import org.opencastproject.util.RestUtil;
 import org.opencastproject.util.doc.DocUtil;
 import org.opencastproject.util.doc.rest.RestQuery;
 import org.opencastproject.util.doc.rest.RestService;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.text.StringEscapeUtils;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.InvalidSyntaxException;
 import org.osgi.framework.ServiceReference;
@@ -45,8 +45,6 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 
 import javax.servlet.Servlet;
@@ -80,21 +78,9 @@ public class RestDocsServlet extends HttpServlet {
   /** The OSGI bundle context */
   protected BundleContext bundleContext;
 
-  /** A map of global macro values for REST documentation. */
-  private Map<String, String> globalMacro;
-
   @Activate
   public void start(BundleContext bundleContext) throws Exception {
     this.bundleContext = bundleContext;
-    prepareMacros();
-  }
-
-  /** Add a list of global information, such as the server URL, to the globalMacro map. */
-  private void prepareMacros() {
-    globalMacro = new HashMap<String, String>();
-    globalMacro.put("PING_BACK_URL", bundleContext.getProperty("org.opencastproject.anonymous.feedback.url"));
-    globalMacro.put("HOST_URL", bundleContext.getProperty(OpencastConstants.SERVER_URL_PROPERTY));
-    globalMacro.put("LOCAL_STORAGE_DIRECTORY", bundleContext.getProperty("org.opencastproject.storage.dir"));
   }
 
   public void stop(BundleContext bundleContext) throws Exception {
@@ -113,25 +99,41 @@ public class RestDocsServlet extends HttpServlet {
 
   private void writeServiceDocumentation(final String docPath, HttpServletResponse resp)
           throws IOException {
+    // Find the REST service whose @Path matches the requested path
     ServiceReference reference = null;
+    Object matchingService = null;
     for (ServiceReference ref : getRestEndpointServices()) {
-      String alias = (String) ref.getProperty(SERVICE_PATH_PROPERTY);
-      if (docPath.equalsIgnoreCase(alias)) {
+      final Object service = bundleContext.getService(ref);
+      if (service == null) {
+        continue;
+      }
+      if (docPath.equalsIgnoreCase(getServicePath(service))) {
         reference = ref;
+        matchingService = service;
         break;
       }
+      bundleContext.ungetService(ref);
     }
 
+    try {
+      writeServiceDocumentation(docPath, matchingService, resp);
+    } finally {
+      if (reference != null) {
+        bundleContext.ungetService(reference);
+      }
+    }
+  }
+
+  private void writeServiceDocumentation(final String docPath, final Object restService, HttpServletResponse resp)
+          throws IOException {
     final StringBuilder docs = new StringBuilder();
 
-    if (reference == null) {
+    if (restService == null) {
       docs.append("REST docs unavailable for ");
-      docs.append(docPath);
+      docs.append(StringEscapeUtils.escapeHtml4(docPath));
     } else {
-      final Object restService = bundleContext.getService(reference);
       findRestAnnotation(restService.getClass()).ifPresentOrElse(
           annotation -> {
-            globalMacro.put("SERVICE_CLASS_SIMPLE_NAME", restService.getClass().getSimpleName());
             RestDocData data = new RestDocData(annotation.name(), annotation.title(), docPath, annotation.notes());
             data.setAbstract(annotation.abstractText());
 
@@ -157,7 +159,15 @@ public class RestDocsServlet extends HttpServlet {
               }
             }
             String template = DocUtil.loadTemplate("/ui/restdocs/template.xhtml");
-            docs.append(DocUtil.generate(data, template));
+            try {
+              docs.append(DocUtil.generate(data, template));
+            } catch (RuntimeException e) {
+              // The failure is already logged with the template and data model. Degrade to an error message
+              // instead of failing the whole docs page
+              logger.error("Failed to generate the REST documentation for '{}'", docPath, e);
+              docs.append("Failed to generate the REST documentation for this service. "
+                      + "See the Opencast log for details.");
+            }
           },
           () -> docs.append("No documentation has been found for ").append(restService.getClass().getSimpleName())
       );
@@ -165,6 +175,15 @@ public class RestDocsServlet extends HttpServlet {
 
     resp.setContentType("text/html");
     resp.getWriter().write(docs.toString());
+  }
+
+  /** Get the path of a REST service from the @Path annotation of its class, or null if it has none. */
+  private static String getServicePath(Object service) {
+    try {
+      return RestUtil.getServicePath(service.getClass());
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   private ServiceReference[] getRestEndpointServices() {

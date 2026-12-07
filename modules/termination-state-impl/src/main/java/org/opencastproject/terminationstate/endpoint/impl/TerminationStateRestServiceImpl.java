@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.terminationstate.endpoint.impl;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
@@ -33,7 +34,8 @@ import org.opencastproject.util.doc.rest.RestQuery;
 import org.opencastproject.util.doc.rest.RestResponse;
 import org.opencastproject.util.doc.rest.RestService;
 
-import org.json.simple.JSONObject;
+import com.google.gson.JsonObject;
+
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
@@ -54,19 +56,19 @@ import javax.ws.rs.core.Response;
         + " and once any running jobs complete will change termination to 'ready'."
         + " NOTE: The service does not actually shut down the node or instance.",
         notes = {
-          "All paths above are relative to the REST endpoint base (something like http://your.server/termination/)",
-          "If the service is down or not working it will return a status 503, this means the the underlying service is "
-          + "not working and is either restarting or has failed",
-          "A status code 500 means a general failure has occurred which is not recoverable and was not anticipated. In "
-          + "other words, there is a bug! You should file an error report with your server logs from the time when the "
-          + "error occurred: <a href=\"https://github.com/opencast/opencast/issues\">Opencast Issue Tracker</a>"})
+            "All paths above are relative to the REST endpoint base (something like http://your.server/termination/)",
+            "If the service is down or not working it will return a status 503, this means the the underlying service "
+                + "is not working and is either restarting or has failed",
+            "A status code 500 means a general failure has occurred which is not recoverable and was not anticipated. "
+                + "In other words, there is a bug! You should file an error report with your server logs from the time "
+                + "when the error occurred: "
+                + "<a href=\"https://github.com/opencast/opencast/issues\">Opencast Issue Tracker</a>"})
 @Component(
     immediate = true,
     service = TerminationStateRestServiceImpl.class,
     property = {
         "service.description=Termination State Rest Service",
-        "opencast.service.type=org.opencastproject.terminationstate.impl",
-        "opencast.service.path=/termination"
+        "opencast.service.type=org.opencastproject.terminationstate.impl"
     }
 )
 @JaxrsResource
@@ -97,10 +99,10 @@ public class TerminationStateRestServiceImpl implements TerminationStateRestServ
   )
   public Response getState() {
     if (service != null) {
-      JSONObject json = new JSONObject();
+      JsonObject json = new JsonObject();
       String state = service.getState().toString();
-      json.put("state", state);
-      return Response.ok(json.toJSONString()).build();
+      json.addProperty("state", state);
+      return Response.ok(json.toString()).build();
     } else {
       logger.error("TerminationStateService is not available");
       return Response.status(Response.Status.SERVICE_UNAVAILABLE).build();

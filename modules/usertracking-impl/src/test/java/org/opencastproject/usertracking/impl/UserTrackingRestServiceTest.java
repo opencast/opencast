@@ -21,7 +21,8 @@
 
 package org.opencastproject.usertracking.impl;
 
-import org.opencastproject.rest.RestConstants;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.JaxbRole;
 import org.opencastproject.security.api.JaxbUser;
@@ -34,14 +35,16 @@ import org.opencastproject.usertracking.api.UserTrackingService;
 import org.opencastproject.usertracking.endpoint.UserTrackingRestService;
 
 import org.easymock.EasyMock;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.ComponentContext;
 
-import java.util.Dictionary;
+import java.net.URI;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
+import javax.ws.rs.core.Response;
 
 public class UserTrackingRestServiceTest {
 
@@ -52,7 +55,7 @@ public class UserTrackingRestServiceTest {
 
   private UserTrackingRestService service;
 
-  @Before
+  @BeforeEach
   public void setUp() throws UserTrackingException {
     SecurityService security = EasyMock.createMock(SecurityService.class);
     EasyMock.expect(security.getUser())
@@ -64,13 +67,8 @@ public class UserTrackingRestServiceTest {
     EasyMock.expect(bc.getProperty(OpencastConstants.SERVER_URL_PROPERTY)).andReturn("http://www.example.org:8080")
             .anyTimes();
 
-    @SuppressWarnings("rawtypes")
-    Dictionary dict = EasyMock.createMock(Dictionary.class);
-    EasyMock.expect(dict.get(RestConstants.SERVICE_PATH_PROPERTY)).andReturn("/usertracking").anyTimes();
-
     ComponentContext context = EasyMock.createMock(ComponentContext.class);
     EasyMock.expect(context.getBundleContext()).andReturn(bc).anyTimes();
-    EasyMock.expect(context.getProperties()).andReturn(dict).anyTimes();
 
     UserActionImpl ua = EasyMock.createMock(UserActionImpl.class);
     EasyMock.expect(ua.getId()).andReturn(4L).anyTimes();
@@ -79,7 +77,7 @@ public class UserTrackingRestServiceTest {
     EasyMock.expect(usertracking.addUserFootprint(EasyMock.isA(UserAction.class), EasyMock.isA(UserSession.class)))
         .andReturn(ua).anyTimes();
 
-    EasyMock.replay(security, bc, dict, context, ua, usertracking);
+    EasyMock.replay(security, bc, context, ua, usertracking);
 
     service = new UserTrackingRestService();
     service.setSecurityService(security);
@@ -92,10 +90,17 @@ public class UserTrackingRestServiceTest {
     EasyMock.expect(session.getId()).andReturn(MOCK_SESSION_ID).anyTimes();
     HttpServletRequest request = EasyMock.createMock(HttpServletRequest.class);
     EasyMock.expect(request.getSession()).andReturn(session).anyTimes();
-    EasyMock.expect(request.getHeader("X-FORWARDED-FOR")).andReturn(null).anyTimes();
     EasyMock.expect(request.getRemoteAddr()).andReturn(REMOTE_IP).anyTimes();
+    EasyMock.expect(request.getHeader("User-Agent")).andReturn(null).anyTimes();
     EasyMock.replay(session, request);
     return request;
+  }
+
+  @Test
+  public void testAddFootprintReturnsLocationOfAction() {
+    Response response = service.addFootprint("mp", "1", "2", "FOOTPRINT", "true", getMockHttpSession());
+    assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+    assertEquals(URI.create("http://www.example.org:8080/usertracking/action/4.xml"), response.getLocation());
   }
 
 }

@@ -68,7 +68,7 @@ public interface SeriesServiceDatabase {
    *           if exception occurred
    */
   boolean storeSeriesAccessControl(String seriesID, AccessControlList accessControl) throws NotFoundException,
-          SeriesServiceDatabaseException;
+          SeriesServiceDatabaseException, UnauthorizedException;
 
   /**
    * Removes series from persistent storage.
@@ -95,7 +95,7 @@ public interface SeriesServiceDatabase {
    *           if series with specified ID is not found or if there is no property with the property name
    */
   void deleteSeriesProperty(String seriesId, String propertyName) throws SeriesServiceDatabaseException,
-          NotFoundException;
+          NotFoundException, UnauthorizedException;
 
   /**
    * Returns all series in persistent storage.
@@ -125,8 +125,11 @@ public interface SeriesServiceDatabase {
    *           if series with given ID does not exist
    * @throws SeriesServiceDatabaseException
    *           if exception occurred
+   * @throws UnauthorizedException
+   *           if the current user is not authorized to perform this action
    */
-  AccessControlList getAccessControlList(String seriesID) throws NotFoundException, SeriesServiceDatabaseException;
+  AccessControlList getAccessControlList(String seriesID) throws NotFoundException, SeriesServiceDatabaseException,
+          UnauthorizedException;
 
   /**
    * Gets a single series by its identifier.
@@ -138,8 +141,11 @@ public interface SeriesServiceDatabase {
    *           if there is no series with this identifier
    * @throws SeriesServiceDatabaseException
    *           if there is a problem communicating with the underlying data store
+   * @throws UnauthorizedException
+   *           if the current user is not authorized to perform this action
    */
-  DublinCoreCatalog getSeries(String seriesId) throws NotFoundException, SeriesServiceDatabaseException;
+  DublinCoreCatalog getSeries(String seriesId) throws NotFoundException, SeriesServiceDatabaseException,
+          UnauthorizedException;
 
   /**
    * Get the properties for particular series
@@ -152,7 +158,8 @@ public interface SeriesServiceDatabase {
    * @throws SeriesServiceDatabaseException
    *           If exception occurred
    */
-  Map<String, String> getSeriesProperties(String seriesId) throws NotFoundException, SeriesServiceDatabaseException;
+  Map<String, String> getSeriesProperties(String seriesId) throws NotFoundException, SeriesServiceDatabaseException,
+          UnauthorizedException;
 
   /**
    * Get a series property if it exists
@@ -168,7 +175,7 @@ public interface SeriesServiceDatabase {
    *           Thrown for all other Exceptions.
    */
   String getSeriesProperty(String seriesId, String propertyName) throws NotFoundException,
-          SeriesServiceDatabaseException;
+          SeriesServiceDatabaseException, UnauthorizedException;
 
   int countSeries() throws SeriesServiceDatabaseException;
 
@@ -187,11 +194,11 @@ public interface SeriesServiceDatabase {
    *           Thrown if another exception occurred
    */
   void updateSeriesProperty(String seriesId, String propertyName, String propertyValue) throws NotFoundException,
-          SeriesServiceDatabaseException;
+          SeriesServiceDatabaseException, UnauthorizedException;
 
   /**
    * Returns true if the series with the given identifier contains an element with the given type.
-   * 
+   *
    * @param seriesId
    *          the series identifier
    * @param type
@@ -204,7 +211,7 @@ public interface SeriesServiceDatabase {
 
   /**
    * Adds or updates a series element in the series service database.
-   * 
+   *
    * @param seriesId
    *          the series identifier
    * @param type
@@ -219,7 +226,7 @@ public interface SeriesServiceDatabase {
 
   /**
    * Deletes an element of a given type from a series
-   * 
+   *
    * @param seriesId
    *          the series identifier
    * @param type
@@ -232,7 +239,7 @@ public interface SeriesServiceDatabase {
 
   /**
    * Returns the data of a series element.
-   * 
+   *
    * @param seriesId
    *          the series identifier
    * @param type
@@ -246,7 +253,7 @@ public interface SeriesServiceDatabase {
   /**
    * Returns all elements of a series or an empty map if the series does not contain any elements. The key of the map
    * marks the element type.
-   * 
+   *
    * @param seriesId
    *          the series identifier
    * @return a map of series elements or {@code Opt.none()} if no such series exists

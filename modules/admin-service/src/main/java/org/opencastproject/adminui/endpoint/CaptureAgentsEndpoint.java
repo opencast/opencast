@@ -22,7 +22,7 @@
 package org.opencastproject.adminui.endpoint;
 
 import static org.apache.commons.lang3.StringUtils.trimToNull;
-import static org.apache.http.HttpStatus.SC_OK;
+import static org.apache.hc.core5.http.HttpStatus.SC_OK;
 import static org.opencastproject.index.service.util.JSONUtils.safeString;
 import static org.opencastproject.index.service.util.RestUtils.okJson;
 import static org.opencastproject.index.service.util.RestUtils.okJsonList;
@@ -93,8 +93,7 @@ import javax.ws.rs.core.Response.Status;
     service = CaptureAgentsEndpoint.class,
     property = {
         "service.description=Admin UI - Capture agents facade Endpoint",
-        "opencast.service.type=org.opencastproject.adminui.endpoint.UsersEndpoint",
-        "opencast.service.path=/admin-ng/capture-agents"
+        "opencast.service.type=org.opencastproject.adminui.endpoint.UsersEndpoint"
     }
 )
 @JaxrsResource

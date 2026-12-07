@@ -22,14 +22,14 @@
 package org.opencastproject.authorization.xacml.manager.endpoint;
 
 import static io.restassured.path.json.JsonPath.from;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.opencastproject.security.api.AccessControlUtil.acl;
 import static org.opencastproject.security.api.AccessControlUtil.entry;
 
 import org.opencastproject.authorization.xacml.manager.api.ManagedAcl;
 import org.opencastproject.security.api.AccessControlList;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,11 +61,11 @@ public final class JsonConvTest {
 
   @Test
   public void testManagedAclFull() {
-    String json = JsonConv.full(macl).toJson();
+    String json = JsonConv.full(macl).toString();
     logger.info(json);
     JsonPath jp = from(json);
     assertEquals(4, ((Map) jp.get()).size());
-    assertEquals(new Integer(1), jp.get("id"));
+    assertEquals(Integer.valueOf(1), jp.get("id"));
     assertEquals("default_org", jp.get("organizationId"));
     assertEquals("Public", jp.get("name"));
     assertEquals(1, ((List) jp.get("acl.ace")).size());
@@ -73,11 +73,11 @@ public final class JsonConvTest {
 
   @Test
   public void testManagedAclDigest() {
-    String json = JsonConv.digest(macl).toJson();
+    String json = JsonConv.digest(macl).toString();
     JsonPath jp = from(json);
     logger.info(json);
     assertEquals(2, ((Map) jp.get()).size());
-    assertEquals(new Integer(1), jp.get("id"));
+    assertEquals(Integer.valueOf(1), jp.get("id"));
     assertEquals("Public", jp.get("name"));
   }
 

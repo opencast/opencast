@@ -21,9 +21,11 @@
 
 package org.opencastproject.adminui.util;
 
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
-import org.junit.Assert;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import org.junit.jupiter.api.Assertions;
 
 import java.util.Iterator;
 import java.util.Set;
@@ -39,8 +41,8 @@ public final class ServiceEndpointTestsUtil {
   private ServiceEndpointTestsUtil() {
   }
 
-  public static void testJSONObjectEquality(JSONObject expected, JSONObject actual) {
-    Assert.assertEquals(expected.size(), actual.size());
+  public static void testJSONObjectEquality(JsonObject expected, JsonObject actual) {
+    Assertions.assertEquals(expected.size(), actual.size());
     testSimpleProperty(COUNT, expected, actual);
     testSimpleProperty(TOTAL, expected, actual);
     testSimpleProperty(LIMIT, expected, actual);
@@ -48,30 +50,30 @@ public final class ServiceEndpointTestsUtil {
     testArrayProperty(RESULTS, expected, actual);
   }
 
-  private static void testSimpleProperty(String key, JSONObject expected, JSONObject actual) {
-    Assert.assertEquals(expected.get(key), actual.get(key));
+  private static void testSimpleProperty(String key, JsonObject expected, JsonObject actual) {
+    Assertions.assertEquals(expected.get(key), actual.get(key));
   }
 
-  private static void testArrayProperty(String key, JSONObject expected, JSONObject actual) {
-    JSONArray expectedArray = (JSONArray) expected.get(key);
-    JSONArray actualArray = (JSONArray) actual.get(key);
+  private static void testArrayProperty(String key, JsonObject expected, JsonObject actual) {
+    JsonArray expectedArray = expected.getAsJsonArray(key);
+    JsonArray actualArray = actual.getAsJsonArray(key);
 
-    Assert.assertEquals(expectedArray.size(), actualArray.size());
-    JSONObject exObject;
-    JSONObject acObject;
+    Assertions.assertEquals(expectedArray.size(), actualArray.size());
+    JsonObject exObject;
+    JsonObject acObject;
 
     for (int i = 0; i < expectedArray.size(); i++) {
-      exObject = (JSONObject) expectedArray.get(i);
-      acObject = (JSONObject) actualArray.get(i);
+      exObject = expectedArray.get(i).getAsJsonObject();
+      acObject = actualArray.get(i).getAsJsonObject();
       Set<String> exEntrySet = exObject.keySet();
-      Assert.assertEquals(exEntrySet.size(), acObject.size());
+      Assertions.assertEquals(exEntrySet.size(), acObject.size());
       Iterator<String> exIter = exEntrySet.iterator();
 
       while (exIter.hasNext()) {
         String item = exIter.next();
-        Object exValue = exObject.get(item);
-        Object acValue = acObject.get(item);
-        Assert.assertEquals(exValue, acValue);
+        JsonElement exValue = exObject.get(item);
+        JsonElement acValue = acObject.get(item);
+        Assertions.assertEquals(exValue, acValue);
       }
     }
   }

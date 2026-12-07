@@ -22,8 +22,8 @@
 package org.opencastproject.index.service.util;
 
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.Assert.assertEquals;
-
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.opencastproject.list.api.DefaultResourceListQuery;
 import org.opencastproject.list.api.ListProvidersService;
@@ -39,8 +39,9 @@ import org.apache.commons.io.IOUtils;
 import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONObject;
 import org.easymock.EasyMock;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -84,12 +85,14 @@ public class JSONUtilsTest {
   /**
    * Test method for {@link JSONUtils#fromMap(Map)}
    */
-  @Test(expected = JSONException.class)
+  @Test
   public void testFromMapWithNullKey() throws Exception {
-    Map<String, String> map = new HashMap<String, String>();
-    map.put(null, "value");
+    assertThrows(JSONException.class, () -> {
+      Map<String, String> map = new HashMap<String, String>();
+      map.put(null, "value");
 
-    JSONUtils.fromMap(map);
+      JSONUtils.fromMap(map);
+    });
   }
 
   /**
@@ -115,8 +118,9 @@ public class JSONUtilsTest {
    */
   @Test
   public void testFiltersToJSON() throws Exception {
-    String expectedJSON = IOUtils.toString(getClass().getResource("/filters.json"));
-    String expectedJSONreduced = IOUtils.toString(getClass().getResource("/filters_reduced.json"));
+    String expectedJSON = IOUtils.toString(getClass().getResource("/filters.json"), StandardCharsets.UTF_8);
+    String expectedJSONreduced = IOUtils.toString(getClass().getResource("/filters_reduced.json"),
+        StandardCharsets.UTF_8);
 
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
     Organization organization = EasyMock.createNiceMock(Organization.class);

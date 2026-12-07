@@ -18,35 +18,37 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.common;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 public class ApiMediaTypeTest {
 
   @Test
   public void testDefaultVersionAndFormat() throws Exception {
     ApiMediaType type = ApiMediaType.parse("*/*");
-    assertEquals(ApiVersion.VERSION_1_12_0, type.getVersion());
+    assertEquals(ApiVersion.VERSION_1_13_0, type.getVersion());
     assertEquals(ApiFormat.JSON, type.getFormat());
-    assertEquals("application/v1.12.0+json", type.toExternalForm());
+    assertEquals("application/v1.13.0+json", type.toExternalForm());
 
     type = ApiMediaType.parse("application/*");
-    assertEquals(ApiVersion.VERSION_1_12_0, type.getVersion());
+    assertEquals(ApiVersion.VERSION_1_13_0, type.getVersion());
     assertEquals(ApiFormat.JSON, type.getFormat());
-    assertEquals("application/v1.12.0+json", type.toExternalForm());
+    assertEquals("application/v1.13.0+json", type.toExternalForm());
 
     type = ApiMediaType.parse("application/json");
-    assertEquals(ApiVersion.VERSION_1_12_0, type.getVersion());
+    assertEquals(ApiVersion.VERSION_1_13_0, type.getVersion());
     assertEquals(ApiFormat.JSON, type.getFormat());
-    assertEquals("application/v1.12.0+json", type.toExternalForm());
+    assertEquals("application/v1.13.0+json", type.toExternalForm());
 
     type = ApiMediaType.parse(null);
-    assertEquals(ApiVersion.VERSION_1_12_0, type.getVersion());
+    assertEquals(ApiVersion.VERSION_1_13_0, type.getVersion());
     assertEquals(ApiFormat.JSON, type.getFormat());
-    assertEquals("application/v1.12.0+json", type.toExternalForm());
+    assertEquals("application/v1.13.0+json", type.toExternalForm());
   }
 
   @Test
@@ -115,10 +117,16 @@ public class ApiMediaTypeTest {
     assertEquals(ApiVersion.VERSION_1_12_0, type.getVersion());
     assertEquals(ApiFormat.JSON, type.getFormat());
     assertEquals("application/v1.12.0+json", type.toExternalForm());
+
+    type = ApiMediaType.parse("application/v1.13.0+json");
+    assertEquals(ApiVersion.VERSION_1_13_0, type.getVersion());
+    assertEquals(ApiFormat.JSON, type.getFormat());
+    assertEquals("application/v1.13.0+json", type.toExternalForm());
   }
 
-  @Test(expected = ApiMediaTypeException.class)
+  @Test
   public void testParseJsonWithInvalidVersion() throws Exception {
-    ApiMediaType.parse("application/v0.0.0+json");
+    assertThrows(ApiMediaTypeException.class, () ->
+        ApiMediaType.parse("application/v0.0.0+json"));
   }
 }

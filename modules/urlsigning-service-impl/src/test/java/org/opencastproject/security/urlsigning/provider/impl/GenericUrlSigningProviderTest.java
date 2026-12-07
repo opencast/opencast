@@ -18,11 +18,12 @@
  * the License.
  *
  */
+
 package org.opencastproject.security.urlsigning.provider.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.security.api.JaxbOrganization;
 import org.opencastproject.security.api.SecurityService;
@@ -32,15 +33,15 @@ import org.opencastproject.urlsigning.common.Policy;
 import org.easymock.EasyMock;
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.osgi.service.cm.ConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Dictionary;
-import java.util.Hashtable;
+import java.util.HashMap;
+import java.util.Map;
 
 public class GenericUrlSigningProviderTest {
   private static final Logger logger = LoggerFactory.getLogger(GenericUrlSigningProviderTest.class);
@@ -74,9 +75,9 @@ public class GenericUrlSigningProviderTest {
   private static GenericUrlSigningProvider signerA;
   private static GenericUrlSigningProvider signerB;
 
-  private static Dictionary<String, String> properties;
+  private static Map<String, Object> properties;
 
-  @BeforeClass
+  @BeforeAll
   public static void setUpClass() throws Exception {
 
     /* Create mockup for organization a */
@@ -99,15 +100,15 @@ public class GenericUrlSigningProviderTest {
     signerB = new GenericUrlSigningProvider();
     signerB.setSecurityService(securityServiceB);
 
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
 
     /* To indicate that specific tests are not supposed to test multi-tenant capabilities, we just set an alias */
     signer = signerA;
   }
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     signerA.updated(properties);
     signerB.updated(properties);
   }
@@ -119,7 +120,7 @@ public class GenericUrlSigningProviderTest {
     assertEquals(0, signer.getUris().size());
 
     // Incomplete entries (no secret configured)
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     properties.put(
         String.join(".", AbstractUrlSigningProvider.KEY_PROPERTY_PREFIX, KEY_ID, GenericUrlSigningProvider.URL),
         MATCHING_URI);
@@ -134,7 +135,7 @@ public class GenericUrlSigningProviderTest {
     assertEquals(0, signer.getUris().size());
 
     // Non-Matching secret
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     properties.put(
         String.join(".", AbstractUrlSigningProvider.KEY_PROPERTY_PREFIX, KEY_ID, GenericUrlSigningProvider.URL),
         NON_MATCHING_URI);
@@ -146,7 +147,7 @@ public class GenericUrlSigningProviderTest {
     assertEquals(1, signer.getUris().size());
 
     // Matching secret
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     properties.put(
         String.join(".", AbstractUrlSigningProvider.KEY_PROPERTY_PREFIX, KEY_ID, GenericUrlSigningProvider.URL),
         MATCHING_URI);
@@ -158,7 +159,7 @@ public class GenericUrlSigningProviderTest {
     assertEquals(1, signer.getUris().size());
 
     // Matching secret and Unrelated Key
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     properties.put(
         String.join(".", AbstractUrlSigningProvider.KEY_PROPERTY_PREFIX, KEY_ID, GenericUrlSigningProvider.URL),
         MATCHING_URI);
@@ -178,7 +179,7 @@ public class GenericUrlSigningProviderTest {
     assertEquals(2, signer.getUris().size());
 
     // Organization set to "any" organization works
-    properties = new Hashtable<>();
+    properties = new HashMap<>();
     properties.put(
         String.join(".", AbstractUrlSigningProvider.KEY_PROPERTY_PREFIX, KEY_ID, GenericUrlSigningProvider.URL),
         MATCHING_URI);

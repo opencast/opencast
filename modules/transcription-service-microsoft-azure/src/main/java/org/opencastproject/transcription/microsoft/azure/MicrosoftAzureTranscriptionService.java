@@ -75,7 +75,6 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
-import java.net.URL;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -94,7 +93,7 @@ import java.util.concurrent.TimeUnit;
 
 @Component(immediate = true, service = {
     TranscriptionService.class, MicrosoftAzureTranscriptionService.class }, property = {
-    "service.description=Microsoft Azure Transcription Service", "provider=microsoft.azure" })
+        "service.description=Microsoft Azure Transcription Service", "provider=microsoft.azure" })
 public class MicrosoftAzureTranscriptionService extends AbstractJobProducer implements TranscriptionService {
 
   private static final Logger logger = LoggerFactory.getLogger(MicrosoftAzureTranscriptionService.class);
@@ -716,8 +715,9 @@ public class MicrosoftAzureTranscriptionService extends AbstractJobProducer impl
       }
       if (StringUtils.isNotBlank(transcriptionJson.source)) {
         try {
-          azureStorageClient.deleteFile(new URL(transcriptionJson.source));
-        } catch (IOException | MicrosoftAzureNotAllowedException | MicrosoftAzureStorageClientException e) {
+          azureStorageClient.deleteFile(URI.create(transcriptionJson.source).toURL());
+        } catch (IOException | MicrosoftAzureNotAllowedException | MicrosoftAzureStorageClientException
+            | IllegalArgumentException e) {
           throw new TranscriptionServiceException(String.format(
               "Unable to delete audio source file for media package %s.", mpId, e));
         }

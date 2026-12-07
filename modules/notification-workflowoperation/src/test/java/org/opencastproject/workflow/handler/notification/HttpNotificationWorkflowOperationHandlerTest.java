@@ -32,17 +32,15 @@ import org.opencastproject.workflow.api.WorkflowOperationInstance;
 import org.opencastproject.workflow.api.WorkflowOperationInstance.OperationState;
 import org.opencastproject.workflow.api.WorkflowOperationResult;
 
-import org.apache.http.HttpResponse;
-import org.apache.http.HttpStatus;
-import org.apache.http.ProtocolVersion;
-import org.apache.http.client.methods.HttpPut;
-import org.apache.http.client.methods.HttpUriRequest;
-import org.apache.http.message.BasicHttpResponse;
-import org.apache.http.message.BasicStatusLine;
+import org.apache.hc.client5.http.classic.methods.HttpPut;
+import org.apache.hc.core5.http.ClassicHttpRequest;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.HttpStatus;
+import org.apache.hc.core5.http.message.BasicClassicHttpResponse;
 import org.easymock.EasyMock;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -66,7 +64,7 @@ public class HttpNotificationWorkflowOperationHandlerTest {
   // mock services and objects
   private TrustedHttpClient client = null;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     MediaPackageBuilder builder = MediaPackageBuilderFactory.newInstance().newMediaPackageBuilder();
 
@@ -76,9 +74,8 @@ public class HttpNotificationWorkflowOperationHandlerTest {
 
     // set up mock trusted http client
     client = EasyMock.createNiceMock(TrustedHttpClient.class);
-    HttpResponse response = new BasicHttpResponse(new BasicStatusLine(new ProtocolVersion("HTTP", 1, 1),
-            HttpStatus.SC_ACCEPTED, ""));
-    EasyMock.expect(client.execute((HttpUriRequest) EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt()))
+    ClassicHttpResponse response = new BasicClassicHttpResponse(HttpStatus.SC_ACCEPTED, "");
+    EasyMock.expect(client.execute((ClassicHttpRequest) EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt()))
             .andReturn(response);
     EasyMock.replay(client);
 
@@ -89,8 +86,7 @@ public class HttpNotificationWorkflowOperationHandlerTest {
   @Test
   public void testNotificationFailedAfterOneTry() throws Exception {
     client = EasyMock.createNiceMock(TrustedHttpClient.class);
-    HttpResponse response = new BasicHttpResponse(new BasicStatusLine(new ProtocolVersion("HTTP", 1, 1),
-            HttpStatus.SC_NOT_FOUND, ""));
+    ClassicHttpResponse response = new BasicClassicHttpResponse(HttpStatus.SC_NOT_FOUND, "");
     EasyMock.expect(client.execute((HttpPut) EasyMock.anyObject(), EasyMock.anyInt(), EasyMock.anyInt())).andReturn(
             response);
     EasyMock.replay(client);
@@ -108,9 +104,9 @@ public class HttpNotificationWorkflowOperationHandlerTest {
     // run the operation handler
     try {
       getWorkflowOperationResult(mp, configurations);
-      Assert.fail("Operation handler should have thrown an exception!");
+      Assertions.fail("Operation handler should have thrown an exception!");
     } catch (WorkflowOperationException e) {
-      Assert.assertTrue("Exception thrown as expected by the operation handler", true);
+      Assertions.assertTrue(true, "Exception thrown as expected by the operation handler");
     }
 
   }
@@ -157,11 +153,11 @@ public class HttpNotificationWorkflowOperationHandlerTest {
       serverThread.join(5000);
 
       String body = capturedBody.get();
-      Assert.assertNotNull("Request body should have been captured", body);
-      Assert.assertTrue("Request body should contain mediaPackageId parameter",
-              body.contains(HttpNotificationWorkflowOperationHandler.HTTP_PARAM_MEDIAPACKAGE + "="));
-      Assert.assertTrue("Request body should contain the mediapackage identifier",
-              body.contains(mp.getIdentifier().toString()));
+      Assertions.assertNotNull(body, "Request body should have been captured");
+      Assertions.assertTrue(body.contains(HttpNotificationWorkflowOperationHandler.HTTP_PARAM_MEDIAPACKAGE + "="),
+              "Request body should contain mediaPackageId parameter");
+      Assertions.assertTrue(body.contains(mp.getIdentifier().toString()),
+              "Request body should contain the mediapackage identifier");
     }
   }
 

@@ -26,10 +26,10 @@ import org.opencastproject.assetmanager.api.AssetManager;
 import org.opencastproject.authorization.xacml.manager.api.AclService;
 import org.opencastproject.authorization.xacml.manager.api.AclServiceFactory;
 import org.opencastproject.capture.admin.api.CaptureAgentStateService;
-import org.opencastproject.elasticsearch.index.ElasticsearchIndex;
 import org.opencastproject.event.comment.EventCommentService;
 import org.opencastproject.index.service.api.IndexService;
 import org.opencastproject.list.api.ListProvidersService;
+import org.opencastproject.opensearch.index.OpenSearchIndex;
 import org.opencastproject.scheduler.api.SchedulerService;
 import org.opencastproject.security.api.AuthorizationService;
 import org.opencastproject.security.api.SecurityService;
@@ -40,14 +40,13 @@ import org.opencastproject.util.doc.rest.RestService;
 import org.opencastproject.workflow.api.WorkflowService;
 
 import org.apache.commons.lang3.BooleanUtils;
-import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
 
-import java.util.Dictionary;
+import java.util.Map;
 import java.util.Objects;
 
 /** OSGi bound implementation. */
@@ -56,17 +55,16 @@ import java.util.Objects;
     title = "Event Service",
     abstractText = "Provides resources and operations related to the events",
     notes = { "This service offers the event CRUD Operations for the admin UI.",
-            "<strong>Important:</strong> "
-                    + "<em>This service is for exclusive use by the module admin-ui. Its API might change anytime "
-                    + "without prior notice. Any dependencies other than the admin UI will be strictly ignored. "
-                    + "DO NOT use this for integration of third-party applications.<em>"})
+              "<strong>Important:</strong> "
+                      + "<em>This service is for exclusive use by the module admin-ui. Its API might change anytime "
+                      + "without prior notice. Any dependencies other than the admin UI will be strictly ignored. "
+                      + "DO NOT use this for integration of third-party applications.<em>"})
 @Component(
     immediate = true,
     service = OsgiEventEndpoint.class,
     property = {
         "service.description=Admin UI - Event facade Endpoint",
         "opencast.service.type=org.opencastproject.adminui.OsgiEventEndpoint",
-        "opencast.service.path=/admin-ng/event",
     }
 )
 @JaxrsResource
@@ -74,7 +72,7 @@ public class OsgiEventEndpoint extends AbstractEventEndpoint {
 
   private AclServiceFactory aclServiceFactory;
   private AssetManager assetManager;
-  private ElasticsearchIndex index;
+  private OpenSearchIndex index;
   private AuthorizationService authorizationService;
   private CaptureAgentStateService captureAgentStateService;
   private EventCommentService eventCommentService;
@@ -230,13 +228,13 @@ public class OsgiEventEndpoint extends AbstractEventEndpoint {
   }
 
   @Override
-  public ElasticsearchIndex getIndex() {
+  public OpenSearchIndex getIndex() {
     return index;
   }
 
   /** OSGi DI. */
   @Reference
-  public void setIndex(ElasticsearchIndex index) {
+  public void setIndex(OpenSearchIndex index) {
     this.index = index;
   }
 
@@ -274,13 +272,7 @@ public class OsgiEventEndpoint extends AbstractEventEndpoint {
 
   @Activate
   @Modified
-  public void modified(ComponentContext cc) {
-    Dictionary<String, Object> properties = cc.getProperties();
-    if (properties == null) {
-      logger.info("No configuration available, using defaults");
-      return;
-    }
-
+  public void modified(Map<String, Object> properties) {
     expireSeconds = UrlSigningServiceOsgiUtil.getUpdatedSigningExpiration(properties, this.getClass().getSimpleName());
     signWithClientIP = UrlSigningServiceOsgiUtil.getUpdatedSignWithClientIP(properties,
             this.getClass().getSimpleName());

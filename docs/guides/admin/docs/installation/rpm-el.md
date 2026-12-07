@@ -1,8 +1,10 @@
-Install from Repository (Red Hat Enterprise Linux, CentOS Stream, Rocky Linux, AlmaLinux, …
-===========================================================================================
+Install on RHEL/Rocky/AlmaLinux
+===============================
 
-This guide is based on an RPM software repository available for Red Hat based Linux distributions provided
-by [Osnabrück University](https://uni-osnabrueck.de).
+This guide is based on an RPM software repository provided by [Osnabrück University](https://uni-osnabrueck.de).
+It is available for Red Hat Enterprise Linux (RHEL) and compatible distributions like Rocky Linux, AlmaLinux and
+CentOS Stream. When referring to a specific version of these distributions, this documentation calls them
+Enterprise Linux, e.g. Enterprise Linux 9.
 This repository provides preconfigured Opencast installations and all necessary 3rd-party-tools.
 
 > 🎞️ In addition to this guide, we have also recorded [a full installation done in 30 minutes](https://go.uos.de/71hfc)
@@ -12,8 +14,10 @@ This repository provides preconfigured Opencast installations and all necessary 
 Currently Supported
 -------------------
 
-We frequently test on Rocky Linux 8, CentOS Stream 9/10 and infrequently test on Red Hat Enterprise Linux 8/9/10,
+We frequently test on Rocky Linux 9/10, CentOS Stream 9/10 and infrequently test on Red Hat Enterprise Linux 9/10,
 trying to ensure that installations on those systems work without problems.
+Enterprise Linux 8 is no longer supported.
+Opencast 21 is the last version with packages for it.
 Since Rocky Linux and AlmaLinux OS are intended to be fully compatible to RHEL,
 those distributions should work as well.
 
@@ -38,7 +42,6 @@ You can check if the repositories were successfully enabled using:
 ```
 dnf repolist enabled
   epel
-  epel-modular
   opencast
   opencast-noarch
   opencast-testing
@@ -63,7 +66,7 @@ Install OpenSearch
 ------------------
 
 Opencast uses OpenSearch as a search index and a cache for quick access to some data from user interfaces.
-Opencast requires OpenSearch 1.x. Version 2.x will not work.
+Opencast requires OpenSearch 3.x. Versions 1.x and 2.x will not work.
 It also requires `analysis-icu` plugin.
 The repository provides both:
 
@@ -74,7 +77,7 @@ dnf install opensearch opensearch-plugin-analysis-icu
 After installing OpenSearch please make sure to install all necessary plugins and update the configuration.
 For details, please follow:
 
-- [Opencast OpenSearch Documentation](../configuration/searchindex/elasticsearch.md)
+- [Opencast OpenSearch Documentation](../configuration/searchindex/opensearch.md)
 
 
 Finally, make sure to start and enable the service:

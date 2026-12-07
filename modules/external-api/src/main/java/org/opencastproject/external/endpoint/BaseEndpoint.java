@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static org.opencastproject.index.service.util.JSONUtils.collectionToJsonArray;
@@ -27,7 +28,6 @@ import static org.opencastproject.util.RestUtil.getEndpointUrl;
 
 import org.opencastproject.external.common.ApiMediaType;
 import org.opencastproject.external.common.ApiVersion;
-import org.opencastproject.rest.RestConstants;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.Role;
 import org.opencastproject.security.api.SecurityService;
@@ -77,7 +77,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
             ApiMediaType.VERSION_1_3_0, ApiMediaType.VERSION_1_4_0, ApiMediaType.VERSION_1_5_0,
             ApiMediaType.VERSION_1_6_0, ApiMediaType.VERSION_1_7_0, ApiMediaType.VERSION_1_8_0,
             ApiMediaType.VERSION_1_9_0, ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0,
-            ApiMediaType.VERSION_1_12_0})
+            ApiMediaType.VERSION_1_12_0, ApiMediaType.VERSION_1_13_0})
 @RestService(name = "externalapiservice", title = "External API Service", notes = {},
              abstractText = "Provides a location for external apis to query the current server of the API.")
 @Tag(
@@ -90,8 +90,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
     service = BaseEndpoint.class,
     property = {
         "service.description=External API - Base Endpoint",
-        "opencast.service.type=org.opencastproject.external",
-        "opencast.service.path=/api"
+        "opencast.service.type=org.opencastproject.external"
     }
 )
 @JaxrsResource
@@ -118,7 +117,7 @@ public class BaseEndpoint {
     logger.info("Activating External API - Base Endpoint");
 
     final Tuple<String, String> endpointUrl = getEndpointUrl(cc, OpencastConstants.EXTERNAL_API_URL_ORG_PROPERTY,
-            RestConstants.SERVICE_PATH_PROPERTY);
+            getClass());
     endpointBaseUrl = UrlSupport.concat(endpointUrl.getA(), endpointUrl.getB());
     logger.debug("Configured service endpoint is {}", endpointBaseUrl);
   }
@@ -310,6 +309,7 @@ public class BaseEndpoint {
     versions.add(ApiVersion.VERSION_1_10_0.toString());
     versions.add(ApiVersion.VERSION_1_11_0.toString());
     versions.add(ApiVersion.VERSION_1_12_0.toString());
+    versions.add(ApiVersion.VERSION_1_13_0.toString());
     JsonObject json = new JsonObject();
     json.add("versions", collectionToJsonArray(versions));
     json.addProperty("default", ApiVersion.CURRENT_VERSION.toString());

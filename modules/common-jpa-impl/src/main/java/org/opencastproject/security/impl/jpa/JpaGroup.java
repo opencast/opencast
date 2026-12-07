@@ -23,9 +23,9 @@ package org.opencastproject.security.impl.jpa;
 
 import org.opencastproject.security.api.Group;
 import org.opencastproject.security.api.Role;
-import org.opencastproject.util.EqualsUtil;
 
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -107,9 +107,9 @@ public final class JpaGroup implements Group {
   @JoinTable(name = "oc_group_role", joinColumns = {
       @JoinColumn(name = "group_id")
       }, inverseJoinColumns = {
-      @JoinColumn(name = "role_id")
+          @JoinColumn(name = "role_id")
       }, uniqueConstraints = {
-      @UniqueConstraint(name = "UNQ_oc_group_role", columnNames = { "group_id", "role_id" }) })
+          @UniqueConstraint(name = "UNQ_oc_group_role", columnNames = { "group_id", "role_id" }) })
   private Set<JpaRole> roles;
 
   /**
@@ -318,7 +318,7 @@ public final class JpaGroup implements Group {
 
   @Override
   public int hashCode() {
-    return EqualsUtil.hash(id, organization);
+    return Objects.hash(id, organization);
   }
 
   @Override

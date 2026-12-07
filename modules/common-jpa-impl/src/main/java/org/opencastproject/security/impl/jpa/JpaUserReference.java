@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.security.impl.jpa;
 
 import org.opencastproject.security.api.JaxbOrganization;
@@ -26,7 +27,6 @@ import org.opencastproject.security.api.JaxbUser;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.Role;
 import org.opencastproject.security.api.User;
-import org.opencastproject.util.EqualsUtil;
 
 import java.util.Date;
 import java.util.HashSet;
@@ -114,7 +114,7 @@ public class JpaUserReference {
   @ManyToMany(cascade = { CascadeType.MERGE }, fetch = FetchType.LAZY)
   @JoinTable(name = "oc_user_ref_role", joinColumns = {
       @JoinColumn(name = "user_id") }, inverseJoinColumns = {
-      @JoinColumn(name = "role_id") })
+          @JoinColumn(name = "role_id") })
   protected Set<JpaRole> roles;
 
   public User toUser(final String providerName) {
@@ -263,7 +263,7 @@ public class JpaUserReference {
    */
   @Override
   public int hashCode() {
-    return EqualsUtil.hash(username, organization);
+    return Objects.hash(username, organization);
   }
 
   /**

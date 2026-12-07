@@ -34,9 +34,9 @@ import org.opencastproject.db.DBSession;
 import org.opencastproject.db.DBSessionFactory;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.Role;
-import org.opencastproject.security.api.SecurityConstants;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.User;
+import org.opencastproject.security.util.SecurityUtil;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.util.data.Tuple3;
 import org.opencastproject.util.function.ThrowingFunction;
@@ -390,7 +390,6 @@ public class CaptureAgentStateServiceImpl implements CaptureAgentStateService, M
     User user = securityService.getUser();
     Organization org = securityService.getOrganization();
 
-    String orgAdmin = org.getAdminRole();
     Set<Role> roles = user.getRoles();
 
     List<AgentImpl> agents = db.exec(namedQuery.findAll(
@@ -400,7 +399,7 @@ public class CaptureAgentStateServiceImpl implements CaptureAgentStateService, M
     ));
 
     // Filter the results in memory if this user is not an administrator
-    if (!user.hasRole(SecurityConstants.GLOBAL_ADMIN_ROLE) && !user.hasRole(orgAdmin)) {
+    if (!SecurityUtil.isAdmin(user, org)) {
       for (Iterator<AgentImpl> iter = agents.iterator(); iter.hasNext();) {
         AgentImpl agent = iter.next();
         Set<String> schedulerRoles = agent.getSchedulerRoles();
@@ -594,17 +593,19 @@ public class CaptureAgentStateServiceImpl implements CaptureAgentStateService, M
       @Override
       public void onRemoval(RemovalNotification<String, Object> removal) {
         if (RemovalCause.EXPIRED.equals(removal.getCause())) {
-          String org = securityService.getOrganization().getId();
+          String[] key = removal.getKey().split(DELIMITER);
+          String agentName = key[0];
+          String org = key[1];
           try {
-            String agentName = removal.getKey().split(DELIMITER)[0];
             AgentImpl agent = getAgent(agentName, org);
             if (!ignoredStates.contains(agent.getState())) {
               agent.setState(AgentState.OFFLINE);
               updateAgentInDatabase(agent, false, 2);
             }
           } catch (NotFoundException e) {
-            //Ignore this
-            //It should not happen, and if it does we just don't update the non-existant agent in the DB
+            // Should not happen: the cache key names an agent/organization pair that no longer exists in the DB.
+            logger.warn("Could not mark agent '{}' of organization '{}' as offline: no longer found in the "
+                + "database", agentName, org);
           }
         }
       }

@@ -18,20 +18,21 @@
  * the License.
  *
  */
+
 package org.opencastproject.oaipmh.server;
 
-import static org.opencastproject.util.EqualsUtil.eq;
+import org.junit.jupiter.api.Disabled;
 
-import org.junit.Ignore;
+import java.util.Objects;
 
 import javax.ws.rs.Path;
 
-@Ignore
+@Disabled
 @Path("/")
 public class TestRestService extends AbstractOaiPmhServerInfoRestEndpoint {
   private final OaiPmhServerInfo s = new OaiPmhServerInfo() {
     @Override public boolean hasRepo(String id) {
-      return eq("default", id);
+      return Objects.equals("default", id);
     }
 
     @Override public String getMountPoint() {

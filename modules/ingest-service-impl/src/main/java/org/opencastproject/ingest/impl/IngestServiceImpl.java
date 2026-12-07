@@ -24,7 +24,6 @@ package org.opencastproject.ingest.impl;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.opencastproject.metadata.dublincore.DublinCore.PROPERTY_IDENTIFIER;
 import static org.opencastproject.metadata.dublincore.DublinCore.PROPERTY_TITLE;
-import static org.opencastproject.security.api.SecurityConstants.GLOBAL_ADMIN_ROLE;
 import static org.opencastproject.security.api.SecurityConstants.GLOBAL_CAPTURE_AGENT_ROLE;
 import static org.opencastproject.util.JobUtil.waitForJob;
 
@@ -33,6 +32,7 @@ import org.opencastproject.authorization.xacml.XACMLUtils;
 import org.opencastproject.capture.CaptureParameters;
 import org.opencastproject.ingest.api.IngestException;
 import org.opencastproject.ingest.api.IngestService;
+import org.opencastproject.ingest.api.MediaFetchException;
 import org.opencastproject.inspection.api.MediaInspectionService;
 import org.opencastproject.job.api.AbstractJobProducer;
 import org.opencastproject.job.api.Job;
@@ -100,25 +100,25 @@ import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.io.input.ProxyInputStream;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.cxf.jaxrs.ext.multipart.ContentDisposition;
-import org.apache.http.Header;
-import org.apache.http.HttpHeaders;
-import org.apache.http.HttpResponse;
-import org.apache.http.auth.AuthScope;
-import org.apache.http.auth.UsernamePasswordCredentials;
-import org.apache.http.client.CredentialsProvider;
-import org.apache.http.client.config.AuthSchemes;
-import org.apache.http.client.methods.HttpGet;
-import org.apache.http.impl.client.BasicCredentialsProvider;
-import org.apache.http.impl.client.CloseableHttpClient;
-import org.apache.http.impl.client.HttpClientBuilder;
-import org.osgi.service.cm.ManagedService;
+import org.apache.hc.client5.http.auth.AuthScope;
+import org.apache.hc.client5.http.auth.StandardAuthScheme;
+import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
+import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.Header;
+import org.apache.hc.core5.http.HttpHeaders;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
@@ -136,7 +136,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
-import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -154,16 +153,12 @@ import java.util.stream.Collectors;
  */
 @Component(
     immediate = true,
-    service = {
-        IngestService.class,
-        ManagedService.class
-    },
+    service = { IngestService.class },
     property = {
-        "service.description=Ingest Service",
-        "service.pid=org.opencastproject.ingest.impl.IngestServiceImpl"
+        "service.description=Ingest Service"
     }
 )
-public class IngestServiceImpl extends AbstractJobProducer implements IngestService, ManagedService {
+public class IngestServiceImpl extends AbstractJobProducer implements IngestService {
 
   /** The logger */
   private static final Logger logger = LoggerFactory.getLogger(IngestServiceImpl.class);
@@ -355,15 +350,15 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
    * @param cc
    *          the osgi component context
    */
-  @Override
   @Activate
-  public void activate(ComponentContext cc) {
+  public void activate(ComponentContext cc, Map<String, Object> properties) throws ConfigurationException {
     super.activate(cc);
     logger.info("Ingest Service started.");
     defaultWorkflowDefinionId = StringUtils.trimToNull(cc.getBundleContext().getProperty(WORKFLOW_DEFINITION_DEFAULT));
     if (defaultWorkflowDefinionId == null) {
       defaultWorkflowDefinionId = "schedule-and-upload";
     }
+    updated(properties);
   }
 
   /**
@@ -375,18 +370,16 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   }
 
   /**
-   * {@inheritDoc}
+   * OSGi callback when the configuration is updated.
+   * Retrieve the service configuration, including option to overwrite series
    *
-   * @see org.osgi.service.cm.ManagedService#updated(java.util.Dictionary)
-   *      Retrieve ManagedService configuration, including option to overwrite series
+   * @param properties
+   *          the configuration properties
+   * @throws ConfigurationException
+   *           if the configuration is invalid
    */
-  @Override
-  public void updated(Dictionary<String, ?> properties) throws ConfigurationException {
-
-    if (properties == null) {
-      logger.info("No configuration available, using defaults");
-      return;
-    }
+  @Modified
+  public void updated(Map<String, Object> properties) throws ConfigurationException {
 
     downloadAuthMethod = StringUtils.trimToEmpty((String)properties.get(DOWNLOAD_AUTH_METHOD));
     if (!"Digest".equals(downloadAuthMethod) && !"Basic".equals(downloadAuthMethod)) {
@@ -509,6 +502,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     }
 
     ZipArchiveInputStream zis = null;
+    SourceInputStream upload = new SourceInputStream(zipStream);
     Set<String> collectionFilenames = new HashSet<>();
     try {
       // We don't need anybody to do the dispatching for us. Therefore we need to make sure that the job is never in
@@ -520,7 +514,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       // Create the working file target collection for this ingest operation
       String wfrCollectionId = Long.toString(job.getId());
 
-      zis = new ZipArchiveInputStream(zipStream);
+      zis = new ZipArchiveInputStream(upload);
       ZipArchiveEntry entry;
       MediaPackage mp = null;
       Map<String, URI> uris = new HashMap<>();
@@ -532,7 +526,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       // Indicates if zip has a root folder or not, initialized as true
       boolean hasRootFolder = true;
       // While there are entries write them to a collection
-      while ((entry = zis.getNextZipEntry()) != null) {
+      while ((entry = zis.getNextEntry()) != null) {
         try {
           if (entry.isDirectory() || entry.getName().contains("__MACOSX")) {
             continue;
@@ -619,6 +613,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
       throw e;
     } catch (Exception e) {
+      if (upload.readFailed) {
+        job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
+      }
       if (e instanceof IngestException) {
         throw (IngestException) e;
       }
@@ -693,7 +690,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       job = serviceRegistry.updateJob(job);
       String elementId = UUID.randomUUID().toString();
       logger.info("Start adding track {} from URL {} on mediapackage {}", elementId, uri, mediaPackage);
-      URI newUrl = addContentToRepo(mediaPackage, elementId, uri);
+      URI newUrl = addDownloadToRepo(job, mediaPackage, elementId, uri);
       MediaPackage mp = addContentToMediaPackage(mediaPackage, elementId, newUrl, MediaPackageElement.Type.Track,
               flavor);
       if (tags != null && tags.length > 0) {
@@ -752,7 +749,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
         final int length = Math.max(0, FILENAME_LENGTH_MAX - extension.length());
         fileName = fileName.substring(0, length) + extension;
       }
-      URI newUrl = addContentToRepo(mediaPackage, elementId, fileName, in);
+      URI newUrl = addUploadToRepo(job, mediaPackage, elementId, fileName, in);
       MediaPackage mp = addContentToMediaPackage(mediaPackage, elementId, newUrl, MediaPackageElement.Type.Track,
               flavor);
       if (tags != null && tags.length > 0) {
@@ -791,7 +788,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       job = serviceRegistry.updateJob(job);
       String elementId = UUID.randomUUID().toString();
       logger.info("Start adding partial track {} from URL {} on mediapackage {}", elementId, uri, mediaPackage);
-      URI newUrl = addContentToRepo(mediaPackage, elementId, uri);
+      URI newUrl = addDownloadToRepo(job, mediaPackage, elementId, uri);
       MediaPackage mp = addContentToMediaPackage(mediaPackage, elementId, newUrl, MediaPackageElement.Type.Track,
               flavor);
       job.setStatus(Job.Status.FINISHED);
@@ -819,7 +816,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       job = serviceRegistry.updateJob(job);
       String elementId = UUID.randomUUID().toString();
       logger.info("Start adding partial track {} from input stream on mediapackage {}", elementId, mediaPackage);
-      URI newUrl = addContentToRepo(mediaPackage, elementId, fileName, in);
+      URI newUrl = addUploadToRepo(job, mediaPackage, elementId, fileName, in);
       MediaPackage mp = addContentToMediaPackage(mediaPackage, elementId, newUrl, MediaPackageElement.Type.Track,
               flavor);
       job.setStatus(Job.Status.FINISHED);
@@ -856,7 +853,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       job = serviceRegistry.updateJob(job);
       String elementId = UUID.randomUUID().toString();
       logger.info("Start adding catalog {} from URL {} on mediapackage {}", elementId, uri, mediaPackage);
-      URI newUrl = addContentToRepo(mediaPackage, elementId, uri);
+      URI newUrl = addDownloadToRepo(job, mediaPackage, elementId, uri);
       MediaPackage mp = addContentToMediaPackage(mediaPackage, elementId, newUrl, MediaPackageElement.Type.Catalog,
               flavor);
       if (tags != null && tags.length > 0) {
@@ -897,7 +894,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           mediaPackage.getIdentifier(), seriesCatalogs[0].getURI(), seriesCatalogs[0].getIdentifier());
     }
     // Parse series dublincore
-    HttpResponse response = null;
+    ClassicHttpResponse response = null;
     InputStream in = null;
     boolean isUpdated = false;
     boolean isNew = false;
@@ -957,7 +954,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           HttpGet getExtendedMetadata = new HttpGet(seriesElement.getURI());
           response = httpClient.execute(getExtendedMetadata);
           in = response.getEntity().getContent();
-          data = IOUtils.readFully(in, (int) response.getEntity().getContentLength());
+          data = IOUtils.toByteArray(in, (int) response.getEntity().getContentLength());
         } catch (Exception e) {
           throw new IngestException("Unable to read series " + catalogType + " metadata catalog for series "
               + seriesId + ".", e);
@@ -1038,7 +1035,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       final String elementId = UUID.randomUUID().toString();
       final String mediaPackageId = mediaPackage.getIdentifier().toString();
       logger.info("Start adding catalog {} from input stream on mediapackage {}", elementId, mediaPackageId);
-      final URI newUrl = addContentToRepo(mediaPackage, elementId, fileName, in);
+      final URI newUrl = addUploadToRepo(job, mediaPackage, elementId, fileName, in);
 
       final boolean isJSON;
       try (InputStream inputStream = workingFileRepository.get(mediaPackageId, elementId)) {
@@ -1102,7 +1099,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       job = serviceRegistry.updateJob(job);
       String elementId = UUID.randomUUID().toString();
       logger.info("Start adding attachment {} from URL {} on mediapackage {}", elementId, uri, mediaPackage);
-      URI newUrl = addContentToRepo(mediaPackage, elementId, uri);
+      URI newUrl = addDownloadToRepo(job, mediaPackage, elementId, uri);
       MediaPackage mp = addContentToMediaPackage(mediaPackage, elementId, newUrl, MediaPackageElement.Type.Attachment,
               flavor);
       if (tags != null && tags.length > 0) {
@@ -1140,7 +1137,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       job = serviceRegistry.updateJob(job);
       String elementId = UUID.randomUUID().toString();
       logger.info("Start adding attachment {} from input stream on mediapackage {}", elementId, mediaPackage);
-      URI newUrl = addContentToRepo(mediaPackage, elementId, fileName, in);
+      URI newUrl = addUploadToRepo(job, mediaPackage, elementId, fileName, in);
       MediaPackage mp = addContentToMediaPackage(mediaPackage, elementId, newUrl, MediaPackageElement.Type.Attachment,
               flavor);
       if (tags != null && tags.length > 0) {
@@ -1698,28 +1695,55 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     logger.info("Successfully discarded media package {}", mp);
   }
 
+  /**
+   * Downloads content from a URI specified by a client and stores it in the working file repository.
+   *
+   * If the content cannot be fetched, the client is to blame, e.g. because it specified a host which is not reachable.
+   * That is no reason to consider this service unhealthy, so the job is marked as failed because of its data.
+   */
+  private URI addDownloadToRepo(Job job, MediaPackage mp, String elementId, URI uri) throws IOException {
+    try {
+      return addContentToRepo(mp, elementId, uri);
+    } catch (MediaFetchException e) {
+      job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
+      throw e;
+    }
+  }
+
+  /**
+   * Downloads content from a URI and stores it in the working file repository.
+   *
+   * @throws MediaFetchException
+   *           if the content cannot be fetched from the URI
+   * @throws IOException
+   *           if storing the content fails
+   */
   protected URI addContentToRepo(MediaPackage mp, String elementId, URI uri) throws IOException {
     InputStream in = null;
-    HttpResponse response = null;
+    ClassicHttpResponse response = null;
     CloseableHttpClient externalHttpClient = null;
     try {
       if (uri.toString().startsWith("http")) {
         HttpGet get = new HttpGet(uri);
 
-        if (!isBlank(downloadSource) && uri.toString().matches(downloadSource)) {
-          // NB: We're creating a new client here with *different* auth than the system auth creds
-          externalHttpClient = getAuthedHttpClient();
-          get.setHeader("X-Requested-Auth", downloadAuthMethod);
-          if ("Basic".equals(downloadAuthMethod) && downloadAuthForceBasic) {
-            String auth = downloadUser + ":" + downloadPassword;
-            byte[] encodedAuth = Base64.getEncoder().encode(auth.getBytes(StandardCharsets.ISO_8859_1));
-            String authHeader = "Basic " + new String(encodedAuth);
-            get.setHeader(HttpHeaders.AUTHORIZATION, authHeader);
+        try {
+          if (!isBlank(downloadSource) && uri.toString().matches(downloadSource)) {
+            // NB: We're creating a new client here with *different* auth than the system auth creds
+            externalHttpClient = getAuthedHttpClient();
+            get.setHeader("X-Requested-Auth", downloadAuthMethod);
+            if ("Basic".equals(downloadAuthMethod) && downloadAuthForceBasic) {
+              String auth = downloadUser + ":" + downloadPassword;
+              byte[] encodedAuth = Base64.getEncoder().encode(auth.getBytes(StandardCharsets.ISO_8859_1));
+              String authHeader = "Basic " + new String(encodedAuth);
+              get.setHeader(HttpHeaders.AUTHORIZATION, authHeader);
+            }
+            response = externalHttpClient.execute(get);
+          } else {
+            // httpClient checks internally to see if it should be sending the default auth, or not.
+            response = httpClient.execute(get);
           }
-          response = externalHttpClient.execute(get);
-        } else {
-          // httpClient checks internally to see if it should be sending the default auth, or not.
-          response = httpClient.execute(get);
+        } catch (IOException e) {
+          throw new MediaFetchException(uri, e);
         }
 
         if (null == response) {
@@ -1728,16 +1752,24 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           throw new IOException("Null response object from the http client, refer to code for explanation");
         }
 
-        int httpStatusCode = response.getStatusLine().getStatusCode();
+        int httpStatusCode = response.getCode();
         if (httpStatusCode != 200) {
-          throw new IOException(uri + " returns http " + httpStatusCode);
+          throw new MediaFetchException(uri, "Server responded with HTTP status " + httpStatusCode, null);
         }
-        in = response.getEntity().getContent();
+        try {
+          in = response.getEntity().getContent();
+        } catch (IOException e) {
+          throw new MediaFetchException(uri, e);
+        }
         //If it does not start with file, or we're in test mode (ie, to allow arbitrary file:// access)
       } else if (!uri.toString().startsWith("file") || testMode) {
-        in = uri.toURL().openStream();
+        try {
+          in = uri.toURL().openStream();
+        } catch (IOException e) {
+          throw new MediaFetchException(uri, e);
+        }
       } else {
-        throw new IOException("Refusing to fetch files from the local filesystem");
+        throw new MediaFetchException(uri, "Refusing to fetch files from the local filesystem", null);
       }
       String fileName = FilenameUtils.getName(uri.getPath());
       if (isBlank(FilenameUtils.getExtension(fileName))) {
@@ -1745,9 +1777,17 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       }
 
       if (isBlank(FilenameUtils.getExtension(fileName))) {
-        throw new IOException("No filename extension found: " + fileName);
+        throw new MediaFetchException(uri, "No filename extension found: " + fileName, null);
       }
-      return addContentToRepo(mp, elementId, fileName, in);
+      SourceInputStream source = new SourceInputStream(in);
+      try {
+        return addContentToRepo(mp, elementId, fileName, source);
+      } catch (IOException e) {
+        if (source.readFailed) {
+          throw new MediaFetchException(uri, e);
+        }
+        throw e;
+      }
     } finally {
       if (in != null) {
         in.close();
@@ -1759,20 +1799,60 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     }
   }
 
-  private String getContentDispositionFileName(HttpResponse response) {
+  private String getContentDispositionFileName(ClassicHttpResponse response) {
     if (response == null) {
       return null;
     }
 
     Header header = response.getFirstHeader("Content-Disposition");
+    if (header == null) {
+      return null;
+    }
     ContentDisposition contentDisposition = new ContentDisposition(header.getValue());
     return contentDisposition.getParameter("filename");
+  }
+
+  /**
+   * Stores the content of an upload in the working file repository.
+   *
+   * If reading the upload fails, the client is to blame, e.g. because it closed the connection. That is no reason to
+   * consider this service unhealthy, so the job is marked as failed because of its data.
+   */
+  private URI addUploadToRepo(Job job, MediaPackage mp, String elementId, String filename, InputStream upload)
+          throws IOException {
+    SourceInputStream in = new SourceInputStream(upload);
+    try {
+      return addContentToRepo(mp, elementId, filename, in);
+    } catch (IOException e) {
+      if (in.readFailed) {
+        job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
+      }
+      throw e;
+    }
   }
 
   private URI addContentToRepo(MediaPackage mp, String elementId, String filename, InputStream file)
           throws IOException {
     ProgressInputStream progressInputStream = new ProgressInputStream(file);
     return workingFileRepository.put(mp.getIdentifier().toString(), elementId, filename, progressInputStream);
+  }
+
+  /**
+   * A stream of content from an upload or download which remembers whether reading from it failed, as opposed to
+   * processing what was read.
+   */
+  private static final class SourceInputStream extends ProxyInputStream {
+    private volatile boolean readFailed = false;
+
+    SourceInputStream(InputStream in) {
+      super(in);
+    }
+
+    @Override
+    protected void handleIOException(IOException e) throws IOException {
+      readFailed = true;
+      throw e;
+    }
   }
 
   private MediaPackage addContentToMediaPackage(MediaPackage mp, String elementId, URI uri,
@@ -1912,14 +1992,14 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
 
   protected CloseableHttpClient getAuthedHttpClient() {
     HttpClientBuilder cb = HttpClientBuilder.create();
-    CredentialsProvider provider = new BasicCredentialsProvider();
-    String schema = AuthSchemes.DIGEST;
+    BasicCredentialsProvider provider = new BasicCredentialsProvider();
+    String schema = StandardAuthScheme.DIGEST;
     if ("Basic".equals(downloadAuthMethod)) {
-      schema = AuthSchemes.BASIC;
+      schema = StandardAuthScheme.BASIC;
     }
     provider.setCredentials(
-        new AuthScope(AuthScope.ANY_HOST, AuthScope.ANY_PORT, AuthScope.ANY_REALM, schema),
-        new UsernamePasswordCredentials(downloadUser, downloadPassword));
+        new AuthScope(null, null, -1, null, schema),
+        new UsernamePasswordCredentials(downloadUser, downloadPassword.toCharArray()));
     return cb.setDefaultCredentialsProvider(provider).build();
   }
 
@@ -2071,7 +2151,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
 
     // Verify user is a CA by checking roles and captureAgentId
     User user = securityService.getUser();
-    if (!user.hasRole(GLOBAL_ADMIN_ROLE) && !user.hasRole(GLOBAL_CAPTURE_AGENT_ROLE)) {
+    if (!SecurityUtil.isGlobalAdmin(user) && !user.hasRole(GLOBAL_CAPTURE_AGENT_ROLE)) {
       logger.info("User '{}' is missing capture agent roles, won't apply CASeries", user.getUsername());
       return mp;
     }

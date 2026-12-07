@@ -21,8 +21,8 @@
 
 package org.opencastproject.adminui.endpoint;
 
-import static org.apache.http.HttpStatus.SC_NOT_FOUND;
-import static org.apache.http.HttpStatus.SC_OK;
+import static org.apache.hc.core5.http.HttpStatus.SC_NOT_FOUND;
+import static org.apache.hc.core5.http.HttpStatus.SC_OK;
 import static org.opencastproject.util.RestUtil.getEndpointUrl;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.INTEGER;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
@@ -78,8 +78,7 @@ import javax.ws.rs.core.Response;
     service = UserSettingsEndpoint.class,
     property = {
         "service.description=Admin UI - Users Settings facade Endpoint",
-        "opencast.service.type=org.opencastproject.adminui.endpoint.UserSettingsEndpoint",
-        "opencast.service.path=/admin-ng/user-settings"
+        "opencast.service.type=org.opencastproject.adminui.endpoint.UserSettingsEndpoint"
     }
 )
 @JaxrsResource
@@ -115,7 +114,7 @@ public class UserSettingsEndpoint {
   @Activate
   protected void activate(ComponentContext cc) {
     logger.info("Activate the Admin ui - Users facade endpoint");
-    final Tuple<String, String> endpointUrl = getEndpointUrl(cc);
+    final Tuple<String, String> endpointUrl = getEndpointUrl(cc, getClass());
     endpointBaseUrl = UrlSupport.concat(endpointUrl.getA(), endpointUrl.getB());
   }
 
@@ -148,7 +147,7 @@ public class UserSettingsEndpoint {
       return (Response.serverError().build());
     }
 
-    return Response.ok(userSettings.toJson().toJson()).build();
+    return Response.ok(userSettings.toJson().toString()).build();
   }
 
   @POST
@@ -173,7 +172,7 @@ public class UserSettingsEndpoint {
     String username = securityService.getUser().getUsername();
     try {
       UserSetting newUserSetting = userSettingsService.addUserSetting(key, value);
-      return Response.ok(newUserSetting.toJson().toJson(), MediaType.APPLICATION_JSON).build();
+      return Response.ok(newUserSetting.toJson().toString(), MediaType.APPLICATION_JSON).build();
     } catch (UserSettingsServiceException e) {
       logger.error("Could not add user setting username '{}' org: '{}' key: '{}' value: '{}'", username, orgId,
           key, value);
@@ -205,7 +204,7 @@ public class UserSettingsEndpoint {
           @FormParam("value") String value) throws NotFoundException {
     try {
       UserSetting updatedUserSetting = userSettingsService.updateUserSetting(id, key, value);
-      return Response.ok(updatedUserSetting.toJson().toJson(), MediaType.APPLICATION_JSON).build();
+      return Response.ok(updatedUserSetting.toJson().toString(), MediaType.APPLICATION_JSON).build();
     } catch (UserSettingsServiceException e) {
       logger.error("Unable to update user setting", e);
       return Response.serverError().build();

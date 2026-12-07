@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -28,16 +29,16 @@ import static org.opencastproject.util.doc.rest.RestParameter.Type.BOOLEAN;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.INTEGER;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
 
-import org.opencastproject.elasticsearch.index.ElasticsearchIndex;
-import org.opencastproject.elasticsearch.index.objects.event.Event;
 import org.opencastproject.external.common.ApiMediaType;
 import org.opencastproject.external.common.ApiResponseBuilder;
 import org.opencastproject.external.common.ApiVersion;
 import org.opencastproject.index.service.api.IndexService;
 import org.opencastproject.mediapackage.MediaPackage;
-import org.opencastproject.rest.RestConstants;
+import org.opencastproject.opensearch.index.OpenSearchIndex;
+import org.opencastproject.opensearch.index.objects.event.Event;
 import org.opencastproject.security.api.UnauthorizedException;
 import org.opencastproject.systems.OpencastConstants;
+import org.opencastproject.util.GsonUtil;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.util.RestUtil;
 import org.opencastproject.util.UrlSupport;
@@ -56,11 +57,9 @@ import org.opencastproject.workflow.api.WorkflowStateException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -93,7 +92,8 @@ import javax.ws.rs.core.Response;
 @Produces({ ApiMediaType.JSON, ApiMediaType.VERSION_1_1_0, ApiMediaType.VERSION_1_2_0, ApiMediaType.VERSION_1_3_0,
             ApiMediaType.VERSION_1_4_0, ApiMediaType.VERSION_1_5_0, ApiMediaType.VERSION_1_6_0,
             ApiMediaType.VERSION_1_7_0, ApiMediaType.VERSION_1_8_0, ApiMediaType.VERSION_1_9_0,
-            ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0, ApiMediaType.VERSION_1_12_0 })
+            ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0, ApiMediaType.VERSION_1_12_0,
+            ApiMediaType.VERSION_1_13_0 })
 @RestService(name = "externalapiworkflowinstances", title = "External API Workflow Instances Service", notes = {},
              abstractText = "Provides resources and operations related to the workflow instances")
 @Component(
@@ -101,8 +101,7 @@ import javax.ws.rs.core.Response;
     service = WorkflowsEndpoint.class,
     property = {
         "service.description=External API - Workflow Instances Endpoint",
-        "opencast.service.type=org.opencastproject.external.workflows.instances",
-        "opencast.service.path=/api/workflows"
+        "opencast.service.type=org.opencastproject.external.workflows.instances"
     }
 )
 @JaxrsResource
@@ -115,7 +114,7 @@ public class WorkflowsEndpoint {
 
   /* OSGi service references */
   private WorkflowService workflowService;
-  private ElasticsearchIndex elasticsearchIndex;
+  private OpenSearchIndex opensearchIndex;
   private IndexService indexService;
 
   /** OSGi DI */
@@ -126,8 +125,8 @@ public class WorkflowsEndpoint {
 
   /** OSGi DI */
   @Reference
-  public void setElasticsearchIndex(ElasticsearchIndex elasticsearchIndex) {
-    this.elasticsearchIndex = elasticsearchIndex;
+  public void setOpenSearchIndex(OpenSearchIndex opensearchIndex) {
+    this.opensearchIndex = opensearchIndex;
   }
 
   /** OSGi DI */
@@ -144,7 +143,7 @@ public class WorkflowsEndpoint {
     logger.info("Activating External API - Workflow Instances Endpoint");
 
     final Tuple<String, String> endpointUrl = getEndpointUrl(cc, OpencastConstants.EXTERNAL_API_URL_ORG_PROPERTY,
-            RestConstants.SERVICE_PATH_PROPERTY);
+            getClass());
     endpointBaseUrl = UrlSupport.concat(endpointUrl.getA(), endpointUrl.getB());
     logger.debug("Configured service endpoint is {}", endpointBaseUrl);
   }
@@ -190,7 +189,7 @@ public class WorkflowsEndpoint {
 
     try {
       // Media Package
-      Optional<Event> event = indexService.getEvent(eventId, elasticsearchIndex);
+      Optional<Event> event = indexService.getEvent(eventId, opensearchIndex);
       if (event.isEmpty()) {
         return ApiResponseBuilder.notFound("Cannot find an event with id '%s'.", eventId);
       }
@@ -208,10 +207,9 @@ public class WorkflowsEndpoint {
       // Configuration
       Map<String, String> properties = new HashMap<>();
       if (isNoneBlank(configuration)) {
-        JSONParser parser = new JSONParser();
         try {
-          properties.putAll((JSONObject) parser.parse(configuration));
-        } catch (ParseException e) {
+          properties.putAll(GsonUtil.toStringMap(GsonUtil.gson().fromJson(configuration, JsonObject.class)));
+        } catch (JsonParseException | IllegalStateException e) {
           return RestUtil.R.badRequest("Passed parameter 'configuration' is invalid JSON.");
         }
       }
@@ -313,9 +311,9 @@ public class WorkflowsEndpoint {
 
       // Configuration
       if (isNoneBlank(configuration)) {
-        JSONParser parser = new JSONParser();
         try {
-          Map<String, String> properties = new HashMap<>((JSONObject) parser.parse(configuration));
+          Map<String, String> properties = GsonUtil.toStringMap(
+              GsonUtil.gson().fromJson(configuration, JsonObject.class));
 
           // Remove old configuration
           wi.getConfigurationKeys().forEach(wi::removeConfiguration);
@@ -323,7 +321,7 @@ public class WorkflowsEndpoint {
           properties.forEach(wi::setConfiguration);
 
           changed = true;
-        } catch (ParseException e) {
+        } catch (JsonParseException | IllegalStateException e) {
           return RestUtil.R.badRequest("Passed parameter 'configuration' is invalid JSON.");
         }
       }

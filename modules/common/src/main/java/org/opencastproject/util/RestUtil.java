@@ -21,19 +21,17 @@
 
 package org.opencastproject.util;
 
-import static org.opencastproject.util.Jsons.obj;
-import static org.opencastproject.util.Jsons.p;
 import static org.opencastproject.util.data.Tuple.tuple;
 import static org.opencastproject.util.data.functions.Strings.split;
 
 import org.opencastproject.job.api.JaxbJob;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.rest.ErrorCodeException;
-import org.opencastproject.rest.RestConstants;
 import org.opencastproject.systems.OpencastConstants;
-import org.opencastproject.util.Jsons.Obj;
 import org.opencastproject.util.data.Tuple;
 import org.opencastproject.util.data.functions.Strings;
+
+import com.google.gson.JsonObject;
 
 import org.apache.commons.lang3.StringUtils;
 import org.osgi.service.component.ComponentContext;
@@ -47,6 +45,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import javax.ws.rs.Path;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 
@@ -57,39 +56,54 @@ public final class RestUtil {
   }
 
   /**
-   * Return the endpoint's server URL and the service path by extracting the relevant parameters from the
-   * ComponentContext.
+   * Return the service path of a REST endpoint. This is the value of the class-level JAX-RS {@link Path} annotation of
+   * the endpoint class or of its closest annotated superclass.
    *
-   * @param cc
-   *          ComponentContext to get configuration from
-   * @return (serverUrl, servicePath)
-   * @throws Error
-   *           if the service path is not configured for this component
+   * @param endpointClass
+   *          the class of the REST endpoint
+   * @return the service path, e.g. <code>/series</code>
+   * @throws IllegalArgumentException
+   *           if neither the class nor any of its superclasses is annotated with {@link Path}
    */
-  public static Tuple<String, String> getEndpointUrl(ComponentContext cc) {
-    return getEndpointUrl(cc, OpencastConstants.SERVER_URL_PROPERTY, RestConstants.SERVICE_PATH_PROPERTY);
+  public static String getServicePath(Class<?> endpointClass) {
+    for (Class<?> c = endpointClass; c != null; c = c.getSuperclass()) {
+      Path path = c.getAnnotation(Path.class);
+      if (path != null) {
+        return path.value();
+      }
+    }
+    throw new IllegalArgumentException(endpointClass.getName() + " is not annotated with @Path");
   }
 
   /**
-   * Return the endpoint's server URL and the service path by extracting the relevant parameters from the
-   * ComponentContext.
+   * Return the endpoint's server URL and service path.
    *
    * @param cc
-   *          ComponentContext to get configuration from
+   *          ComponentContext to get the server URL from
+   * @param endpointClass
+   *          the class of the REST endpoint, see {@link #getServicePath(Class)}
+   * @return (serverUrl, servicePath)
+   */
+  public static Tuple<String, String> getEndpointUrl(ComponentContext cc, Class<?> endpointClass) {
+    return getEndpointUrl(cc, OpencastConstants.SERVER_URL_PROPERTY, endpointClass);
+  }
+
+  /**
+   * Return the endpoint's server URL and service path.
+   *
+   * @param cc
+   *          ComponentContext to get the server URL from
    * @param serverUrlKey
    *          Configuration key for the server URL
-   * @param servicePathKey
-   *          Configuration key for the service path
+   * @param endpointClass
+   *          the class of the REST endpoint, see {@link #getServicePath(Class)}
    * @return (serverUrl, servicePath)
-   * @throws Error
-   *           if the service path is not configured for this component
    */
-  public static Tuple<String, String> getEndpointUrl(ComponentContext cc, String serverUrlKey, String servicePathKey) {
+  public static Tuple<String, String> getEndpointUrl(ComponentContext cc, String serverUrlKey,
+          Class<?> endpointClass) {
     final String serverUrl = Optional.ofNullable(cc.getBundleContext().getProperty(serverUrlKey)).orElse(
             UrlSupport.DEFAULT_BASE_URL);
-    final String servicePath = Optional.ofNullable((String) cc.getProperties().get(servicePathKey)).orElseThrow(
-        () -> new Error(RestConstants.SERVICE_PATH_PROPERTY + " property not configured"));
-    return tuple(serverUrl, servicePath);
+    return tuple(serverUrl, getServicePath(endpointClass));
   }
 
   /** Create a file response. */
@@ -152,37 +166,6 @@ public final class RestUtil {
     return response;
   }
 
-  /**
-   * Create a stream response.
-   *
-   * @deprecated use
-   *             {@link org.opencastproject.util.RestUtil.R#ok(java.io.InputStream, String, java.util.Optional,
- *                      java.util.Optional)}
-   *             instead
-   */
-  @Deprecated
-  public static Response.ResponseBuilder streamResponse(InputStream in, String contentType, Optional<Long> streamLength,
-          Optional<String> fileName) {
-    final Response.ResponseBuilder b = Response.ok(in).header("Content-Type", contentType);
-    if (streamLength.isPresent()) {
-      b.header("Content-Length", streamLength.get());
-    }
-    if (fileName.isPresent()) {
-      b.header("Content-Disposition", "attachment; filename=" + fileName.get());
-    }
-    return b;
-  }
-
-  /**
-   * Return JSON if <code>format</code> == json, XML else.
-   *
-   * @deprecated use {@link #getResponseType(String)}
-   */
-  @Deprecated
-  public static MediaType getResponseFormat(String format) {
-    return "json".equalsIgnoreCase(format) ? MediaType.APPLICATION_JSON_TYPE : MediaType.APPLICATION_XML_TYPE;
-  }
-
   /** Return JSON if <code>type</code> == json, XML else. */
   public static MediaType getResponseType(String type) {
     return "json".equalsIgnoreCase(type) ? MediaType.APPLICATION_JSON_TYPE : MediaType.APPLICATION_XML_TYPE;
@@ -204,8 +187,12 @@ public final class RestUtil {
   }
 
   public static String generateErrorResponse(ErrorCodeException e) {
-    Obj json = obj(p("error", obj(p("code", e.getErrorCode()), p("message", StringUtils.trimToEmpty(e.getMessage())))));
-    return json.toJson();
+    JsonObject error = new JsonObject();
+    error.addProperty("code", e.getErrorCode());
+    error.addProperty("message", StringUtils.trimToEmpty(e.getMessage()));
+    JsonObject json = new JsonObject();
+    json.add("error", error);
+    return json.toString();
   }
 
   /** Response builder functions. */
@@ -225,8 +212,8 @@ public final class RestUtil {
       return Response.ok().entity(Boolean.toString(entity)).build();
     }
 
-    public static Response ok(Jsons.Obj json) {
-      return Response.ok().entity(json.toJson()).type(MediaType.APPLICATION_JSON_TYPE).build();
+    public static Response ok(JsonObject json) {
+      return Response.ok().entity(json.toString()).type(MediaType.APPLICATION_JSON_TYPE).build();
     }
 
     public static Response ok(Job job) {
@@ -335,42 +322,6 @@ public final class RestUtil {
 
     public static Response conflict(String msg) {
       return Response.status(Response.Status.CONFLICT).entity(msg).build();
-    }
-
-    /**
-     * create a partial file response
-     *
-     * @param f
-     *          the requested file
-     * @param contentType
-     *          the contentType to send
-     * @param fileName
-     *          the filename to send
-     * @param rangeHeader
-     *          the range header
-     * @return the Responsebuilder
-     * @throws IOException
-     *           if something goes wrong
-     */
-
-    /**
-     * Creates a precondition failed status response
-     *
-     * @return a precondition failed status response
-     */
-    public static Response preconditionFailed() {
-      return Response.status(Response.Status.PRECONDITION_FAILED).build();
-    }
-
-    /**
-     * Creates a precondition failed status response with a message
-     *
-     * @param message
-     *          The message body
-     * @return a precondition failed status response with a message
-     */
-    public static Response preconditionFailed(String message) {
-      return Response.status(Response.Status.PRECONDITION_FAILED).entity(message).build();
     }
 
   }

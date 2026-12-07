@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.lti;
 
 import org.opencastproject.lti.service.api.LtiFileUpload;
@@ -79,8 +80,7 @@ import javax.ws.rs.core.Response.Status;
     service = LtiServiceGuiEndpoint.class,
     property = {
         "service.description=LTI Service GUI",
-        "opencast.service.type=org.opencastproject.lti.service.remote",
-        "opencast.service.path=/lti-service-gui"
+        "opencast.service.type=org.opencastproject.lti.service.remote"
     }
 )
 @JaxrsResource
@@ -286,7 +286,11 @@ public class LtiServiceGuiEndpoint {
       }
   )
   public Response deleteEvent(@HeaderParam("Accept") String acceptHeader, @PathParam("eventId") String id) {
-    service.delete(id);
-    return Response.noContent().build();
+    try {
+      service.delete(id);
+      return Response.noContent().build();
+    } catch (UnauthorizedException e) {
+      return Response.status(Status.UNAUTHORIZED).build();
+    }
   }
 }

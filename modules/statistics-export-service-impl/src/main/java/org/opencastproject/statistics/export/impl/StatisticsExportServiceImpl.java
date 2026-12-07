@@ -24,19 +24,19 @@ package org.opencastproject.statistics.export.impl;
 import static org.opencastproject.util.data.functions.Misc.chuck;
 
 import org.opencastproject.assetmanager.api.AssetManager;
-import org.opencastproject.elasticsearch.api.SearchIndexException;
-import org.opencastproject.elasticsearch.api.SearchQuery;
-import org.opencastproject.elasticsearch.api.SearchResult;
-import org.opencastproject.elasticsearch.api.SearchResultItem;
-import org.opencastproject.elasticsearch.index.ElasticsearchIndex;
-import org.opencastproject.elasticsearch.index.objects.event.Event;
-import org.opencastproject.elasticsearch.index.objects.event.EventSearchQuery;
-import org.opencastproject.elasticsearch.index.objects.series.Series;
-import org.opencastproject.elasticsearch.index.objects.series.SeriesSearchQuery;
 import org.opencastproject.index.service.api.IndexService;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.metadata.dublincore.DublinCoreMetadataCollection;
 import org.opencastproject.metadata.dublincore.MetadataField;
+import org.opencastproject.opensearch.api.SearchIndexException;
+import org.opencastproject.opensearch.api.SearchQuery;
+import org.opencastproject.opensearch.api.SearchResult;
+import org.opencastproject.opensearch.api.SearchResultItem;
+import org.opencastproject.opensearch.index.OpenSearchIndex;
+import org.opencastproject.opensearch.index.objects.event.Event;
+import org.opencastproject.opensearch.index.objects.event.EventSearchQuery;
+import org.opencastproject.opensearch.index.objects.series.Series;
+import org.opencastproject.opensearch.index.objects.series.SeriesSearchQuery;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UnauthorizedException;
@@ -52,11 +52,11 @@ import org.opencastproject.util.NotFoundException;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
-import org.osgi.service.cm.ManagedService;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,7 +71,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,12 +80,12 @@ import java.util.stream.Stream;
 
 @Component(
     immediate = true,
-    service = { ManagedService.class,StatisticsExportService.class },
+    service = { StatisticsExportService.class },
     property = {
         "service.description=Statistics Export Service"
     }
 )
-public class StatisticsExportServiceImpl implements StatisticsExportService, ManagedService {
+public class StatisticsExportServiceImpl implements StatisticsExportService {
 
   /** Logging utility */
   private static final Logger logger = LoggerFactory.getLogger(StatisticsExportServiceImpl.class);
@@ -107,8 +106,8 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
   private StatisticsService statisticsService;
   private AssetManager assetManager;
 
-  @Override
-  public void updated(Dictionary<String, ?> dictionary) {
+  @Modified
+  public void updated(Map<String, Object> dictionary) {
     final String seriesToEventProviderMappings = (String) dictionary.get(CFG_KEY_SERIES_TO_EVENT_PROVIDER_MAPPINGS);
     if (seriesToEventProviderMappings != null) {
       this.seriesToEventProviderMapping = getMapping(seriesToEventProviderMappings);
@@ -138,8 +137,13 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
   }
 
   @Activate
-  public void activate(ComponentContext cc) {
+  public void activate(ComponentContext cc, Map<String, Object> properties) {
     logger.info("Activating Statistics Service");
+    try {
+      updated(properties);
+    } catch (ConfigurationException e) {
+      logger.error("Failed to apply the configuration", e);
+    }
   }
 
   @Deactivate
@@ -199,7 +203,7 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
       Instant from,
       Instant to,
       DataResolution dataResolution,
-      ElasticsearchIndex index,
+      OpenSearchIndex index,
       ZoneId zoneId
   ) throws SearchIndexException, UnauthorizedException, NotFoundException {
     if (!(provider instanceof TimeSeriesProvider)) {
@@ -245,7 +249,7 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
 
   @Override
   public String getCSV(StatisticsProvider provider, String resourceId, Instant from, Instant to, DataResolution
-          dataResolution, ElasticsearchIndex index, ZoneId zoneId, boolean fullMetadata, DetailLevel detailLevel,
+          dataResolution, OpenSearchIndex index, ZoneId zoneId, boolean fullMetadata, DetailLevel detailLevel,
           int limit, int offset, Map<String, String> filters)
           throws SearchIndexException, UnauthorizedException, NotFoundException {
     if (!(provider instanceof TimeSeriesProvider)) {
@@ -302,7 +306,7 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
       Instant from,
       Instant to,
       DataResolution dataResolution,
-      ElasticsearchIndex index,
+      OpenSearchIndex index,
       ZoneId zoneId,
       CSVPrinter printer,
       boolean fullMetaData,
@@ -326,7 +330,7 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
   }
 
   private void printSeries(StatisticsProvider provider, String resourceId, Instant from, Instant to,
-                           DataResolution dataResolution, ElasticsearchIndex index, ZoneId zoneId, CSVPrinter printer,
+                           DataResolution dataResolution, OpenSearchIndex index, ZoneId zoneId, CSVPrinter printer,
                            boolean fullMetadata, int limit, int offset)
           throws SearchIndexException, NotFoundException, IOException {
     if (offset != 0) {
@@ -352,7 +356,7 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
       Instant from,
       Instant to,
       DataResolution dataResolution,
-      ElasticsearchIndex index,
+      OpenSearchIndex index,
       ZoneId zoneId,
       CSVPrinter printer,
       boolean fullMetadata,
@@ -415,7 +419,7 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
       Instant from,
       Instant to,
       DataResolution dataResolution,
-      ElasticsearchIndex index,
+      OpenSearchIndex index,
       ZoneId zoneId,
       CSVPrinter printer,
       boolean fullMetadata,
@@ -461,7 +465,7 @@ public class StatisticsExportServiceImpl implements StatisticsExportService, Man
       Instant from,
       Instant to,
       DataResolution dataResolution,
-      ElasticsearchIndex index,
+      OpenSearchIndex index,
       ZoneId zoneId,
       CSVPrinter printer,
       boolean fullMetadata,

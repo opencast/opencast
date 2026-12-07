@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.terminationstate.aws;
 
 import org.opencastproject.job.api.Job;
@@ -35,16 +36,19 @@ import com.amazonaws.services.autoscaling.model.RecordLifecycleActionHeartbeatRe
 
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.quartz.JobBuilder;
 import org.quartz.JobDetail;
 import org.quartz.JobExecutionContext;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
+import org.quartz.TriggerKey;
 import org.quartz.impl.StdSchedulerFactory;
+import org.quartz.impl.matchers.GroupMatcher;
 
 import java.util.ArrayList;
 import java.util.Dictionary;
@@ -63,7 +67,7 @@ public class AutoScalingTerminationStateServiceTest {
 
   private Scheduler scheduler;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     serviceRegistry = EasyMock.createMock(ServiceRegistry.class);
     autoScaling = EasyMock.createMock(AmazonAutoScaling.class);
@@ -118,7 +122,7 @@ public class AutoScalingTerminationStateServiceTest {
     service.setLifecycleHook(lifecycleHook);
     service.setScheduler(scheduler);
 
-    JobDetail jobDetail = new JobDetail();
+    JobDetail jobDetail = JobBuilder.newJob(CheckTerminationState.class).build();
     jobDetail.getJobDataMap().put(AutoScalingTerminationStateService.SCHEDULE_JOB_PARAM_PARENT, service);
     EasyMock.expect(jobExecutionContext.getJobDetail()).andReturn(jobDetail).anyTimes();
     EasyMock.replay(jobExecutionContext);
@@ -131,34 +135,40 @@ public class AutoScalingTerminationStateServiceTest {
   }
 
   @Test
-  @Ignore // regularly fails. See https://github.com/opencast/opencast/issues/1111
+  @Disabled // regularly fails. See https://github.com/opencast/opencast/issues/1111
   public void testLifeCyclePolling() throws Exception {
     service.startPollingLifeCycleHook();
-    String[] trigger = scheduler.getTriggerNames(AutoScalingTerminationStateService.SCHEDULE_GROUP);
-    Assert.assertEquals(1, trigger.length);
-    Assert.assertEquals(AutoScalingTerminationStateService.SCHEDULE_LIFECYCLE_POLLING_TRIGGER, trigger[0]);
+    String[] trigger = getTriggerNames(AutoScalingTerminationStateService.SCHEDULE_GROUP);
+    Assertions.assertEquals(1, trigger.length);
+    Assertions.assertEquals(AutoScalingTerminationStateService.SCHEDULE_LIFECYCLE_POLLING_TRIGGER, trigger[0]);
     service.stopPollingLifeCycleHook();
 
     // change Lifecycle state
     service.setState(AutoScalingTerminationStateService.TerminationState.WAIT);
-    Assert.assertEquals(AutoScalingTerminationStateService.TerminationState.WAIT, service.getState());
-    trigger = scheduler.getTriggerNames(AutoScalingTerminationStateService.SCHEDULE_GROUP);
+    Assertions.assertEquals(AutoScalingTerminationStateService.TerminationState.WAIT, service.getState());
+    trigger = getTriggerNames(AutoScalingTerminationStateService.SCHEDULE_GROUP);
     // Run job explicitly rather than waiting for scheduler
     CheckTerminationState checkTermState = new CheckTerminationState();
     checkTermState.execute(jobExecutionContext);
-    Assert.assertEquals(1, trigger.length);
-    Assert.assertEquals(AutoScalingTerminationStateService.SCHEDULE_LIFECYCLE_HEARTBEAT_TRIGGER, trigger[0]);
+    Assertions.assertEquals(1, trigger.length);
+    Assertions.assertEquals(AutoScalingTerminationStateService.SCHEDULE_LIFECYCLE_HEARTBEAT_TRIGGER, trigger[0]);
 
     // complete running jobs
     nRunningJobs = 0L;
     // Run job explicitly rather than waiting for scheduler
     checkTermState.execute(jobExecutionContext);
-    trigger = scheduler.getTriggerNames(AutoScalingTerminationStateService.SCHEDULE_GROUP);
-    Assert.assertEquals(0, trigger.length);
-    Assert.assertEquals(AutoScalingTerminationStateService.TerminationState.READY, service.getState());
+    trigger = getTriggerNames(AutoScalingTerminationStateService.SCHEDULE_GROUP);
+    Assertions.assertEquals(0, trigger.length);
+    Assertions.assertEquals(AutoScalingTerminationStateService.TerminationState.READY, service.getState());
   }
 
-  @After
+  private String[] getTriggerNames(String group) throws SchedulerException {
+    return scheduler.getTriggerKeys(GroupMatcher.triggerGroupEquals(group)).stream()
+        .map(TriggerKey::getName)
+        .toArray(String[]::new);
+  }
+
+  @AfterEach
   public void tearDown() throws Exception {
     service.deactivate();
   }

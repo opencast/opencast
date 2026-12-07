@@ -21,11 +21,12 @@
 
 package org.opencastproject.workflow.conditionparser;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 public class WorkflowConditionInterpreterTest {
   @Test
@@ -111,5 +112,29 @@ public class WorkflowConditionInterpreterTest {
   @Test
   public void interpretDecimalEquality() {
     assertTrue(WorkflowConditionInterpreter.interpret("5.0 == 5"));
+  }
+
+  @Test
+  public void interpretLowerCaseAndFails() {
+    assertThrows(IllegalArgumentException.class, () ->
+        WorkflowConditionInterpreter.interpret("true and false"));
+  }
+
+  @Test
+  public void interpretLowerCaseOrFails() {
+    assertThrows(IllegalArgumentException.class, () ->
+        WorkflowConditionInterpreter.interpret("true or false"));
+  }
+
+  @Test
+  public void interpretLowerCaseNotFails() {
+    assertThrows(IllegalArgumentException.class, () ->
+        WorkflowConditionInterpreter.interpret("not true"));
+  }
+
+  @Test
+  public void interpretTrailingGarbageFails() {
+    assertThrows(IllegalArgumentException.class, () ->
+        WorkflowConditionInterpreter.interpret("true true"));
   }
 }

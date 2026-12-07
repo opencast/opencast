@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.external.endpoint;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -43,9 +44,9 @@ import com.google.gson.JsonObject;
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeConstants;
 import org.osgi.service.cm.ConfigurationException;
-import org.osgi.service.cm.ManagedService;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
 import org.slf4j.Logger;
@@ -53,7 +54,7 @@ import org.slf4j.LoggerFactory;
 
 import java.text.ParseException;
 import java.util.Date;
-import java.util.Dictionary;
+import java.util.Map;
 import java.util.Optional;
 
 import javax.servlet.http.HttpServletResponse;
@@ -69,7 +70,7 @@ import javax.ws.rs.core.Response;
             ApiMediaType.VERSION_1_3_0, ApiMediaType.VERSION_1_4_0, ApiMediaType.VERSION_1_5_0,
             ApiMediaType.VERSION_1_6_0, ApiMediaType.VERSION_1_7_0, ApiMediaType.VERSION_1_8_0,
             ApiMediaType.VERSION_1_9_0, ApiMediaType.VERSION_1_10_0, ApiMediaType.VERSION_1_11_0,
-            ApiMediaType.VERSION_1_12_0 })
+            ApiMediaType.VERSION_1_12_0, ApiMediaType.VERSION_1_13_0 })
 @RestService(
     name = "externalapisecurity",
     title = "External API Security Service",
@@ -78,15 +79,14 @@ import javax.ws.rs.core.Response;
 )
 @Component(
     immediate = true,
-    service = { SecurityEndpoint.class,ManagedService.class },
+    service = { SecurityEndpoint.class },
     property = {
         "service.description=External API - Security Endpoint",
-        "opencast.service.type=org.opencastproject.external.security",
-        "opencast.service.path=/api/security"
+        "opencast.service.type=org.opencastproject.external.security"
     }
 )
 @JaxrsResource
-public class SecurityEndpoint implements ManagedService {
+public class SecurityEndpoint {
 
   protected static final String URL_SIGNING_EXPIRES_DURATION_SECONDS_KEY = "url.signing.expires.seconds";
 
@@ -107,14 +107,9 @@ public class SecurityEndpoint implements ManagedService {
     this.urlSigningService = urlSigningService;
   }
 
-  /** OSGi activation method */
   @Activate
-  void activate() {
-    log.info("Activating External API - Security Endpoint");
-  }
-
-  @Override
-  public void updated(Dictionary<String, ?> properties) throws ConfigurationException {
+  @Modified
+  void updated(Map<String, Object> properties) throws ConfigurationException {
     if (properties == null) {
       log.info("No configuration available, using defaults");
       return;
@@ -162,7 +157,7 @@ public class SecurityEndpoint implements ManagedService {
     if (isNotBlank(validUntilUtc)) {
       try {
         validUntil = new DateTime(fromUTC(validUntilUtc));
-      } catch (IllegalStateException | ParseException e) {
+      } catch (IllegalArgumentException | IllegalStateException | ParseException e) {
         return R.badRequest("Query parameter 'valid-until' is not a valid ISO-8601 date string");
       }
     } else {

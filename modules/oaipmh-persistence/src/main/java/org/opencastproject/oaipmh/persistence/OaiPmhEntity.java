@@ -18,12 +18,13 @@
  * the License.
  *
  */
+
 package org.opencastproject.oaipmh.persistence;
 
 import org.opencastproject.mediapackage.Attachment;
 import org.opencastproject.mediapackage.Catalog;
 
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -111,7 +112,7 @@ public class OaiPmhEntity {
 
   /**
    * Returns media package id.
-   * 
+   *
    * @return media package id
    */
   public String getMediaPackageId() {
@@ -120,7 +121,7 @@ public class OaiPmhEntity {
 
   /**
    * Sets media package id. Id length limit is 128 charachters.
-   * 
+   *
    * @param mediaPackageId
    */
   public void setMediaPackageId(String mediaPackageId) {
@@ -153,7 +154,7 @@ public class OaiPmhEntity {
 
   /**
    * Sets the deletion flag
-   * 
+   *
    * @param deleted
    *          the deletion flag
    */
@@ -171,7 +172,7 @@ public class OaiPmhEntity {
 
   /**
    * Sets the series identifier
-   * 
+   *
    * @param series
    *          the series identifier
    */
@@ -189,7 +190,7 @@ public class OaiPmhEntity {
 
   /**
    * Returns serialized media package.
-   * 
+   *
    * @return serialized media package
    */
   public String getMediaPackageXML() {
@@ -198,7 +199,7 @@ public class OaiPmhEntity {
 
   /**
    * Sets serialized media package
-   * 
+   *
    * @param mediaPackageXML
    */
   public void setMediaPackageXML(String mediaPackageXML) {
@@ -215,7 +216,7 @@ public class OaiPmhEntity {
 
   /**
    * Sets the repository id
-   * 
+   *
    * @param repositoryId
    */
   public void setRepositoryId(String repositoryId) {
@@ -247,7 +248,7 @@ public class OaiPmhEntity {
     // as we do not expect to many media package elements per media package, we can filter them in java
     List<OaiPmhElementEntity> filteredElements = new ArrayList<>();
     for (OaiPmhElementEntity element : mediaPackageElements) {
-      if (StringUtils.equals(elementType, element.getElementType())) {
+      if (Strings.CS.equals(elementType, element.getElementType())) {
         filteredElements.add(element);
       }
     }

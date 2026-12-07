@@ -21,6 +21,8 @@
 
 package org.opencastproject.security.api;
 
+import java.util.Comparator;
+
 /**
  * Represent a role in Opencast
  */
@@ -50,6 +52,13 @@ public interface Role {
   }
 
   /**
+   * Orders roles by name, ignoring case, so that e.g. "anna" is listed between "Anna" and "Leon". Names that only
+   * differ in case are ordered by their case, to keep the order stable.
+   */
+  Comparator<Role> BY_NAME = Comparator.comparing(Role::getName, String.CASE_INSENSITIVE_ORDER)
+      .thenComparing(Role::getName);
+
+  /**
    * Gets the role name
    *
    * @return the role name
@@ -72,7 +81,7 @@ public interface Role {
 
   /**
    * Returns the role's {@link Type}
-   * 
+   *
    * @return the type
    */
   Type getType();
