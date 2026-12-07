@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatisticssecret.endpoint;
 
 import org.opencastproject.basicstatisticssecret.api.BasicStatisticsSecretService;

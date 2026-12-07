@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatisticssecret.api;
 
 import java.time.Instant;
