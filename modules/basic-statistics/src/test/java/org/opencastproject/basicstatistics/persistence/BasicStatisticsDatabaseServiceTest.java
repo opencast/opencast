@@ -21,8 +21,8 @@
 
 package org.opencastproject.basicstatistics.persistence;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assume.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseServiceImpl.PERSISTENCE_UNIT;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
 import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
@@ -33,9 +33,9 @@ import org.opencastproject.basicstatistics.RawEvent;
 import org.opencastproject.basicstatistics.StatisticsVersion;
 import org.opencastproject.util.requests.SortCriterion;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -61,7 +61,7 @@ public class BasicStatisticsDatabaseServiceTest {
   private EntityManagerFactory emf;
   private BasicStatisticsDatabaseServiceImpl service;
 
-  @Before
+  @BeforeEach
   public void setUp() {
     emf = newEntityManagerFactory(PERSISTENCE_UNIT);
     service = new BasicStatisticsDatabaseServiceImpl();
@@ -70,7 +70,7 @@ public class BasicStatisticsDatabaseServiceTest {
     service.activate(null);
   }
 
-  @After
+  @AfterEach
   public void tearDown() {
     emf.close();
   }
@@ -158,9 +158,9 @@ public class BasicStatisticsDatabaseServiceTest {
     // in that time zone, see the argLine in the pom.xml, as H2 does not notice a change of the default time zone.
     Instant first = Instant.parse("2026-10-25T00:30:00Z");
     Instant second = Instant.parse("2026-10-25T01:30:00Z");
-    assumeTrue("The JVM must run in a time zone like Europe/Berlin for this test, e.g. -Duser.timezone",
-        LocalDateTime.ofInstant(first, ZoneId.systemDefault()).equals(
-            LocalDateTime.ofInstant(second, ZoneId.systemDefault())));
+    assumeTrue(LocalDateTime.ofInstant(first, ZoneId.systemDefault()).equals(
+            LocalDateTime.ofInstant(second, ZoneId.systemDefault())),
+        "The JVM must run in a time zone like Europe/Berlin for this test, e.g. -Duser.timezone");
     List<Instant> timestamps = List.of(
         Instant.parse("2025-01-01T00:00:00Z"),
         Instant.parse("2026-06-01T11:59:59.999Z"),
@@ -212,7 +212,7 @@ public class BasicStatisticsDatabaseServiceTest {
         pool.shutdown();
       }
 
-      assertEquals("run " + run, List.of("1:v1"), versions());
+      assertEquals(List.of("1:v1"), versions(), "run " + run);
     }
   }
 

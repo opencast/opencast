@@ -21,15 +21,15 @@
 
 package org.opencastproject.basicstatistics;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 public class EventPayloadTest {
 
@@ -76,8 +76,8 @@ public class EventPayloadTest {
   public void testPayloadIsRequiredIfEventHasOne() {
     for (EventType type : EventType.values()) {
       if (type.getPayloadType().isPresent()) {
-        assertThrows(type.getApiName(), IllegalArgumentException.class, () -> RawEvent.parsePayload(type, null));
-        assertThrows(type.getApiName(), IllegalArgumentException.class, () -> parse(type, "{}"));
+        assertThrows(IllegalArgumentException.class, () -> RawEvent.parsePayload(type, null), type.getApiName());
+        assertThrows(IllegalArgumentException.class, () -> parse(type, "{}"), type.getApiName());
       }
     }
   }
@@ -85,8 +85,8 @@ public class EventPayloadTest {
   @Test
   public void testPayloadMustBeAnObject() {
     for (String notAnObject : new String[]{"[]", "[1]", "\"x\"", "5", "true"}) {
-      assertThrows(notAnObject, IllegalArgumentException.class,
-          () -> parse(EventType.VIDEO_SEEK, notAnObject));
+      assertThrows(IllegalArgumentException.class,
+          () -> parse(EventType.VIDEO_SEEK, notAnObject), notAnObject);
     }
   }
 

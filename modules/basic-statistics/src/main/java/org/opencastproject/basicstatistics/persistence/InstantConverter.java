@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatistics.persistence;
 
 import java.time.Instant;

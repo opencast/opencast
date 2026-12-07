@@ -18,6 +18,7 @@
  * the License.
  *
  */
+
 package org.opencastproject.basicstatistics.endpoint;
 
 public class TrustedEventDto extends ClientEventDto {

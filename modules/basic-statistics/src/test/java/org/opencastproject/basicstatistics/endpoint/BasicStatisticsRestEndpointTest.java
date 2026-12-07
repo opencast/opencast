@@ -21,9 +21,9 @@
 
 package org.opencastproject.basicstatistics.endpoint;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.basicstatistics.BasicStatisticsService;
 import org.opencastproject.basicstatistics.EventType;
@@ -35,8 +35,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.net.InetAddress;
@@ -62,7 +62,7 @@ public class BasicStatisticsRestEndpointTest {
   private final List<InetAddress> hashedIps = new ArrayList<>();
   private final List<String> hashedUserAgents = new ArrayList<>();
 
-  @Before
+  @BeforeEach
   public void setUp() {
     stored.clear();
     hashedIps.clear();
@@ -192,8 +192,8 @@ public class BasicStatisticsRestEndpointTest {
 
   private static void assertRejected(Map<Integer, String> rejected, int index, String messagePart) {
     String message = rejected.get(index);
-    assertTrue("event " + index + " should be rejected, rejected were " + rejected, message != null);
-    assertTrue("'" + message + "' should contain '" + messagePart + "'", message.contains(messagePart));
+    assertTrue(message != null, "event " + index + " should be rejected, rejected were " + rejected);
+    assertTrue(message.contains(messagePart), "'" + message + "' should contain '" + messagePart + "'");
   }
 
   @Test
@@ -348,7 +348,7 @@ public class BasicStatisticsRestEndpointTest {
   public void testClientPushRejectsRequestWithoutValidClientIp() {
     for (String remoteAddr : new String[]{"example.org", "not an ip", "127.1"}) {
       Response response = endpoint(body(event())).clientPush(request(null, remoteAddr, "client-ua"));
-      assertEquals(remoteAddr, 400, response.getStatus());
+      assertEquals(400, response.getStatus(), remoteAddr);
     }
     assertTrue(stored.isEmpty());
   }
@@ -370,15 +370,15 @@ public class BasicStatisticsRestEndpointTest {
 
     for (String requestBody : withoutEvents) {
       Response client = rawClientPush(requestBody);
-      assertEquals("clientPush: " + requestBody, 400, client.getStatus());
+      assertEquals(400, client.getStatus(), "clientPush: " + requestBody);
       assertTrue(client.getEntity().toString().contains("'events' array"));
       Response trusted = rawTrustedPush(requestBody);
-      assertEquals("trustedPush: " + requestBody, 400, trusted.getStatus());
+      assertEquals(400, trusted.getStatus(), "trustedPush: " + requestBody);
       assertTrue(trusted.getEntity().toString().contains("'events' array"));
     }
     for (String requestBody : malformed) {
-      assertEquals("clientPush: " + requestBody, 400, rawClientPush(requestBody).getStatus());
-      assertEquals("trustedPush: " + requestBody, 400, rawTrustedPush(requestBody).getStatus());
+      assertEquals(400, rawClientPush(requestBody).getStatus(), "clientPush: " + requestBody);
+      assertEquals(400, rawTrustedPush(requestBody).getStatus(), "trustedPush: " + requestBody);
     }
     assertTrue(stored.isEmpty());
   }

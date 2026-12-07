@@ -21,8 +21,8 @@
 
 package org.opencastproject.basicstatistics;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import org.opencastproject.basicstatisticssecret.api.BasicStatisticsSecretService;
 import org.opencastproject.security.api.DefaultOrganization;
@@ -30,8 +30,9 @@ import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.SecurityService;
 
 import org.easymock.EasyMock;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
@@ -63,7 +64,7 @@ public class BasicStatisticsServiceTest {
   private BasicStatisticsService service;
   private InetAddress ip;
 
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     service = new BasicStatisticsService();
     ip = InetAddress.getByAddress(new byte[]{1, 2, 3, 4});
@@ -108,7 +109,8 @@ public class BasicStatisticsServiceTest {
   }
 
   /** The file server must not have to wait for the secret service, which can be slow or not reachable */
-  @Test(timeout = 10000)
+  @Test
+  @Timeout(10)
   public void testFileFetchedDoesNotWaitForSecretService() throws Exception {
     CountDownLatch release = new CountDownLatch(1);
     BasicStatisticsSecretService secrets = EasyMock.createNiceMock(BasicStatisticsSecretService.class);

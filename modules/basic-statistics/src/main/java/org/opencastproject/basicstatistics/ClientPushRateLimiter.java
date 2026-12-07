@@ -103,7 +103,7 @@ public class ClientPushRateLimiter {
   }
 
   /** What one client sent in the current minute and the current hour */
-  private class Usage {
+  private final class Usage {
     private long minuteStart;
     private long minuteBytes;
     private long hourStart;
