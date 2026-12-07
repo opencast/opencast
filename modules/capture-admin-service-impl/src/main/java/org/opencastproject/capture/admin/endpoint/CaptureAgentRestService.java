@@ -24,6 +24,7 @@ import static java.util.Optional.empty;
 
 import org.opencastproject.capture.admin.api.AgentState;
 import org.opencastproject.capture.admin.api.CaptureAgentStateService;
+import org.opencastproject.scheduler.api.RecordingState;
 import org.opencastproject.scheduler.api.SchedulerException;
 import org.opencastproject.scheduler.api.SchedulerService;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
@@ -324,8 +325,9 @@ public class CaptureAgentRestService {
     Map<String, Object> deserialized = gson.fromJson(stateJson, gsonMapType);
     String state = (String) deserialized.get("state");
 
-    if (state == null || state.isBlank()) {
-      return Response.serverError().status(Response.Status.BAD_REQUEST).build();
+    if (state == null || state.isBlank() || !RecordingState.KNOWN_STATES.contains(state)) {
+      return Response.serverError().status(Response.Status.BAD_REQUEST)
+          .entity("State is invalid").build();
     }
 
     try {
