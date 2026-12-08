@@ -111,7 +111,6 @@ public class AssetManagerMigrateCatalog {
       do {
         List<Snapshot> snapshots = db.getSnapshotsForIndexRebuild(offset, PAGE_SIZE);
         offset += PAGE_SIZE;
-        int n = 20;
 
         final Map<String, List<Snapshot>> byOrg = snapshots.stream()
             .collect(Collectors.groupingBy(Snapshot::getOrganizationId));
@@ -135,7 +134,7 @@ public class AssetManagerMigrateCatalog {
                       DublinCoreUtil.loadEpisodeDublinCore(workspace, mediapackage);
 
                   if (episodeCatalog.isPresent()) {
-                    db.setDublinCoreXml(RuntimeTypes.convert(snapshot.getVersion()),
+                    db.setEpisodeXml(RuntimeTypes.convert(snapshot.getVersion()),
                         mediapackage.getIdentifier().toString(), episodeCatalog.get().toXmlString());
                     rewritten++;
                   } else {
@@ -149,12 +148,13 @@ public class AssetManagerMigrateCatalog {
 
                 logPopulateProgress(total, current);
               } catch (Throwable t) {
-                logger.error("Unable to populate snapshot {} with episode catalogs, skipping.",
-                    snapshot.getMediaPackage().getIdentifier().toString());
+                logger.error("Unable to populate snapshot {} with episode catalogs, skipping: {}",
+                    snapshot.getMediaPackage().getIdentifier().toString(), t.getMessage());
+                errors++;
               }
             }
           } catch (Throwable t) {
-            logger.error("Error updating populating snapshot catalogs for organization {}.", originalOrg, t);
+            logger.error("Error updating populating snapshot catalogs for organization {}.", orgId, t);
             throw new AssetManagerException("Could update missing catalogs", t);
           } finally {
             securityService.setOrganization(defaultOrg);

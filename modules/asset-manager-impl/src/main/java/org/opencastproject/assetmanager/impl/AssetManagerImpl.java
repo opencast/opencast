@@ -1440,7 +1440,12 @@ public class AssetManagerImpl extends AbstractIndexProducer implements AssetMana
     DublinCoreCatalog episodeCatalog = null;
 
     for (Catalog catalog : mp.getCatalogs(MediaPackageElements.EPISODE)) {
-      episodeCatalog = DublinCoreUtil.loadDublinCore(workspace, catalog);
+      try {
+        episodeCatalog = DublinCoreUtil.loadDublinCore(workspace, catalog);
+      } catch (RuntimeException e) {
+        logger.error("Can't find episode xml file {} for mediapackage {}", catalog.getURI().toString(), mpId);
+        episodeCatalog = null;
+      }
     }
 
     // rewrite URIs for archival

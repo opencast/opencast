@@ -252,11 +252,11 @@ public class Database {
     });
   }
 
-  public void setDublinCoreXml(final VersionImpl version, final String mpId, final String dublinCoreXml) {
+  public void setEpisodeXml(final VersionImpl version, final String mpId, final String episodeXml) {
     db.execTx(em -> {
       namedQuery.update(
         "Snapshot.updateEpisodeXmlByVersionAndMpId",
-        Pair.of("episodeXml", dublinCoreXml),
+        Pair.of("episodeXml", episodeXml),
         Pair.of("version", version.value()),
         Pair.of("mediaPackageId", mpId)
       ).apply(em);
