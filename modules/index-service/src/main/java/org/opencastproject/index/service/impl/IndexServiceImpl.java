@@ -1041,6 +1041,13 @@ public class IndexServiceImpl implements IndexService {
         if (caProperties.containsKey(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT)) {
           String stream = sourceMetadata.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION);
           if (null != stream) {
+            if (stream.isBlank()) {
+              throw new IllegalArgumentException("Stream configuration key is present but blank");
+            // This key is returned by the core as a list of options, make sure we get only *one* back
+            } else if (stream.contains(",")) {
+              throw new IllegalArgumentException("Stream configuration key contains multiple values");
+            }
+
             caProperties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION, stream);
           } else {
             caProperties.put(CaptureParameters.CAPTURE_STREAM_CONFIGURATION,
@@ -1051,6 +1058,13 @@ public class IndexServiceImpl implements IndexService {
         if (caProperties.containsKey(CaptureParameters.CAPTURE_PTZ_POSITIONS_DEFAULT)) {
           String position = sourceMetadata.getProperty(CaptureParameters.CAPTURE_PTZ_POSITIONS);
           if (null != position) {
+            if (position.isBlank()) {
+              throw new IllegalArgumentException("PTZ position key is present but blank");
+              // This key is returned by the core as a list of options, make sure we get only *one* back
+            } else if (position.contains(",")) {
+              throw new IllegalArgumentException("PTZ position key contains multiple values");
+            }
+
             caProperties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS, position);
           } else {
             caProperties.put(CaptureParameters.CAPTURE_PTZ_POSITIONS,
@@ -1061,6 +1075,12 @@ public class IndexServiceImpl implements IndexService {
         if (caProperties.containsKey(CaptureParameters.CAPTURE_CONTENT_CONFIG_DEFAULT)) {
           String content = sourceMetadata.getProperty(CaptureParameters.CAPTURE_CONTENT_CONFIG);
           if (null != content) {
+            if (content.isBlank()) {
+              throw new IllegalArgumentException("Content configuration key is present but blank");
+            } else if (content.contains(",")) {
+              throw new IllegalArgumentException("Content configuration key contains multiple values");
+            }
+
             caProperties.put(CaptureParameters.CAPTURE_CONTENT_CONFIG, content);
 
             // If there is a content configuration specified, we override the user's input and select *all* inputs.
