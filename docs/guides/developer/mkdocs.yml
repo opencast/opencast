@@ -74,9 +74,15 @@ nav:
    - Admin-UI: 'architecture/admin-ui.md'
    - Asset manager: 'architecture/asset-manager.md'
    - Capture agent:
-      - Introduction: 'architecture/capture-agent/1x/capture-agent.md'
-      - Input: 'architecture/capture-agent/1x/capture-agent-input.md'
-      - Test Cases for Capture Agents: 'architecture/1x/capture-agent/testcases.md'
+      - Introduction: 'architecture/capture-agent/capture-agent.md'
+      - CA API 2:
+         - CA API 2.x: 'architecture/capture-agent/2x/capture-agent.md'
+         - CA API 2.x Agent Configuration Details: 'architecture/capture-agent/2x/capture-agent-configuration.md'
+         - Test Cases for 2.x Capture Agents: 'architecture/capture-agent/2x/testcases.md'
+      - CA API 1:
+         - CA API 1.x: 'architecture/capture-agent/1x/capture-agent.md'
+         - Defining Inputs: 'architecture/capture-agent/1x/capture-agent-input.md'
+         - Test Cases for 1.x Capture Agents: 'architecture/capture-agent/1x/testcases.md'
    - External API:
       - Introduction: 'architecture/api/index.md'
       - Usage: 'architecture/api/usage.md'

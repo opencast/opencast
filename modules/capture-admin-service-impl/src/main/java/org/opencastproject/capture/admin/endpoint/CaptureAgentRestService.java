@@ -360,7 +360,7 @@ public class CaptureAgentRestService {
       description = "Returns a calendar in JSON format, optionally filtering by date and/or agent.",
       returnDescription = "Calendar for events in JSON format",
       restParameters = {
-          @RestParameter(name = "captureAgentId", description = "Filter events by capture agent", isRequired = false,
+          @RestParameter(name = "agentId", description = "Filter events by capture agent", isRequired = false,
               type = RestParameter.Type.STRING),
           @RestParameter(name = "cutoff", description = "A cutoff date in UNIX milliseconds to limit the number of "
               + "events returned in the calendar.", isRequired = false, type = RestParameter.Type.INTEGER),
@@ -374,14 +374,14 @@ public class CaptureAgentRestService {
       }
   )
   public Response getAgentCalendar(
-      @QueryParam("captureAgentId") String captureAgentId,
+      @QueryParam("agentId") String agentId,
       @QueryParam("cutoff") Long cutoff,
       @QueryParam("timestamp") Boolean timestamp,
       @Context HttpServletRequest request) {
     try {
       var endDate = Optional.ofNullable(cutoff)
           .map(Date::new);
-      var agent = Optional.ofNullable(captureAgentId)
+      var agent = Optional.ofNullable(agentId)
           .map(String::trim)
           .filter(id -> !id.isEmpty());
       timestamp = !Objects.isNull(timestamp) && timestamp;
@@ -412,7 +412,7 @@ public class CaptureAgentRestService {
       return response.build();
     } catch (Exception e) {
       throw new WebApplicationException(
-          String.format("Unable to get calendar for capture agent %s", captureAgentId),
+          String.format("Unable to get calendar for capture agent %s", agentId),
           e, Response.Status.INTERNAL_SERVER_ERROR);
     }
   }
