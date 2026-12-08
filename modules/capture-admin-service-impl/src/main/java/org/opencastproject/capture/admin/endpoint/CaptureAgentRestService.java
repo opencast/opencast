@@ -57,6 +57,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -115,12 +116,21 @@ public class CaptureAgentRestService {
   private SchedulerService schedulerService;
   private ServiceRegistry serviceRegistry;
 
-  private final Gson gson = new Gson();
-  private final Gson gsonCustom = new GsonBuilder()
+  private final Gson gson = new GsonBuilder()
+      .registerTypeAdapter(
+          Date.class,
+          (JsonSerializer<Date>) (date, type, jsonSerializationContext) ->
+              new JsonPrimitive(DateTimeFormatter.ISO_INSTANT.format(date.toInstant())))
+      .create();
+  private final Gson gsonTimestamp = new GsonBuilder()
       .registerTypeAdapter(
           Date.class,
           (JsonSerializer<Date>) (date, type, jsonSerializationContext) -> new JsonPrimitive(date.getTime()))
-      .registerTypeAdapter(Properties.class, new ListPropertiesAdapter())
+      .create();
+  private final Gson gsonProperties = new GsonBuilder()
+      .registerTypeAdapter(
+          Date.class,
+          (JsonSerializer<Date>) (date, type, jsonSerializationContext) -> new JsonPrimitive(date.getTime()))
       .create();
   private final TypeToken<Map<String, Object>> gsonMapType = new TypeToken<>() { };
 
@@ -230,7 +240,7 @@ public class CaptureAgentRestService {
         logger.debug("'{}''s configuration has not been updated because nothing has been changed", name);
       }
 
-      return Response.ok(gsonCustom.toJson(p)).type(MediaType.APPLICATION_JSON).build();
+      return Response.ok(gsonProperties.toJson(p)).type(MediaType.APPLICATION_JSON).build();
     } catch (IllegalArgumentException e) {
       // This happens when you register an agent which supports neither local capture, nor streaming.
       // See AgentImpl's set2xAgentConfiguration method for details and reasoning
@@ -259,8 +269,7 @@ public class CaptureAgentRestService {
 
     try {
       Properties props = captureAgentStateService.getAgentConfiguration(name);
-      String serialized = gsonCustom.toJson(props);
-      return Response.ok(serialized).type(MediaType.APPLICATION_JSON).build();
+      return Response.ok(gsonProperties.toJson(props)).type(MediaType.APPLICATION_JSON).build();
     } catch (NotFoundException e) {
       return Response.status(Response.Status.NOT_FOUND).entity("Agent not found").build();
     }
@@ -396,7 +405,7 @@ public class CaptureAgentRestService {
         ));
       }
 
-      final Response.ResponseBuilder response = Response.ok((timestamp ? gsonCustom : gson).toJson(result));
+      final Response.ResponseBuilder response = Response.ok((timestamp ? gsonTimestamp : gson).toJson(result));
       if (StringUtils.isNotBlank(lastModified)) {
         response.header(HttpHeaders.ETAG, lastModified);
       }
