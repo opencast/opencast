@@ -24,9 +24,9 @@ package org.opencastproject.publication.youtube.remote.endpoint;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.JobImpl;
@@ -37,8 +37,8 @@ import org.opencastproject.util.NotFoundException;
 
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.ws.rs.core.Response;
 
@@ -52,7 +52,7 @@ public class YouTubePlaylistRestServiceTest {
   private YouTubePublicationService service;
   private ServiceRegistry serviceRegistry;
 
-  @Before
+  @BeforeEach
   public void before() {
     service = createMock(YouTubePublicationService.class);
     serviceRegistry = createMock(ServiceRegistry.class);
