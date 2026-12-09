@@ -1,0 +1,26 @@
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:sec="http://www.springframework.org/schema/security"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                           http://www.springframework.org/schema/beans/spring-beans.xsd
+                           http://www.springframework.org/schema/security
+                           http://www.springframework.org/schema/security/spring-security-3.1.xsd">
+
+  <!-- Minimal security configuration using the same namespace setup as etc/security/mh_default_org.xml -->
+  <sec:http pattern="/favicon.ico" security="none" />
+
+  <sec:http create-session="ifRequired" servlet-api-provision="true" realm="Opencast">
+    <sec:intercept-url pattern="/**" access="ROLE_USER" />
+    <sec:form-login />
+    <sec:http-basic />
+  </sec:http>
+
+  <sec:authentication-manager>
+    <sec:authentication-provider>
+      <sec:user-service>
+        <sec:user name="user" password="password" authorities="ROLE_USER" />
+      </sec:user-service>
+    </sec:authentication-provider>
+  </sec:authentication-manager>
+
+</beans>
