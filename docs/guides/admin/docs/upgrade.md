@@ -21,6 +21,12 @@ Opencast 22.
   the results using `limit` and `offset`. The response contains no total count, so a client can only tell that more
   results exist if it receives exactly as many results as it asked for. Clients which request API version 1.12.0 or
   older keep the previous behavior.
+- Opencast now uses Apache HttpClient 5 instead of the end-of-life HttpClient 4 for all internal HTTP communication.
+  Requests between nodes share a connection pool whose size can be configured with the new options
+  `org.opencastproject.security.http.max.connections.per.route` and `org.opencastproject.security.http.max.connections`
+  in `etc/custom.properties`. The digest nonce retry options `org.opencastproject.security.digest.nonce.*` keep their
+  meaning but now trigger on a stale nonce reported by the server. External plugins using the `TrustedHttpClient`
+  service must be migrated to the HttpClient 5 API (`ClassicHttpRequest`, `ClassicHttpResponse`, `getCode()`).
 
 ### New and Changed Options
 
