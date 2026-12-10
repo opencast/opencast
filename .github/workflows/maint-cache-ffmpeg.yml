@@ -41,7 +41,11 @@ jobs:
               | select(.name | contains("linux"))
               | select(.name | contains("shared") | not)
             ]
-            | sort_by(.name | [scan("[0-9]+") | tonumber])
+            | sort_by(
+                .name
+                | capture("^ffmpeg-n(?<major>[0-9]+)[.](?<minor>[0-9]+)([.](?<patch>[0-9]+))?(-(?<count>[0-9]+)-g)?")
+                | [.major, .minor, .patch // "0", .count // "0"]
+                | map(tonumber))
             | reverse
             | .[0].browser_download_url' | tee download.url
 
