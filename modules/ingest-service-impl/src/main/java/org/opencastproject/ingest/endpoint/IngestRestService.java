@@ -166,6 +166,16 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
   /** The http request parameter used to provide the workflow definition id */
   protected static final String WORKFLOW_DEFINITION_ID_PARAM = "workflowDefinitionId";
 
+  /** Description of the ACL parameter of the multipart ingest endpoints */
+  private static final String ACL_PARAM_DESCRIPTION = "Access control list of the episode in one of these formats: "
+      + "Opencast JSON like {\"acl\":{\"ace\":[{\"role\":\"ROLE_USER\",\"action\":\"read\",\"allow\":true}]}}"
+      + " (allow is optional and defaults to true), or "
+      + "Opencast XML with the root element acl in the namespace http://org.opencastproject.security containing ace "
+      + "elements with role, action and allow. "
+      + "Send {\"acl\":{\"ace\":[]}} for an intentionally empty ACL. An empty field is ignored, like all other "
+      + "fields. XACML and the bare JSON array used by the External API are not accepted. Invalid ACLs, including "
+      + "those with unknown keys or elements, are rejected with 400 Bad Request.";
+
   /** The default workflow definition */
   private String defaultWorkflowDefinitionId = null;
 
@@ -860,7 +870,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
               name = "seriesDCCatalogUri", type = RestParameter.Type.STRING),
           @RestParameter(description = "Series DublinCore Catalog", isRequired = false, name = "seriesDCCatalog",
               type = RestParameter.Type.STRING),
-          @RestParameter(description = "Access control list in XACML or JSON form", isRequired = false, name = "acl",
+          @RestParameter(description = ACL_PARAM_DESCRIPTION, isRequired = false, name = "acl",
               type = RestParameter.Type.STRING),
           @RestParameter(description = "Tag of the next media file", isRequired = false, name = "tag",
               type = RestParameter.Type.STRING),
@@ -980,7 +990,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
               name = "seriesDCCatalogUri", type = RestParameter.Type.STRING),
           @RestParameter(description = "Series DublinCore Catalog", isRequired = false, name = "seriesDCCatalog",
               type = RestParameter.Type.STRING),
-          @RestParameter(description = "Access control list in XACML or JSON form", isRequired = false, name = "acl",
+          @RestParameter(description = ACL_PARAM_DESCRIPTION, isRequired = false, name = "acl",
               type = RestParameter.Type.STRING),
           @RestParameter(description = "Tag of the next media file", isRequired = false, name = "tag",
               type = RestParameter.Type.STRING),
@@ -1015,6 +1025,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
       // The identifier the request asks for. The media package keeps the one it has been created with until it is
       // ingested, since that is where its elements are stored.
       String requestedId = null;
+      AccessControlList episodeAcl = null;
       if (ServletFileUpload.isMultipartContent(request)) {
         for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
           FileItemStream item = iter.next();
@@ -1113,26 +1124,17 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
                 return badRequest("Could not parse XML Dublin Core catalog", e);
               }
 
-              // Add ACL in JSON, XML or XACML format
+              // ACL in JSON or XML format. Stored as XACML after all fields are read since the XACML refers to the
+              // final media package identifier.
             } else if ("acl".equals(fieldName)) {
-              InputStream inputStream = new ByteArrayInputStream(value.getBytes(StandardCharsets.UTF_8));
-              AccessControlList acl;
-              try {
-                acl = AccessControlParser.parseAcl(inputStream);
-                // The policy names the media package it belongs to
-                MediaPackage named = mp;
-                if (requestedId != null) {
-                  named = (MediaPackage) mp.clone();
-                  named.setIdentifier(new IdImpl(requestedId));
-                }
-                inputStream = new ByteArrayInputStream(
-                    XACMLUtils.getXacml(named, acl).getBytes(StandardCharsets.UTF_8));
-              } catch (AccessControlParsingException e) {
-                // Couldn't parse this → already XACML. Why again are we using three different formats?
-                logger.debug("Unable to parse ACL, guessing that this is already XACML");
-                inputStream.reset();
+              if (episodeAcl != null) {
+                return badRequest("Only one ACL may be specified", null);
               }
-              ingestService.addAttachment(inputStream, "episode-security.xml", XACML_POLICY_EPISODE, mp);
+              try {
+                episodeAcl = AccessControlParser.parseAclStrict(value);
+              } catch (AccessControlParsingException e) {
+                return badRequest("Could not parse ACL: " + e.getMessage(), e);
+              }
 
               /* Add media files by URL */
             } else if ("mediaUri".equals(fieldName)) {
@@ -1190,6 +1192,19 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
           /* Check if we have metadata for the episode */
         } else if (episodeDCCatalogNumber == 0) {
           return badRequest("Rejected ingest without episode metadata. At least provide a title.", null);
+        }
+
+        if (episodeAcl != null) {
+          // The policy names the media package it belongs to, which is ingested with the requested identifier
+          MediaPackage named = mp;
+          if (requestedId != null) {
+            named = (MediaPackage) mp.clone();
+            named.setIdentifier(new IdImpl(requestedId));
+          }
+          String xacml = XACMLUtils.getXacml(named, episodeAcl);
+          try (InputStream in = new ByteArrayInputStream(xacml.getBytes(StandardCharsets.UTF_8))) {
+            ingestService.addAttachment(in, "episode-security.xml", XACML_POLICY_EPISODE, mp);
+          }
         }
 
         WorkflowInstance workflow = ingestService.ingestWithIdentifier(mp, requestedId, wdID,
@@ -1804,6 +1819,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
   private Response badRequest(final String message, final Exception e) {
     logger.debug(message, e == null && logger.isDebugEnabled() ? new IngestException(message) : e);
     return Response.status(Status.BAD_REQUEST)
+        .type(MediaType.TEXT_PLAIN_TYPE)
         .entity(message)
         .build();
   }
