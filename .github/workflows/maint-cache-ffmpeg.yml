@@ -32,14 +32,23 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >
-          gh api
-          https://api.github.com/repos/BtbN/FFmpeg-Builds/releases
-          | jq -r '
+          RELEASE: ${{ matrix.release }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          releases=https://api.github.com/repos/BtbN/FFmpeg-Builds/releases
+          if [ "${RELEASE}" = latest ]; then
+            gh api "${releases}/tags/latest"
+          else
+            # The list also holds old monthly builds. Use the newest one only.
+            gh api "${releases}?per_page=100" | jq '
+              map(select(.tag_name | startswith("autobuild-")))
+              | max_by(.published_at) // error("No autobuild release found")'
+          fi > release.json
+          jq -r --arg arch "${ARCH}" '
             [
-              .[] | select(.tag_name | contains("${{ matrix.release }}")).assets[]
-              | select(.name | contains("${{ matrix.arch }}-gpl-"))
-              | select(.name | contains("linux"))
+              .assets[]
+              | select(.name | contains($arch + "-gpl-"))
               | select(.name | contains("shared") | not)
             ]
             | sort_by(
@@ -48,7 +57,7 @@ jobs:
                 | [.major, .minor, .patch // "0", .count // "0"]
                 | map(tonumber))
             | last.browser_download_url // error("No matching FFmpeg build found")
-            ' | tee download.url
+            ' release.json | tee download.url
 
       - name: Download FFmpeg
         run: |
