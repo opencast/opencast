@@ -41,7 +41,7 @@ jobs:
               | select(.name | contains("linux"))
               | select(.name | contains("shared") | not)
             ]
-            | sort_by(.name)
+            | sort_by(.name | [scan("[0-9]+") | tonumber])
             | reverse
             | .[0].browser_download_url' | tee download.url
 
