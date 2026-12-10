@@ -217,10 +217,9 @@ public class AbstractScannerTest {
   }
 
   @Test
-  public void shutdownExpectsShutdownOfQuartz() throws SchedulerException {
+  public void shutdownExpectsJobRemovedFromQuartz() throws SchedulerException {
     mockQuartz = EasyMock.createMock(Scheduler.class);
-    mockQuartz.shutdown();
-    EasyMock.expectLastCall();
+    EasyMock.expect(mockQuartz.deleteJob(jobName, jobGroup)).andReturn(true);
     EasyMock.replay(mockQuartz);
     abstractScanner.setQuartz(mockQuartz);
     abstractScanner.shutdown();
@@ -229,8 +228,8 @@ public class AbstractScannerTest {
   @Test
   public void shutdownInputSchedulerExceptionExpectsNoExceptionThrown() throws SchedulerException {
     mockQuartz = EasyMock.createMock(Scheduler.class);
-    mockQuartz.shutdown();
-    EasyMock.expectLastCall().andThrow(new SchedulerException("Mock scheduler exception"));
+    EasyMock.expect(mockQuartz.deleteJob(jobName, jobGroup))
+        .andThrow(new SchedulerException("Mock scheduler exception"));
     EasyMock.replay(mockQuartz);
     abstractScanner.setQuartz(mockQuartz);
     abstractScanner.shutdown();
