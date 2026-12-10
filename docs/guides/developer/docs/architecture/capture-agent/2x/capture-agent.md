@@ -34,9 +34,9 @@ to initiate the connections. Also note that ideally some operations may run in p
     - every period of time
         - [request updated calendaring data](#updating-calendar-data)
     - when the agent configuration changes
-        - [notify the core](#updating-agent-configuration) 
+        - [notify the core](#updating-agent-configuration)
     - when a recording is scheduled
-        - start [capturing/streaming](#capture) as appropriate 
+        - start [capturing/streaming](#capture) as appropriate
         - set [agent](#setting-agent-state) and [recording](#setting-recording-state) state
     - when a recording is complete (whether scheduled or user-interrupted via external input)
         - set [agent](#setting-agent-state) and [recording](#setting-recording-state)  state
@@ -110,7 +110,7 @@ of four http codes:
 | Code | Meaning | Body |
 |------|---------|------|
 | 200 | Registration successful | The agent's configuration data.  Advanced agents should validate that their expected configuration matches what the core has accepted. |
-| 400 | Invalid name or configuration data | The reason for the rejection | 
+| 400 | Invalid name or configuration data | The reason for the rejection |
 | 409 | Agent by that name already exists | None |
 
 Once registered, an agent can be scheduled against immediately.
@@ -118,7 +118,7 @@ Once registered, an agent can be scheduled against immediately.
 Example request using cURL
 <details>
 
-The following will create a very basic agent named `test` on `localhost` 
+The following will create a very basic agent named `test` on `localhost`
 
 ```
 curl -f --digest -u 'opencast_system_account:CHANGE_ME' -H 'X-Requested-Auth: Digest' http://localhost/capture-agent/register/test --json '{
@@ -181,7 +181,7 @@ curl -f --digest -u 'opencast_system_account:CHANGE_ME' -H 'X-Requested-Auth: Di
 
 The calendar *MUST* be retrieved by sending an HTTP GET request to
 
-    ${HOST}/capture-agent/calendar?agentid=<name>
+    ${HOST}/capture-agent/calendar?agentId=<name>
 
 The format returned is JSON. The file contains all scheduled upcoming recordings the capture agent should handle.
 The output will contain a JSON array of event objects, which look like this:
@@ -191,7 +191,7 @@ The output will contain a JSON array of event objects, which look like this:
   {
     "data": {
       "agentConfig": {
-        "capture.content.configuration": "g, h, i",
+        "capture.content.configuration": "i",
         "capture.content.configuration.default": "h",
         "capture.device.names": "alpha,beta",
         "capture.local.canstartpaused": "false",
@@ -269,7 +269,7 @@ large. That is why there are two ways of limiting the amount of necessary data t
 
 1. Sending the optional parameter `cutoff` to limit the schedule to a particular time span in the future.
 
-       ${HOST}/capture-agent/calendar?agentid=<name>&cutoff=<time>
+       ${HOST}/capture-agent/calendar?agentId=<name>&cutoff=<time>
 
    The value for cutoff is a Unix timestamp in milliseconds from now. Events beginning after this time will not be
    included in the returned schedule.
@@ -279,7 +279,7 @@ large. That is why there are two ways of limiting the amount of necessary data t
 
 ### Setting agent state
 
-A capture agent *MUST* regularly send its state to the core by sending an HTTP POST request to: 
+A capture agent *MUST* regularly send its state to the core by sending an HTTP POST request to:
 
     ${HOST}/capture-agent/agents/${AGENT_NAME}/state
 
@@ -342,7 +342,7 @@ GET request to
 
     ${HOST}/capture-agent/endpoints
 
-which will return a JSON object in the format of 
+which will return a JSON object in the format of
 
 ```
 {
@@ -489,7 +489,7 @@ capture and cache the pre-scheduled recordings.
 
 To retrieve the calendar for an agent an HTTP GET is performed to
 
-    ${SCHEDULER-ENDPOINT}/calendars?agentid=<name>
+    ${SCHEDULER-ENDPOINT}/calendars?agentId=<name>
 
 Note that the schedule has ETag support, which is very useful to speed up the processing of larger calendars.
 
@@ -602,4 +602,4 @@ Services involved in the communication with the capture agent are:
 Error Handling
 --------------
 
-- if local or streaming is in the event, but not hardware supported throw both event and agent into error 
+- if local or streaming is in the event, but not hardware supported throw both event and agent into error

@@ -1,7 +1,15 @@
 Capture Agent Configuration
 ===========================
 
-The configuration your agent sends to the core defines the possibilties presented to an admin in the Opencast user
+Opencast's capture agent configuration system is a two legged system, where the
+[agent tells the core](#agent-to-core-configuration) what it can do, and the core generates calendaring data containing
+[agent configuration directives](#capture-agent-configuration-from-scheduling-data-) which tells the agent what, and how
+it should capture.
+
+Agent to Core Configuration
+===========================
+
+The configuration your agent sends to the core defines the possibilities presented to an admin in the Opencast user
 admin interface, especially when scheduling.  As such, it is vital that your agent's configuration be complete, and
 accurate.  This configuration information *MUST* be sent at least once on agent start, as outlined in the
 [core agent docs](capture-agent.md), and *SHOULD* be sent any time the agent's configuration has changed.
@@ -16,7 +24,7 @@ A CA API 2.x agent *MUST* populate the following keys with human readable string
 - `vendor.model`: Set to the capture agent's model
 - `vendor.hardware`: Set to the capture agent's hardware revision
 - `vendor.firmware`: Set to the capture agent's firmware revision
-- `opencast.agent.version`: Set the desired agent version.  Currently only `2` is supported for this field.
+- `opencast.agent.version`: Set the desired agent version.  Currently supported values are `2`.
 
 Agent which do not populate all of these keys will be treated as CA API 1.x agents.
 
@@ -30,6 +38,15 @@ Agents *SHOULD* at their discretion, include the following keys
 - `capture.device.timezone`: Set to the agent's local timezone.  This is added to the dublincore metadata as the agent's
   timezone and used for conflict detection during scheduling.  Agents which do not send this will default to the core's
   timezone.  Parsed with Java's `TimeZone.getTimeZone`.
+
+Basic Capture Inputs
+--------------------
+
+Your agent *SHOULD* populate a list of input device names in the key `capture.device.names`.  Agents which support
+dynamically enabling and disabling inputs *MUST* populate this key with a comma separate list of inputs.  Agents which
+do not support this, or do not have more than one input can omit this key completely.  Agents process the value of this
+key to control the captured inputs.  Agents which receive device names which are not present, or a blank value *MUST*
+capture with all available inputs as a fallback case.
 
 Capture Mode Keys
 -----------------
@@ -57,11 +74,6 @@ which is never completely started, this will lead to data loss, however Opencast
 for agent-led schedule alterations.
 
 
-Capture Local Configurations
-----------------------------
-
-FIXME: This isn't built and wasn't discussed.  Do we need/want this?
-
 
 Capture Stream Configurations
 -----------------------------
@@ -74,9 +86,10 @@ should generally indicate frame size and rate, as well as bitrate.
 If your agent supports streaming configurations, it must also specify a `capture.stream.configuration.default` value,
 and this value MUST be present in the `capture.stream.configuration` list.  This value is presented to the
 user as the chosen by default value in the scheduling UI.  Agents MUST use this default in cases where the scheduling
-data received from Opencast contains a configuration not currently present on the device.
+data received from Opencast contains a configuration not currently present on the device.  Agents which do not support
+stream configurations can silently ignore stream configurations if an event contains them.
 
-If you agent does not support per-event stream configuration, you must omit both configuration keys.  Agents which
+If your agent does not support per-event stream configuration, you must omit both configuration keys.  Agents which
 attempt to configure an empty list, pass one or more configurations longer than 32 utf8 characters, or omit the default
 will be rejected with an HTTP 400.
 
@@ -92,9 +105,10 @@ these to be directly visible to Opencast administrative users and thus be clear 
 If your agent supports controlling PTZ cameras, it must also specify a `capture.ptz.positions.default` value,
 and this value MUST be present in the `capture.ptz.positions` list.  This value is presented to the
 user as the chosen by default value in the scheduling UI.  Agents MUST use this default in cases where the scheduling
-data received from Opencast contains a position not currently present on the device.
+data received from Opencast contains a position not currently present on the device.  Agents which do not support
+device positions can silently ignore device position configurations if an event contains them.
 
-If you agent does not support controlling PTZ cameras, you must omit both configuration keys.  Agents which
+If your agent does not support controlling PTZ cameras, you must omit both configuration keys.  Agents which
 attempt to configure an empty list, pass one or more configurations longer than 256 utf8 characters, or omit the default
 will be rejected with an HTTP 400.
 
@@ -104,21 +118,22 @@ Capture Device Content
 
 An agent which supports onboard frame composition can define one or more content configurations.  Frame composition
 includes, but is not limited to, embedding multiple inputs into a single frame, applying watermarks, and applying
-filters to the resulting outputs.  This configuration value supercedes any capture input options provided to an agent.
+filters to the resulting outputs.  This configuration value supersedes any capture input options provided to an agent.
 In other words, if `capture.device.names` contains both inputs A, and B, but the content configuration specifies to
 only capture from input B, then input A's data *MUST* not be recorded.  Note that a content configuration *MAY*
 configure different inputs for different capture outputs.  For example, a configuration indicating to capture all
 inputs to separate files, but only stream a single input is something your device is allowed to support.  If your agent
-supports this it should provide a set of comma delimited plain text strings, each no longer than 256 utf8 characters,
+supports this it should provide a set of comma-delimited plain text strings, each no longer than 256 utf8 characters,
 under the `capture.content.config` agent configuration key.  These strings are vendor specific, but you should expect
 these to be directly visible to Opencast administrative users and thus be clear for end users.
 
 If your agent supports onboard frame composition, it must also specify a `capture.content.config.default` value,
 and this value MUST be present in the `capture.content.config` list.  This value is presented to the
 user as the chosen by default value in the scheduling UI.  Agents MUST use this default in cases where the scheduling
-data received from Opencast contains a position not currently present on the device.
+data received from Opencast contains a position not currently present on the device.  Agents which do not support
+content composition can silently ignore content composition configurations if an event contains them.
 
-If you agent does not support onboard frame composition, you must omit both configuration keys.  Agents which
+If your agent does not support onboard frame composition, you must omit both configuration keys.  Agents which
 attempt to configure an empty list, pass one or more configurations longer than 256 utf8 characters, or omit the default
 will be rejected with an HTTP 400.
 
