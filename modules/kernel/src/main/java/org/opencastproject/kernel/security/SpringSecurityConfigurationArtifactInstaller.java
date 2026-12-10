@@ -44,6 +44,7 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.security.config.SecurityNamespaceHandler;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.ldap.userdetails.LdapAuthoritiesPopulator;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 import java.io.File;
 import java.util.Arrays;
@@ -294,6 +295,10 @@ public class SpringSecurityConfigurationArtifactInstaller implements ArtifactIns
     logger.info("registered {} items in {} for {} from file {}", orgAppContext.getBeanDefinitionCount(),
             orgAppContext.getBeanDefinitionNames(), orgId, artifact.getAbsolutePath());
 
+    // Bind sessions authenticated by this configuration to this organization
+    OrganizationSecurityContextKeyPostProcessor sessionBinding = OrganizationSecurityContextKeyPostProcessor
+        .register(orgAppContext, orgId);
+
     // Refresh the spring application context
     try {
       orgAppContext.refresh();
@@ -302,6 +307,18 @@ public class SpringSecurityConfigurationArtifactInstaller implements ArtifactIns
       orgAppContext.close();
       return;
     }
+
+    // Refuse configurations whose sessions we cannot bind to the organization. They would allow sessions to be used
+    // across organizations.
+    if (!sessionBinding.getUnsupportedRepositories().isEmpty()) {
+      logger.error("Not activating spring security configuration file {}: Security context repositories {} cannot be "
+          + "bound to organization {}. Use {} or a subclass of it.", artifact,
+          sessionBinding.getUnsupportedRepositories(), orgId, HttpSessionSecurityContextRepository.class.getName());
+      orgAppContext.close();
+      return;
+    }
+    logger.debug("Bound {} security context repositories of {} to organization {}",
+        sessionBinding.getScopedRepositories(), artifact, orgId);
 
     // Keep track of the app context so we can close it later
     appContexts.put(orgId, orgAppContext);
