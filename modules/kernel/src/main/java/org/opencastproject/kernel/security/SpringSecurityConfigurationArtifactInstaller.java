@@ -37,7 +37,6 @@ import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import org.springframework.beans.factory.xml.DefaultNamespaceHandlerResolver;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
@@ -298,7 +297,7 @@ public class SpringSecurityConfigurationArtifactInstaller implements ArtifactIns
 
     // Bind sessions authenticated by this configuration to this organization
     OrganizationSecurityContextKeyPostProcessor sessionBinding = OrganizationSecurityContextKeyPostProcessor
-        .register(springContext, orgId);
+        .register(orgAppContext, orgId);
 
     // Refresh the spring application context
     try {
@@ -315,7 +314,7 @@ public class SpringSecurityConfigurationArtifactInstaller implements ArtifactIns
       logger.error("Not activating spring security configuration file {}: Security context repositories {} cannot be "
           + "bound to organization {}. Use {} or a subclass of it.", artifact,
           sessionBinding.getUnsupportedRepositories(), orgId, HttpSessionSecurityContextRepository.class.getName());
-      springContext.close();
+      orgAppContext.close();
       return;
     }
     logger.debug("Bound {} security context repositories of {} to organization {}",
