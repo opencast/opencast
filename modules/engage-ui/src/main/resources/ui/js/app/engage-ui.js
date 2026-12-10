@@ -403,7 +403,7 @@ function($, bootbox, _, alertify, jsyaml) {
                   data: {
                     'j_username': username,
                     'j_password': password,
-                    '_spring_security_remember_me': $('#rememberMe').is(':checked')
+                    'remember-me': $('#rememberMe').is(':checked')
                   }
                 }).done(function(me) {
                   password = '';

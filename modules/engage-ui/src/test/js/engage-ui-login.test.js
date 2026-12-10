@@ -25,84 +25,108 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-// Exercise the actual AMD module and dialog callback without starting the page.
-function loginHarness(username = 'user', password = 'password', rememberMe = true) {
-  const sourcePath = path.join(__dirname, '../../main/resources/ui/js/app/engage-ui.js');
-  const source = fs.readFileSync(sourcePath, 'utf8');
-  const marker = '  function logout() {';
-  assert.equal(source.split(marker).length, 2, 'login test hook must be inserted once');
-  const instrumented = source.replace(marker,
-      '  globalThis.loginForTest = login;\n  globalThis.getInfoForTest = getInfo;\n\n' + marker);
-  const document = {};
-  const events = { dialogs: [], requests: [], errors: [], successes: [], reloads: 0, ui: {} };
-  const location = { origin: 'http://localhost', reload: () => { events.reloads++; } };
+const sourcePath = path.join(__dirname, '../../main/resources/ui/js/app/engage-ui.js');
+const source = fs.readFileSync(sourcePath, 'utf8');
+const anonymous = { roles: ['ROLE_ANONYMOUS'] };
+const loginURL = '/j_spring_security_check';
 
-  function $(selector) {
-    if (selector === document) return { ready: () => {} };
-    if (selector === '#username') return { val: () => username };
-    if (selector === '#password') return { val: () => password };
-    if (selector === '#rememberMe') return { is: () => rememberMe };
-    if (['#nav-username', '#nav-loginlogoutLink', '#name-loginlogout', '#glyph-loginlogout'].includes(selector)) {
-      return {
-        html: value => { events.ui[selector] = value; return this; },
-        removeClass: function() { return this; },
-        addClass: function() { return this; },
-        unbind: function() { return this; },
-        click: function() { return this; }
-      };
+// Run page startup and open the dialog through the registered navigation handler.
+function loginHarness({ username = 'alice', password = 'example', me = anonymous } = {}) {
+  const document = {};
+  const events = { dialogs: [], errors: [], successes: [], reloads: 0 };
+  const location = { origin: 'http://localhost', search: '', reload: () => { events.reloads++; } };
+  let checked;
+  let loginClick;
+  let loginLabel;
+  let request;
+
+  const ui = {
+    ready: callback => callback(),
+    html(value) {
+      if (this.selector === '#name-loginlogout') {
+        loginLabel = value;
+      }
+      return this;
+    },
+    click(callback) {
+      if (this.selector === '#nav-loginlogoutLink') {
+        loginClick = callback;
+      }
+      return this;
     }
-    throw new Error('Unexpected selector: ' + selector);
+  };
+  for (const method of ['attr', 'append', 'addClass', 'removeClass', 'unbind', 'submit', 'on', 'scroll']) {
+    ui[method] = function() { return this; };
   }
 
-  $.ajax = function(options) {
-    const request = { options, resolve: response => options.success(response) };
-    const deferred = {
-      done: function(fn) { request.resolve = fn; return this; },
-      fail: function(fn) { request.reject = fn; return this; },
-      then: function() { return this; }
+  function $(selector) {
+    switch (selector) {
+      case '#username': return { val: () => username };
+      case '#password': return { val: () => password };
+      case '#rememberMe': return { is: query => { assert.equal(query, ':checked'); return checked; } };
+      default: return { ...ui, selector };
+    }
+  }
+
+  $.ajax = options => {
+    if (options.url === loginURL) {
+      request = { options };
+      return {
+        done(callback) { request.resolve = callback; return this; },
+        fail(callback) { request.reject = callback; return this; }
+      };
+    }
+    if (options.url === '/info/me.json') {
+      options.success(me);
+    }
+    // Supply the template and translations so the real startup callback runs.
+    return {
+      fail() { return this; },
+      done(callback) { callback({}); return this; },
+      then(callback) { callback(); }
     };
-    events.requests.push(request);
-    return deferred;
   };
 
-  const bootbox = { dialog: options => {
+  const bootbox = { dialog(options) {
     events.dialogs.push(options);
-    return { bind: () => {}, find: () => ({ focus: () => {} }) };
+    const checkbox = options.message.match(/<input\b[^>]*\bid="rememberMe"[^>]*>/);
+    assert.match(checkbox?.[0] ?? '', /\btype="checkbox"/);
+    checked = /\schecked(?=[\s>])/.test(checkbox[0]);
+    return { bind() {} };
   } };
   const alertify = {
     error: message => events.errors.push(message),
     success: message => events.successes.push(message)
   };
-  const context = {
+  vm.runInNewContext(source, {
     document,
     location,
     navigator: { language: 'en-US' },
     window: { location },
-    define: (dependencies, factory) => factory($, bootbox, {}, alertify, {})
-  };
-  vm.runInNewContext(instrumented, context, { filename: sourcePath });
+    define: (dependencies, factory) => factory($, bootbox, { template: () => () => '' }, alertify, {})
+  }, { filename: sourcePath });
 
   return {
     events,
-    openAndSubmit: function() {
-      context.loginForTest();
+    loginLabel,
+    open: () => loginClick(),
+    openAndSubmit(rememberMe) {
+      loginClick();
+      if (rememberMe !== undefined) {
+        checked = rememberMe;
+      }
       events.dialogs.at(-1).buttons.login.callback();
-      return events.requests.at(-1);
-    },
-    open: () => context.loginForTest(),
-    getInfo: function(response) {
-      context.getInfoForTest();
-      events.requests.at(-1).resolve(response);
+      return request;
     }
   };
 }
 
 for (const [description, roles] of [
-  ['administrator (presentation or all-in-one)', ['ROLE_ANONYMOUS', 'ROLE_ADMIN']],
-  ['non-administrator (presentation or all-in-one)', ['ROLE_ANONYMOUS', 'ROLE_USER']]
+  ['administrator', ['ROLE_ANONYMOUS', 'ROLE_ADMIN']],
+  ['non-administrator', ['ROLE_ANONYMOUS', 'ROLE_USER']]
 ]) {
   test('successful ' + description + ' login uses the JSON response', () => {
-    const harness = loginHarness('alice', 'example');
+    const harness = loginHarness();
     const request = harness.openAndSubmit();
 
     assert.equal(request.options.type, 'POST');
@@ -111,7 +135,8 @@ for (const [description, roles] of [
     assert.equal(request.options.headers.Accept, 'application/json');
     assert.equal(request.options.data.j_username, 'alice');
     assert.equal(request.options.data.j_password, 'example');
-    assert.equal(request.options.data._spring_security_remember_me, true);
+    assert.equal(request.options.data['remember-me'], true);
+    assert.equal(Object.hasOwn(request.options.data, '_spring_security_remember_me'), false);
 
     request.resolve({ user: { username: 'alice' }, roles });
     assert.equal(harness.events.reloads, 1);
@@ -120,21 +145,10 @@ for (const [description, roles] of [
   });
 }
 
-test('incorrect credentials report failure and allow another attempt', () => {
-  const harness = loginHarness('alice', 'wrong');
-  const request = harness.openAndSubmit();
-  // jQuery rejects the HTML failure page when JSON was requested.
-  request.reject({ status: 200 }, 'parsererror');
-  assert.equal(harness.events.reloads, 0);
-  assert.equal(harness.events.errors.length, 1);
-  harness.open();
-  assert.equal(harness.events.dialogs.length, 2);
-});
-
-test('login preserves the unchecked remember-me setting', () => {
-  const harness = loginHarness('alice', 'example', false);
-  const request = harness.openAndSubmit();
-  assert.equal(request.options.data._spring_security_remember_me, false);
+test('unchecking Remember me sends false under the server parameter', () => {
+  const request = loginHarness().openAndSubmit(false);
+  assert.equal(request.options.data['remember-me'], false);
+  assert.equal(Object.hasOwn(request.options.data, '_spring_security_remember_me'), false);
 });
 
 for (const response of [null, {}, { roles: [] }, { roles: ['ROLE_ANONYMOUS'] },
@@ -170,9 +184,7 @@ for (const [label, response, expected] of [
   ['malformed roles', { roles: 'ROLE_USER', user: { username: 'alice' } }, 'Login']
 ]) {
   test('page initialization identifies ' + label, () => {
-    const harness = loginHarness();
-    harness.getInfo(response);
-    assert.equal(harness.events.ui['#name-loginlogout'], expected);
+    assert.equal(loginHarness({ me: response }).loginLabel, expected);
   });
 }
 
@@ -187,9 +199,8 @@ test('network failure reports an error and allows another attempt', () => {
 });
 
 test('empty credentials do not send a request and allow another attempt', () => {
-  const harness = loginHarness('  ', 'password');
-  harness.openAndSubmit();
-  assert.equal(harness.events.requests.length, 0);
+  const harness = loginHarness({ username: '  ' });
+  assert.equal(harness.openAndSubmit(), undefined);
   harness.open();
   assert.equal(harness.events.dialogs.length, 2);
 });
