@@ -11,9 +11,10 @@ In case you need to upgrade older versions of Opencast, please refer to the docu
 5. Review the [configuration changes](#configuration-changes) and adjust your configuration accordingly
 6. Review [data changes](#data-changes)
 7. Check your workflows for [case-sensitive condition keywords](#workflow-conditions)
-8. Upgrade the database using [the upgrade script](#database-upgrade)
-9. Start Opencast
-10. [Rebuild the index](#index-rebuild)
+8. Check your ingest clients and integrations for the [changed checks on ingest](#ingest-and-workflow-permissions)
+9. Upgrade the database using [the upgrade script](#database-upgrade)
+10. Start Opencast
+11. [Rebuild the index](#index-rebuild)
 
 ## OpenSearch 3
 
@@ -75,6 +76,16 @@ settings or fail to work properly.
       removal. If you still use Paella Player 7, switch `prop.player` to Paella Player 8
       (`/paella8/ui/watch.html?id=#{id}`, the default) and migrate your Paella configuration to
       `etc/ui-config/<organization>/paella8/`.
+- **Fetching of URLs**
+    - `etc/custom.properties`: Opencast no longer fetches files from URLs which resolve to an address that cannot be
+      reached from the internet, so that a URL handed in by a user can no longer be used to read from internal
+      services. This applies to the URLs passed to the ingest endpoints and to the locations of the elements of a
+      media package, which the workspace downloads from. The blocked networks are configurable through the new option
+      `org.opencastproject.security.fetch.blocked.networks` and cover the loopback, link local, private, unique local,
+      carrier grade NAT, multicast and reserved ranges by default. Opencast's own hosts stay reachable, but **if you
+      ingest media from a server on a private network, or if your media packages refer to files on such a server, you
+      have to add that network to `org.opencastproject.security.fetch.exempt.networks` before upgrading**, or
+      fetching those files will fail.
 
 ### New and Changed Options
 
@@ -242,6 +253,21 @@ find "<download-root>" -name '*\\*'
 The condition keywords `AND`, `OR`, `NOT`, `true` and `false` in workflow operation conditions (e.g. in `if`) must now
 be written exactly like this. This has always been the rule, but until now a different case happened to work. With
 Opencast 21, a wrong case makes the workflow fail. Check your own workflows before upgrading.
+
+## Ingest and Workflow Permissions
+
+Two checks have been added for media packages which are handed in by clients. Both can affect existing ingest clients
+and integrations.
+
+- The ingest service refuses media packages with elements located at files of Opencast other than the ones it stored
+  for that media package, since such a location could be used to read or delete the files of another event. Clients
+  which build their media package through the ingest endpoints are not affected. Clients which change the identifier
+  of the media package after adding elements, or which hand in elements referring to the asset manager or to
+  published files, will get a response with status 400.
+- Starting a workflow on an existing event now requires write access to that event, where read access or an ingest
+  role used to be sufficient. This applies to ingesting under the identifier of an existing event, to the External API
+  and to the `start-workflow` operation. Administrators and capture agents are not affected. Grant the `write` action
+  to users and integrations which start workflows on events they could only read so far.
 
 ## Database Upgrade
 

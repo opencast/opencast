@@ -165,6 +165,8 @@ public final class WorkflowOperationSkippingIntricateTest {
               .anyTimes();
       EasyMock.expect(assetManager.getMediaPackage(EasyMock.anyString())).andReturn(Optional.empty()).anyTimes();
       EasyMock.expect(assetManager.snapshotExists(EasyMock.anyString())).andReturn(true).anyTimes();
+      EasyMock.expect(assetManager.isAuthorized(EasyMock.anyString(), EasyMock.anyString())).andReturn(true)
+          .anyTimes();
       EasyMock.replay(assetManager);
       service.setAssetManager(assetManager);
     }
