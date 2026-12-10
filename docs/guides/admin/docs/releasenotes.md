@@ -1,5 +1,154 @@
 # Opencast 20: Release Notes
 
+## Opencast 20.9
+
+This version contains fixes for a number of security issues, one of which is rated as critical. The fixes are listed
+in order of severity rating:
+
+- [GHSA-9m94-vvf2-qqjh](https://github.com/opencast/opencast/security/advisories/GHSA-9m94-vvf2-qqjh) -
+  Cross-tenant session takeover via `Host` header in multi-tenant installations: sessions are not bound to the
+  organization they were created for
+- [GHSA-fwrq-qw6f-pj2g](https://github.com/opencast/opencast/security/advisories/GHSA-fwrq-qw6f-pj2g) -
+  Server-side request forgery through unvalidated URL parameters in the ingest service
+- [GHSA-mv52-7v2w-g84f](https://github.com/opencast/opencast/security/advisories/GHSA-mv52-7v2w-g84f) -
+  Arbitrary local file read through a case-sensitive `file://` scheme guard in the ingest service
+- [GHSA-jfr5-74c4-m46h](https://github.com/opencast/opencast/security/advisories/GHSA-jfr5-74c4-m46h) -
+  Ingest accepts the media package identifier of existing events without checking write access
+
+This release changed some of the behavior of Opencast, please read the following descriptions carefully:
+
+### Ingest Service Element Locations
+The ingest service now refuses a media package if one of its elements is located at a file of
+Opencast other than the one the ingest service stored for it. This affects the media packages
+passed to the `ingest` and `schedule` endpoints as the `mediaPackage` parameter.
+
+A media package handed in by a user may name any location for its tracks, catalogs and
+attachments. Opencast reads files of the working file repository, the asset manager and the
+download server directly if a location points there, and the cleanup at the end of a workflow
+deletes the files of the working file repository the elements point at. A media package naming the
+location of a file which belongs to another media package could hence be used to read or delete
+that file without permission to access the event it belongs to.
+
+An element is refused if its location
+
+- is on one of Opencast's own hosts, which are the nodes registered in the service registry, the
+  servers of the organizations, the working file repository and the download server
+  (`org.opencastproject.download.url`), unless it is the location the working file repository
+  gave the element when it was added to this media package, or
+- has a path starting with `/assets/assets/`, whatever its host, since this is the path of the
+  files of the asset manager.
+
+The request is answered with status 400 and a message naming the element. Locations anywhere else
+are not affected. They are downloaded like any other URL supplied by a user.
+
+Clients which build a media package through the ingest endpoints (`createMediaPackage`,
+`addTrack`, `addCatalog`, `addAttachment` and so on) and ingest the media package these
+return are not affected, and neither are `addMediaPackage` and `addZippedMediaPackage`. Clients
+are affected if they
+
+- change the identifier of the media package in the XML after elements have been added to it. Use
+  `createMediaPackageWithID` to create the media package under the intended identifier instead.
+- hand in a media package whose elements already refer to files of Opencast, for example one
+  retrieved from the asset manager or from a publication. Leave these elements out. If the media
+  package is ingested under the identifier of a scheduled event, Opencast adds the elements of
+  that event itself.
+
+### Ingest service URL scheme restrictions
+The ingest service now accepts only `http` and `https` URLs for the URL-valued parameters of its
+endpoints. This affects `mediaUri`, `episodeDCCatalogUri` and `seriesDCCatalogUri` of
+`addMediaPackage` as well as the `url` parameter of `addTrack`, `addPartialTrack`,
+`addCatalog` and `addAttachment`.
+
+Opencast already refused to fetch `file://` URLs, but that check compared the URL as a string and
+was therefore case sensitive: a URL written as `FILE://...` was not recognized as a local file and
+its content was read from the local file system and added to the media package. Other schemes which
+Java can resolve, such as `ftp://` and `jar:`, were not checked at all. The scheme is now compared
+case insensitively against `http` and `https`, and everything else is rejected. URLs without a
+host part (e.g. `http:example.org/file.mp4`) are rejected as well.
+
+Deployments that ingest media through `ftp://` URLs, or that pass local file paths as `file://`
+URLs, have to serve those files over HTTP instead.
+
+### Internal URL signing
+When Opencast downloads the file of a media package element, it now signs the request only for
+its own file locations: the working file repository, the asset manager, the download server
+configured as `org.opencastproject.download.url` and the published files the nodes of the cluster
+serve below `/static`. Downloads from other URLs are no longer signed, even if a URL signing key
+matches them. The same goes for authenticating with the system account.
+
+The location of a file may come from a media package a user handed in. Signing a request for
+whatever location a key matches would let such a user have Opencast download a file protected by
+stream security on their behalf.
+
+If workflows need to download files from another server protected by stream security, serve those
+files from the configured download URL.
+
+In a cluster, a node which distributes a file gives it a location below its own download URL, and
+other nodes download it from there, for example to add a published event to the search index. This
+works without further configuration as long as the download URL is the default, ie `/static` on
+the node itself. If published files are served from another host, set
+`org.opencastproject.download.url` to the same value on all nodes, so that every node recognizes
+the location of these files.
+
+### Workflow starts only with write Access
+Starting a workflow on an existing event now requires write access to that event. Before, any user
+who was able to hand in a media package could start a workflow on it, whatever the event its
+identifier belongs to.
+
+The identifier of a media package can be chosen by whoever hands it in, for example when
+ingesting. Using the identifier of an existing event, a user holding an ingest role could have a
+workflow process and replace the event of someone else without being allowed to modify it.
+
+A workflow is started on an existing event only if the current user
+
+- is a global administrator, or
+- is an administrator or a capture agent of the organization the event belongs to, or
+- is granted the `write` action by the access control list of the event.
+
+Media packages whose identifier does not belong to an existing event are not affected, so
+ingesting new recordings works as before, and so does ingesting the recording of a scheduled event
+by a capture agent.
+
+This applies wherever a workflow is started:
+
+- Ingesting a media package under the identifier of an existing event. The ingest endpoints answer
+  with status 403.
+- Starting a workflow through the External API (`POST /api/workflows`) or as a task in the admin
+  interface. Read access to the event used to be sufficient for this.
+- The `start-workflow` workflow operation, which starts the workflow as the user of the workflow
+  it is part of.
+
+Users and integrations which start workflows on events they can read but not modify need to be
+granted the `write` action on these events.
+
+### Workspace blocked networks
+The workspace no longer downloads files from addresses that cannot be reached from the internet.
+The workspace is what fetches the files of a media package for the services working on them, from
+the locations the media package gives for its tracks, catalogs and attachments.
+
+A media package can be handed in by a user, for example as the `mediaPackage` parameter of the
+`ingest` endpoint, and may name any location for its elements. These were downloaded without
+checking where they point, which allowed anyone who can hand in a media package to make Opencast
+read from services on its own host or local networks during the workflow, and to have the response
+processed and stored like any other element.
+
+Opencast now resolves the host of such a location and refuses to download from it if it resolves to
+an address in one of the blocked networks. These are the networks the ingest service refuses to
+fetch from as well, configured through the `org.opencastproject.security.fetch.blocked.networks`
+option in `etc/custom.properties`, which defaults to the loopback, link local, private, unique
+local, carrier grade NAT, multicast and reserved ranges. A host is refused if any of its addresses
+is blocked, Opencast connects to the addresses it has checked only, and it follows redirects itself
+so that the target of every hop is checked as well. Only `http` and `https` locations are
+downloaded.
+
+Opencast's own hosts stay reachable regardless of these settings. For the workspace these are the
+nodes registered in the service registry, the servers of the organizations, the working file
+repository and the download server (`org.opencastproject.download.url`). Deployments whose media
+packages refer to files on another server on a private network must add that network to the
+`org.opencastproject.security.fetch.exempt.networks` option, or workflows will no longer be able
+to download those files. Setting the list of blocked networks to an empty value restores the
+previous behaviour of downloading from any reachable address.
+
 ## Opencast 20.8
 
 In addition to some bug fixes, this version contains fixes for a number of security issues, one of which is
@@ -21,6 +170,13 @@ or Studio. Instead of being sent to the login page, they got an HTTP 403 error
 ([#8368](https://github.com/opencast/opencast/issues/8368)).
 If you maintain your own security configuration in `etc/security/`, change the entry `**/index.html` in the list
 `redirectingPathPatterns` to `/**/index.html`.
+
+The HTTP request header `X-Opencast-Matterhorn-Current-Job-Id` is now only honored for requests that have the
+global admin role (`ROLE_ADMIN`). For all other requests the header is ignored. Opencast uses this header for
+its own requests between the nodes of a cluster, which are authenticated as the system user and keep working
+as before. An invalid value in this header is now ignored as well instead of causing an HTTP 500 response.
+
+No action is required unless a custom integration sends this header with a non-admin account.
 
 ## Opencast 20.7
 
@@ -47,6 +203,63 @@ this version contains important security fixes:
   Unconditional Trust of X-Forwarded-* Headers (No Trusted-Proxy Allowlist)
 - [GHSA-hgqh-jpvg-xx9f](https://github.com/opencast/opencast/security/advisories/GHSA-hgqh-jpvg-xx9f)
   Users can delete events they only have read access to
+
+This release changed some of the behavior of Opencast, please read the following descriptions carefully:
+
+### Media package identifier verification
+Media package and media package element identifiers are now validated for path traversal when a
+media package is ingested or otherwise parsed from XML. The validation covers the media package
+identifier and the identifiers of all of its elements, including the tracks, attachments and
+catalogs nested inside a publication. Identifiers that are empty, that consist of the current or
+parent directory reference (`.` or `..`), or that contain a path separator (`/` or `\`)
+are rejected; such identifiers could be used to read, write or delete files outside the
+configured storage roots. A `..` sequence *inside* an identifier (e.g. `track..1`) is a
+harmless literal file system name and keeps working. Media packages with an explicitly empty
+identifier (`id=""`) are rejected at the parse boundary; media packages without an `id`
+attribute at all keep working and receive a generated identifier.
+
+Note for existing data: media package or element identifiers that contain a path separator (e.g.
+DOI-style ids like `10.0000/2`), or that are empty or consist of `.` or `..`, were
+accepted by some Opencast versions, but are now rejected at the parse boundary. Media packages
+with such identifiers can no longer be loaded - events or snapshots that use them cannot be
+listed or retracted through the API. If your deployment uses such identifiers, the affected
+events must be dealt with before the upgrade; the upgrade guide has queries for finding them. Operations that load
+several media packages no longer fail because of a single affected one: when the search index is rebuilt, when the
+search service fills in missing series ids at start-up, when a series is loaded, and when the asset manager
+rebuilds its index or loads several snapshots at once (e.g. all snapshots of a series), an
+affected media package is skipped and an error is logged.
+
+The working file repository rejects unsafe identifiers for media packages, elements,
+collections and file names in every operation that resolves a path, including the read-only
+collection operations (size, contents, cleanup). The file system asset stores reject unsafe
+organization, media package and element identifiers and, for deletions, additionally verify
+that the target is exactly the media package directory (or one of its version sub-directories)
+below the store root. The download and the streaming distribution services reject publication
+channel identifiers that are empty, `.` or `..` or contain a path separator, and verify that
+every resolved file system path stays within the organization's distribution subtree (the checks
+are lexical, so deployments that keep parts of the storage tree in symlinked directories, e.g.
+on separate mounts, keep working). The download distribution service also rejects distribute and
+retract operations in which the publication URI of an element does not refer to the channel and
+media package of the operation, as well as retractions whose target is not a regular file, and the streaming
+distribution service derives the location of a SMIL file from the channel, the media package and the element flavor
+instead of parsing it from the element URI; it no longer distributes an element whose URI already points to the
+streaming server. The workspace rejects files that resolve outside its root.
+
+The working file repository copy and move operations no longer delete a pre-existing
+destination file when the operation fails; they report the failure instead.
+
+### Freemaker template restrictions
+The FreeMarker engine used to render templates (e.g. email templates or workflow operation settings
+such as the publish URL pattern) is now restricted: templates can no longer instantiate Java classes
+(`?new` built-in), access the Java API (`?api` built-in) or load other templates
+(`#include`/`<#include>`, `#import`/`<#import>`). Templates that relied on these features now fail to
+process; the failure is logged with details to `data/log/opencast.log`.
+
+In addition, when template processing fails, the error message shown in workflow error output no
+longer contains the template source and the data model; only the template name is shown. The full
+details are available in the log.
+
+There are no database schema or search index changes.
 
 ## Opencast 20.5
 
