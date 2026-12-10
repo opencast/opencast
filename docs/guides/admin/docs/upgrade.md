@@ -41,6 +41,23 @@ The most important changes are:
   [[Admin Interface #1561](https://github.com/opencast/admin-interface/issues/1561)]
   [[#7541](https://github.com/opencast/opencast/pull/7541)]
 - The editor thumbnail view has been improved. [[Editor #1663](https://github.com/opencast/editor/pull/1663)]
+- Opencast no longer fetches files from URLs which resolve to an address that cannot be reached from the internet, so
+  that a URL handed in by a user can no longer be used to read from internal services. This applies to the URLs passed
+  to the ingest endpoints and to the locations of the elements of a media package, which the workspace downloads from.
+  The blocked networks are configurable through the new option `org.opencastproject.security.fetch.blocked.networks`
+  in `etc/custom.properties` and cover the loopback, link local, private, unique local, carrier grade NAT, multicast
+  and reserved ranges by default. Opencast's own hosts stay reachable, but **if you ingest media from a server on a
+  private network, or if your media packages refer to files on such a server, you have to add that network to
+  `org.opencastproject.security.fetch.exempt.networks` before upgrading**, or fetching those files will fail.
+- The ingest service refuses media packages with elements located at files of Opencast other than the ones it stored
+  for that media package, since such a location could be used to read or delete the files of another event. Clients
+  which build their media package through the ingest endpoints are not affected. Clients which change the identifier
+  of the media package after adding elements, or which hand in elements referring to the asset manager or to
+  published files, will get a response with status 400.
+- Starting a workflow on an existing event now requires write access to that event, where read access or an ingest
+  role used to be sufficient. This applies to ingesting under the identifier of an existing event, to the External API
+  and to the `start-workflow` operation. Administrators and capture agents are not affected. Grant the `write` action
+  to users and integrations which start workflows on events they could only read so far.
 
 ## Database Upgrade
 

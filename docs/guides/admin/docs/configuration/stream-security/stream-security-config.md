@@ -144,8 +144,15 @@ needing to configure this timing for all of the different keys.
 
 Signing of requests for internal use is performed by a core component called *TrustedHttpClientImpl*, which is used to
 establish all internal HTTP connections. More specifically, the HTTP client needs access to internal storage areas such
-as the working file repository as well as to distributed artifacts on the downloads and streaming servers, all of which
-are protected by verification components.
+as the working file repository and the asset manager as well as to distributed artifacts on the download server
+configured as `org.opencastproject.download.url`, all of which are protected by verification components.
+
+When Opencast downloads the file of a media package element, the request is signed for these locations and for the
+published files the nodes of the cluster serve below `/static` only. A download from any other URL is not signed, even
+if one of the configured keys matches it, since the location of a file may have been handed in by a user. Files which
+Opencast needs to download from a server protected by stream security hence have to be served from the configured
+download URL. If that is not `/static` on the node which distributes the files, set `org.opencastproject.download.url`
+to the same value on all nodes of the cluster.
 
 The default expiration time for signed internal requests is 60 seconds. This can be changed by setting a value in
 seconds for the `org.opencastproject.security.internal.url.signing.duration` property in the `custom.properties`

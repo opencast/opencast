@@ -501,6 +501,17 @@ public class WorkflowServiceImpl extends AbstractIndexProducer implements Workfl
     final String mediaPackageId = sourceMediaPackage.getIdentifier().toString();
     Map<String, String> properties = null;
 
+    // The identifier of a media package can be chosen by whoever hands it in, eg when ingesting. If it is that of an
+    // existing event, a workflow may only be started on it by those who may modify that event. Otherwise, anyone
+    // holding an ingest role could take over the event of someone else, along with the files of its media package.
+    // Capture agents may modify the events of their organization, which includes the ones scheduled for them.
+    if (assetManager.snapshotExists(mediaPackageId)
+        && !assetManager.isAuthorized(mediaPackageId, Permissions.Action.WRITE.toString())) {
+      logger.warn("Refusing to start a workflow on media package {}: user {} may not modify it", mediaPackageId,
+          securityService.getUser().getUsername());
+      throw new UnauthorizedException("Not allowed to start a workflow on media package " + mediaPackageId);
+    }
+
     // WorkflowPropertiesUtil.storeProperties will take a snapshot if there isn't one
     // and we want the mp in the snapshot to have all the metadata populated.
     populateMediaPackageMetadata(sourceMediaPackage);

@@ -56,6 +56,7 @@ import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpHead;
 import org.apache.http.client.methods.HttpRequestBase;
 import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.http.conn.DnsResolver;
 import org.apache.http.impl.auth.DigestScheme;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -373,11 +374,39 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
   @Override
   public HttpResponse execute(HttpUriRequest httpUriRequest, int connectionTimeout, int socketTimeout)
           throws TrustedHttpClientException {
-    if (serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
+    return execute(httpUriRequest, connectionTimeout, socketTimeout, null, true);
+  }
+
+  @Override
+  public HttpResponse executeWithoutRedirects(HttpUriRequest httpUriRequest, DnsResolver dnsResolver,
+          boolean authenticate) throws TrustedHttpClientException {
+    if (dnsResolver == null) {
+      throw new IllegalArgumentException("A DNS resolver is required");
+    }
+    // Other methods authenticate through additional requests, which would not be bound to the resolver
+    if (!"GET".equalsIgnoreCase(httpUriRequest.getMethod()) && !"HEAD".equalsIgnoreCase(httpUriRequest.getMethod())) {
+      throw new IllegalArgumentException("Only GET and HEAD requests are supported");
+    }
+    return execute(httpUriRequest, DEFAULT_CONNECTION_TIMEOUT, DEFAULT_SOCKET_TIMEOUT, dnsResolver, authenticate);
+  }
+
+  /**
+   * Executes a request.
+   *
+   * @param dnsResolver
+   *          if given, the request is bound to this resolver and redirects are not followed
+   * @param authenticate
+   *          whether the request may carry anything which identifies it as coming from Opencast: the credentials of the
+   *          system account, the current user, organization and job, and a signature for the URL. If not, the request
+   *          is executed like that of any other HTTP client.
+   */
+  private HttpResponse execute(HttpUriRequest httpUriRequest, int connectionTimeout, int socketTimeout,
+          DnsResolver dnsResolver, boolean authenticate) throws TrustedHttpClientException {
+    if (authenticate && serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
       httpUriRequest.setHeader(CURRENT_JOB_HEADER, Long.toString(serviceRegistry.getCurrentJob().getId()));
     }
 
-    boolean enableDigest = getHostCache().contains(httpUriRequest.getURI().getHost());
+    boolean enableDigest = authenticate && getHostCache().contains(httpUriRequest.getURI().getHost());
     logger.debug("Digest auth enabled for this request: " + enableDigest);
     if (enableDigest) {
       // Add the request header to elicit a digest auth response
@@ -386,7 +415,7 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
 
     // If a security service has been set, use it to pass the current security context on
     logger.debug("Adding security context to request");
-    final Organization organization = securityService.getOrganization();
+    final Organization organization = authenticate ? securityService.getOrganization() : null;
     if (organization != null) {
       httpUriRequest.setHeader(SecurityConstants.ORGANIZATION_HEADER, organization.getId());
       final User currentUser = securityService.getUser();
@@ -396,6 +425,11 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
     }
 
     final HttpClientBuilder clientBuilder = makeHttpClientBuilder(connectionTimeout, socketTimeout);
+    if (dnsResolver != null) {
+      // Set on the client rather than on the request, so that it also holds for the request a signed URL is
+      // turned into, and so that the timeouts of the client stay in effect.
+      clientBuilder.setDnsResolver(dnsResolver).disableRedirectHandling();
+    }
     if ("GET".equalsIgnoreCase(httpUriRequest.getMethod()) || "HEAD".equalsIgnoreCase(httpUriRequest.getMethod())) {
       final CloseableHttpClient httpClient;
       if (enableDigest) {
@@ -410,7 +444,9 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
       }
       // Run the request (the http client handles the multiple back-and-forth requests)
       try {
-        httpUriRequest = getSignedUrl(httpUriRequest);
+        if (authenticate) {
+          httpUriRequest = getSignedUrl(httpUriRequest);
+        }
         HttpResponse response = new HttpResponseWrapper(httpClient.execute(httpUriRequest));
         responseMap.put(response, httpClient);
         return response;

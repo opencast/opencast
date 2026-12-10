@@ -82,7 +82,10 @@ import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.LoadUtil;
 import org.opencastproject.util.MimeTypes;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.OpencastHosts;
 import org.opencastproject.util.ProgressInputStream;
+import org.opencastproject.util.UrlFetchGuard;
+import org.opencastproject.util.UrlFetchPolicy;
 import org.opencastproject.util.XmlSafeParser;
 import org.opencastproject.util.XmlUtil;
 import org.opencastproject.util.data.functions.Misc;
@@ -105,15 +108,20 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.cxf.jaxrs.ext.multipart.ContentDisposition;
 import org.apache.http.Header;
 import org.apache.http.HttpHeaders;
+import org.apache.http.HttpHost;
 import org.apache.http.HttpResponse;
+import org.apache.http.HttpStatus;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.client.config.AuthSchemes;
 import org.apache.http.client.methods.HttpGet;
+import org.apache.http.client.utils.URIUtils;
+import org.apache.http.conn.DnsResolver;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
+import org.apache.http.util.EntityUtils;
 import org.osgi.service.cm.ManagedService;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
@@ -127,9 +135,12 @@ import org.slf4j.LoggerFactory;
 import org.xml.sax.SAXException;
 
 import java.io.BufferedReader;
+import java.io.Closeable;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -215,6 +226,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   /** The key to look for in the service configuration file to override the {@link DEFAULT_INGEST_ZIP_JOB_LOAD} */
   public static final String ZIP_JOB_LOAD_KEY = "job.load.ingest.zip";
 
+  /** The maximum number of redirects followed when fetching a URL supplied by a user */
+  public static final int MAX_FETCH_REDIRECTS = UrlFetchGuard.MAX_REDIRECTS;
+
   /** The source to download from  */
   public static final String DOWNLOAD_SOURCE = "org.opencastproject.download.source";
 
@@ -271,6 +285,30 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
 
   /** The approximate load placed on the system by ingesting a zip file */
   private float ingestZipJobLoad = DEFAULT_INGEST_ZIP_JOB_LOAD;
+
+  /**
+   * Decides which addresses may be contacted when fetching a URL supplied by a user. This is not specific to the
+   * ingest service and hence part of the global configuration.
+   */
+  protected UrlFetchPolicy fetchPolicy = UrlFetchPolicy.create(UrlFetchPolicy.DEFAULT_BLOCKED_NETWORKS, "");
+
+  /**
+   * Resolves a host name to its addresses. This indirection exists so that tests do not depend on name resolution;
+   * production code always uses the system resolver.
+   */
+  protected UrlFetchGuard.HostResolver hostResolver = InetAddress::getAllByName;
+
+  /** Opencast's own hosts, which are exempt from the fetch policy */
+  private final OpencastHosts opencastHosts = new OpencastHosts(this::addOpencastAuthorities);
+
+  /** The configuration key of the URL of the download server */
+  private static final String DOWNLOAD_URL_KEY = "org.opencastproject.download.url";
+
+  /** The path below which the workspace maps the locations of elements to the files of the asset manager */
+  private static final String ASSET_MANAGER_FILES_PATH = "/assets/assets/";
+
+  /** The URL of the download server, which serves the files Opencast has published */
+  private String downloadUrl = null;
 
   /** The user for download from external sources */
   private static String downloadUser = DOWNLOAD_USER;
@@ -364,6 +402,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     if (defaultWorkflowDefinionId == null) {
       defaultWorkflowDefinionId = "schedule-and-upload";
     }
+    fetchPolicy = UrlFetchPolicy.fromConfiguration(cc.getBundleContext());
+    downloadUrl = StringUtils.trimToNull(cc.getBundleContext().getProperty(DOWNLOAD_URL_KEY));
   }
 
   /**
@@ -616,6 +656,10 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     } catch (ServiceRegistryException e) {
       throw new IngestException(e);
     } catch (MediaPackageException e) {
+      job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
+      throw e;
+    } catch (IllegalArgumentException | UnauthorizedException e) {
+      // The media package has been refused, which is for the caller to tell apart from a failure
       job.setStatus(Job.Status.FAILED, Job.FailureReason.DATA);
       throw e;
     } catch (Exception e) {
@@ -896,16 +940,10 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       logger.warn("Mediapackage {} has more than one series dublincore catalogs. Using catalog {} with ID {}.",
           mediaPackage.getIdentifier(), seriesCatalogs[0].getURI(), seriesCatalogs[0].getIdentifier());
     }
-    // Parse series dublincore
-    HttpResponse response = null;
-    InputStream in = null;
     boolean isUpdated = false;
     boolean isNew = false;
     String seriesId = null;
-    try {
-      HttpGet getDc = new HttpGet(seriesCatalogs[0].getURI());
-      response = httpClient.execute(getDc);
-      in = response.getEntity().getContent();
+    try (InputStream in = openElement(mediaPackage, seriesCatalogs[0])) {
       DublinCoreCatalog dc = dublinCoreService.load(in);
       seriesId = dc.getFirst(DublinCore.PROPERTY_IDENTIFIER);
       if (seriesId == null) {
@@ -934,12 +972,8 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           throw new IngestException(e);
         }
       }
-      in.close();
     } catch (IOException e) {
       logger.error("Error updating series from DublinCoreCatalog.}", e);
-    } finally {
-      IOUtils.closeQuietly(in);
-      httpClient.close(response);
     }
     if (!isUpdated) {
       return isUpdated;
@@ -953,17 +987,11 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
         logger.info("Apply series {} metadata catalog from mediapackage {} to newly created series {}.",
             catalogType, mediaPackage.getIdentifier(), seriesId);
         byte[] data;
-        try {
-          HttpGet getExtendedMetadata = new HttpGet(seriesElement.getURI());
-          response = httpClient.execute(getExtendedMetadata);
-          in = response.getEntity().getContent();
-          data = IOUtils.readFully(in, (int) response.getEntity().getContentLength());
+        try (InputStream in = openElement(mediaPackage, seriesElement)) {
+          data = IOUtils.toByteArray(in);
         } catch (Exception e) {
           throw new IngestException("Unable to read series " + catalogType + " metadata catalog for series "
               + seriesId + ".", e);
-        } finally {
-          IOUtils.closeQuietly(in);
-          httpClient.close(response);
         }
         try {
           seriesService.updateSeriesElement(seriesId, catalogType, data);
@@ -983,10 +1011,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
               mediaPackage.getIdentifier(), seriesXacmls[0].getURI());
         }
         AccessControlList seriesAcl = null;
-        try {
-          HttpGet getXacml = new HttpGet(seriesXacmls[0].getURI());
-          response = httpClient.execute(getXacml);
-          in = response.getEntity().getContent();
+        try (InputStream in = openElement(mediaPackage, seriesXacmls[0])) {
           seriesAcl = XACMLUtils.parseXacml(in);
         } catch (XACMLParsingException ex) {
           throw new IngestException("Unable to parse series xacml from mediapackage "
@@ -995,9 +1020,6 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           logger.error("Error updating series {} ACL from mediapackage {}.",
               seriesId, mediaPackage.getIdentifier(), e);
           throw e;
-        } finally {
-          IOUtils.closeQuietly(in);
-          httpClient.close(response);
         }
         try {
           seriesService.updateAccessControl(seriesId, seriesAcl);
@@ -1007,6 +1029,124 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
       }
     }
     return isUpdated;
+  }
+
+  /**
+   * Open the content of an element of a media package which may have been handed in by a user.
+   *
+   * <p>Elements which have been added through the ingest endpoints are stored in the working file repository, and
+   * their location is the one the working file repository gave them. These are read from the working file repository
+   * directly rather than over HTTP, which would require the credentials of the system account. The location of any
+   * other element is under the control of the user and is hence fetched like any other URL a user supplies.
+   *
+   * @throws IOException
+   *           if the element cannot be read
+   */
+  private InputStream openElement(MediaPackage mediaPackage, MediaPackageElement element) throws IOException {
+    final URI uri = element.getURI();
+    if (uri == null) {
+      throw new IOException("Element " + element.getIdentifier() + " has no location");
+    }
+    if (isInWorkingFileRepository(mediaPackage, element, uri)) {
+      try {
+        return workingFileRepository.get(mediaPackage.getIdentifier().toString(), element.getIdentifier());
+      } catch (NotFoundException e) {
+        throw new IOException("Element " + element.getIdentifier() + " is missing from the working file repository",
+            e);
+      }
+    }
+
+    final FetchedUrl fetched = fetch(uri, false);
+    boolean success = false;
+    try {
+      final int status = fetched.getResponse().getStatusLine().getStatusCode();
+      if (status != HttpStatus.SC_OK) {
+        throw new IOException(uri + " returns http " + status);
+      }
+      final InputStream content = fetched.getResponse().getEntity().getContent();
+      success = true;
+      return new FilterInputStream(content) {
+        @Override
+        public void close() throws IOException {
+          try {
+            super.close();
+          } finally {
+            fetched.close();
+          }
+        }
+      };
+    } finally {
+      if (!success) {
+        fetched.close();
+      }
+    }
+  }
+
+  /**
+   * Refuse a media package handed in by a user if one of its elements is located at any of Opencast's own files other
+   * than its own.
+   *
+   * <p>The workspace reads files from the working file repository, the asset manager and the download server directly
+   * if their location points there, and the cleanup of a workflow deletes the files of the working file repository
+   * the elements of the media package point at. A media package which names the location of a file of another media
+   * package could hence be used to read and delete that file, without permission to access it. The ingest endpoints
+   * give every element they store a location of its own in the working file repository, so no element handed in by a
+   * user needs any other location on one of Opencast's own hosts.
+   *
+   * <p>Elements located anywhere else are left alone. They are downloaded as any other URL a user supplies.
+   *
+   * @throws IllegalArgumentException
+   *           if an element is located at one of Opencast's own hosts other than its own location in the working file
+   *           repository, or below the path the workspace maps to the files of the asset manager
+   */
+  void checkElementLocations(MediaPackage mediaPackage) {
+    for (MediaPackageElement element : mediaPackage.getElements()) {
+      final URI uri = element.getURI();
+      if (uri == null || isInWorkingFileRepository(mediaPackage, element, uri)) {
+        continue;
+      }
+      final HttpHost host = uri.isAbsolute() ? URIUtils.extractHost(uri) : null;
+      // The workspace maps the files of the asset manager by their path alone, whatever the host
+      final boolean assetManagerFile = StringUtils.startsWith(uri.getPath(), ASSET_MANAGER_FILES_PATH)
+          || StringUtils.startsWith(uri.getRawPath(), ASSET_MANAGER_FILES_PATH);
+      if (assetManagerFile || host != null && opencastHosts.test(host)) {
+        logger.warn("Refusing media package {}: element {} is located at {}, which is not its own location",
+            mediaPackage.getIdentifier(), element.getIdentifier(), uri);
+        throw new IllegalArgumentException(String.format(
+            "Element %s is located at %s, which is a location of Opencast other than its own",
+            element.getIdentifier(), uri));
+      }
+    }
+  }
+
+  /**
+   * Host and port of Opencast's own hosts. Apart from the nodes of the cluster and the servers of the organizations,
+   * these are the working file repository and the download server, which may have been given a host name of their
+   * own.
+   */
+  private boolean addOpencastAuthorities(Set<String> hosts) {
+    if (workingFileRepository != null && workingFileRepository.getBaseUri() != null) {
+      hosts.add(UrlFetchGuard.getAuthority(workingFileRepository.getBaseUri().toString()));
+    }
+    hosts.add(UrlFetchGuard.getAuthority(downloadUrl));
+    return UrlFetchGuard.addOpencastAuthorities(hosts, serviceRegistry, organizationDirectoryService);
+  }
+
+  /**
+   * Whether the location of an element is the one the working file repository gives the element, ie where the ingest
+   * service has stored it.
+   */
+  private boolean isInWorkingFileRepository(MediaPackage mediaPackage, MediaPackageElement element, URI uri) {
+    if (mediaPackage.getIdentifier() == null || element.getIdentifier() == null) {
+      return false;
+    }
+    try {
+      final URI stored = workingFileRepository.getURI(mediaPackage.getIdentifier().toString(),
+          element.getIdentifier(), FilenameUtils.getName(uri.getPath()));
+      return uri.equals(stored);
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
   }
 
   /**
@@ -1218,6 +1358,33 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   @Override
   public WorkflowInstance ingest(MediaPackage mp, String workflowDefinitionId, Map<String, String> properties,
           Long workflowInstanceId) throws IngestException, NotFoundException, UnauthorizedException {
+    return ingest(mp, null, workflowDefinitionId, properties, workflowInstanceId);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @see org.opencastproject.ingest.api.IngestService#ingestWithIdentifier(
+   *      org.opencastproject.mediapackage.MediaPackage, java.lang.String, java.lang.String, java.util.Map)
+   */
+  @Override
+  public WorkflowInstance ingestWithIdentifier(MediaPackage mp, String identifier, String workflowDefinitionId,
+          Map<String, String> properties) throws IngestException, NotFoundException, UnauthorizedException {
+    return ingest(mp, identifier, workflowDefinitionId, properties, null);
+  }
+
+  private WorkflowInstance ingest(MediaPackage mp, String identifier, String workflowDefinitionId,
+          Map<String, String> properties, Long workflowInstanceId)
+          throws IngestException, NotFoundException, UnauthorizedException {
+    // The media package has been handed in by a user, before anything is merged into it
+    checkElementLocations(mp);
+
+    // The elements have been stored, and checked, under the identifier the media package had so far. Only now may it
+    // be given another one, as its elements stay where they are.
+    if (StringUtils.isNotBlank(identifier)) {
+      mp.setIdentifier(new IdImpl(identifier));
+    }
+
     // Check for legacy media package id
     mp = checkForLegacyMediaPackageId(mp, properties);
 
@@ -1281,6 +1448,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
   @Override
   public void schedule(MediaPackage mediaPackage, String workflowDefinitionID, Map<String, String> properties)
           throws IllegalStateException, IngestException, NotFoundException, UnauthorizedException, SchedulerException {
+    checkElementLocations(mediaPackage);
     MediaPackageElement[] mediaPackageElements = mediaPackage.getElementsByFlavor(MediaPackageElements.EPISODE);
     if (mediaPackageElements.length != 1) {
       logger.debug("There can be only one (and exactly one) episode dublin core catalog: https://youtu.be/_J3VeogFUOs");
@@ -1700,15 +1868,106 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
 
   protected URI addContentToRepo(MediaPackage mp, String elementId, URI uri) throws IOException {
     InputStream in = null;
+    FetchedUrl fetched = null;
+    try {
+      // Reading from the local filesystem is allowed in test mode only (ie, to allow arbitrary file:// access)
+      if (testMode && "file".equalsIgnoreCase(uri.getScheme())) {
+        in = uri.toURL().openStream();
+      } else {
+        fetched = fetch(uri, true);
+        int httpStatusCode = fetched.getResponse().getStatusLine().getStatusCode();
+        if (httpStatusCode != 200) {
+          throw new IOException(uri + " returns http " + httpStatusCode);
+        }
+        in = fetched.getResponse().getEntity().getContent();
+      }
+      String fileName = FilenameUtils.getName(uri.getPath());
+      if (isBlank(FilenameUtils.getExtension(fileName))) {
+        fileName = getContentDispositionFileName(fetched == null ? null : fetched.getResponse());
+      }
+
+      if (isBlank(FilenameUtils.getExtension(fileName))) {
+        throw new IOException("No filename extension found: " + fileName);
+      }
+      return addContentToRepo(mp, elementId, fileName, in);
+    } finally {
+      try {
+        if (in != null) {
+          in.close();
+        }
+      } finally {
+        // Whatever happens to the stream, the response and its client must not be left open
+        if (fetched != null) {
+          fetched.close();
+        }
+      }
+    }
+  }
+
+  /** The response to fetching a URL, which has to be closed once it has been read. */
+  protected final class FetchedUrl implements Closeable {
+
+    private final HttpResponse response;
+    private final CloseableHttpClient externalHttpClient;
+
+    private FetchedUrl(HttpResponse response, CloseableHttpClient externalHttpClient) {
+      this.response = response;
+      this.externalHttpClient = externalHttpClient;
+    }
+
+    public HttpResponse getResponse() {
+      return response;
+    }
+
+    @Override
+    public void close() throws IOException {
+      try {
+        if (externalHttpClient != null) {
+          externalHttpClient.close();
+        }
+      } finally {
+        httpClient.close(response);
+      }
+    }
+  }
+
+  /**
+   * Fetch a URL which has been supplied by a user, be it as a parameter of a request or as the location of an
+   * element of a media package the user handed in. The URL is fetched only if the fetch policy allows it, which is
+   * verified for the target of every redirect as well.
+   *
+   * @param uri
+   *          the URL to fetch
+   * @param useDownloadCredentials
+   *          whether to authenticate with the configured download credentials if the URL matches the download source
+   * @return the response, which is not a redirect but may have any other status
+   * @throws IOException
+   *           if the URL may not be fetched or fetching it fails
+   */
+  protected FetchedUrl fetch(URI uri, boolean useDownloadCredentials) throws IOException {
+    // Only http(s) may be fetched
+    UrlFetchGuard.requireHttp(uri);
+
     HttpResponse response = null;
     CloseableHttpClient externalHttpClient = null;
+    boolean success = false;
     try {
-      if (uri.toString().startsWith("http")) {
-        HttpGet get = new HttpGet(uri);
+      // Redirects are followed here instead of by the HTTP client so that the target of every single hop is
+      // checked against the fetch policy. Were the client to follow them, one redirect would be enough to reach
+      // an address the policy blocks.
+      URI target = uri;
+      for (int hop = 0;; hop++) {
+        // The clients connect to the addresses which have been checked only. Were they to resolve the host
+        // again, its name could point somewhere else by then.
+        final DnsResolver dnsResolver = checkFetchAllowed(target);
 
-        if (!isBlank(downloadSource) && uri.toString().matches(downloadSource)) {
+        HttpGet get = new HttpGet(target);
+
+        // Note that the download credentials are re-evaluated for every hop, so that a redirect cannot divert
+        // them to a host which does not match the configured source.
+        if (useDownloadCredentials && !isBlank(downloadSource) && target.toString().matches(downloadSource)) {
           // NB: We're creating a new client here with *different* auth than the system auth creds
-          externalHttpClient = getAuthedHttpClient();
+          externalHttpClient = getAuthedHttpClient(dnsResolver);
           get.setHeader("X-Requested-Auth", downloadAuthMethod);
           if ("Basic".equals(downloadAuthMethod) && downloadAuthForceBasic) {
             String auth = downloadUser + ":" + downloadPassword;
@@ -1718,8 +1977,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           }
           response = externalHttpClient.execute(get);
         } else {
-          // httpClient checks internally to see if it should be sending the default auth, or not.
-          response = httpClient.execute(get);
+          // The URL has been supplied by a user, so the request must not authenticate as Opencast. Otherwise, a URL
+          // pointing at one of Opencast's own hosts would be requested with the permissions of the system account.
+          response = httpClient.executeWithoutRedirects(get, dnsResolver, false);
         }
 
         if (null == response) {
@@ -1728,35 +1988,46 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
           throw new IOException("Null response object from the http client, refer to code for explanation");
         }
 
-        int httpStatusCode = response.getStatusLine().getStatusCode();
-        if (httpStatusCode != 200) {
-          throw new IOException(uri + " returns http " + httpStatusCode);
+        final URI redirect = UrlFetchGuard.getRedirectTarget(target, response);
+        if (redirect == null) {
+          success = true;
+          return new FetchedUrl(response, externalHttpClient);
         }
-        in = response.getEntity().getContent();
-        //If it does not start with file, or we're in test mode (ie, to allow arbitrary file:// access)
-      } else if (!uri.toString().startsWith("file") || testMode) {
-        in = uri.toURL().openStream();
-      } else {
-        throw new IOException("Refusing to fetch files from the local filesystem");
+        if (hop >= MAX_FETCH_REDIRECTS) {
+          throw new IOException("Too many redirects while fetching " + uri);
+        }
+        logger.debug("Following redirect from {} to {}", target, redirect);
+        EntityUtils.consumeQuietly(response.getEntity());
+        httpClient.close(response);
+        response = null;
+        if (externalHttpClient != null) {
+          externalHttpClient.close();
+          externalHttpClient = null;
+        }
+        target = redirect;
       }
-      String fileName = FilenameUtils.getName(uri.getPath());
-      if (isBlank(FilenameUtils.getExtension(fileName))) {
-        fileName = getContentDispositionFileName(response);
-      }
-
-      if (isBlank(FilenameUtils.getExtension(fileName))) {
-        throw new IOException("No filename extension found: " + fileName);
-      }
-      return addContentToRepo(mp, elementId, fileName, in);
     } finally {
-      if (in != null) {
-        in.close();
+      if (!success) {
+        if (externalHttpClient != null) {
+          externalHttpClient.close();
+        }
+        httpClient.close(response);
       }
-      if (externalHttpClient != null) {
-        externalHttpClient.close();
-      }
-      httpClient.close(response);
     }
+  }
+
+  /**
+   * Verify that a URL supplied by a user may be fetched, ie that it does not point at an address the fetch policy
+   * blocks. Opencast's own hosts are exempt: they are configured by an administrator, they are commonly located on a
+   * private network, and fetching media package elements from them is a normal part of operating a cluster.
+   *
+   * @return the resolver to use for fetching the URL, which yields the addresses that have been checked and nothing
+   *         else
+   * @throws IOException
+   *           if the host cannot be resolved or any of its addresses is blocked
+   */
+  private DnsResolver checkFetchAllowed(URI uri) throws IOException {
+    return new UrlFetchGuard(fetchPolicy, hostResolver, opencastHosts).check(uri);
   }
 
   private String getContentDispositionFileName(HttpResponse response) {
@@ -1765,6 +2036,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     }
 
     Header header = response.getFirstHeader("Content-Disposition");
+    if (header == null || isBlank(header.getValue())) {
+      return null;
+    }
     ContentDisposition contentDisposition = new ContentDisposition(header.getValue());
     return contentDisposition.getParameter("filename");
   }
@@ -1910,8 +2184,9 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
     return organizationDirectoryService;
   }
 
-  protected CloseableHttpClient getAuthedHttpClient() {
-    HttpClientBuilder cb = HttpClientBuilder.create();
+  protected CloseableHttpClient getAuthedHttpClient(DnsResolver dnsResolver) {
+    // Redirects are followed by the caller, which checks the target of every hop
+    HttpClientBuilder cb = HttpClientBuilder.create().setDnsResolver(dnsResolver).disableRedirectHandling();
     CredentialsProvider provider = new BasicCredentialsProvider();
     String schema = AuthSchemes.DIGEST;
     if ("Basic".equals(downloadAuthMethod)) {
