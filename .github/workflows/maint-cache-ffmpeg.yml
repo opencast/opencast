@@ -29,21 +29,35 @@ jobs:
           sudo apt install -y -q jq s3cmd
 
       - name: Get FFmpeg download URL
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >
-          gh api
-          https://api.github.com/repos/BtbN/FFmpeg-Builds/releases
-          | jq -r '
+          RELEASE: ${{ matrix.release }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          releases=https://api.github.com/repos/BtbN/FFmpeg-Builds/releases
+          if [ "${RELEASE}" = latest ]; then
+            gh api "${releases}/tags/latest"
+          else
+            # The list also holds old monthly builds. Use the newest one only.
+            gh api "${releases}?per_page=100" | jq '
+              map(select(.tag_name | startswith("autobuild-")))
+              | max_by(.published_at) // error("No autobuild release found")'
+          fi > release.json
+          jq -r --arg arch "${ARCH}" '
             [
-              .[] | select(.tag_name | contains("${{ matrix.release }}")).assets[]
-              | select(.name | contains("${{ matrix.arch }}-gpl-"))
-              | select(.name | contains("linux"))
+              .assets[]
+              | select(.name | contains($arch + "-gpl-"))
               | select(.name | contains("shared") | not)
             ]
-            | sort_by(.name)
-            | reverse
-            | .[0].browser_download_url' | tee download.url
+            | sort_by(
+                .name
+                | capture("^ffmpeg-n(?<major>[0-9]+)[.](?<minor>[0-9]+)([.](?<patch>[0-9]+))?(-(?<count>[0-9]+)-g)?")
+                | [.major, .minor, .patch // "0", .count // "0"]
+                | map(tonumber))
+            | last.browser_download_url // error("No matching FFmpeg build found")
+            ' release.json | tee download.url
 
       - name: Download FFmpeg
         run: |
@@ -57,7 +71,18 @@ jobs:
           secret_key: ${{ secrets.S3_SECRET_KEY }}
 
       - name: Upload tarball
-        run: >
-          s3cmd ls "s3://opencast-ffmpeg-static/$(ls ffmpeg-*.tar.xz)"
-          | grep -q ffmpeg
-          || s3cmd put -P ffmpeg-*.tar.xz s3://opencast-ffmpeg-static/
+        shell: bash
+        env:
+          RELEASE: ${{ matrix.release }}
+        run: |
+          set -eu
+          bucket=s3://opencast-ffmpeg-static
+          tarball="$(basename "$(cat download.url)")"
+          # The `latest` builds keep their name when they are updated. Always replace them.
+          if [ "${RELEASE}" != latest ] \
+            && s3cmd ls "${bucket}/${tarball}" | awk '{print $NF}' | grep -xF "${bucket}/${tarball}"
+          then
+            echo "${tarball} is already cached"
+          else
+            s3cmd put -P "${tarball}" "${bucket}/"
+          fi
