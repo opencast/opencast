@@ -1,6 +1,20 @@
 Opencast 20 Changelog
 ---------------------
 
+## Opencast 20.9 (2026-12-10)
+
+- [GHSA-9m94-vvf2-qqjh](https://github.com/opencast/opencast/security/advisories/GHSA-9m94-vvf2-qqjh) -
+  Cross-tenant session takeover via `Host` header in multi-tenant installations: sessions are not bound to the
+  organization they were created for
+- [GHSA-fwrq-qw6f-pj2g](https://github.com/opencast/opencast/security/advisories/GHSA-fwrq-qw6f-pj2g) -
+  Server-side request forgery through unvalidated URL parameters in the ingest service
+- [GHSA-mv52-7v2w-g84f](https://github.com/opencast/opencast/security/advisories/GHSA-mv52-7v2w-g84f) -
+  Arbitrary local file read through a case-sensitive `file://` scheme guard in the ingest service
+- [GHSA-jfr5-74c4-m46h](https://github.com/opencast/opencast/security/advisories/GHSA-jfr5-74c4-m46h) -
+  Ingest accepts the media package identifier of existing events without checking write access
+- [[#8472](https://github.com/opencast/opencast/pull/8472)] -
+  Migrate tests to JUnit Jupiter and test the build with Java 25 (20.x)
+
 ## Opencast 20.8 (2026-12-03)
 
 - [[GHSA-r564-vg65-44h9](https://github.com/opencast/opencast/security/advisories/GHSA-r564-vg65-44h9)] -

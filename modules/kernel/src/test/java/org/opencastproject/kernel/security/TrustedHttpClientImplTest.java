@@ -31,10 +31,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.job.api.Job;
+import org.opencastproject.kernel.rest.CurrentJobFilter;
 import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.JaxbUser;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
+import org.opencastproject.security.api.SecurityConstants;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.TrustedHttpClientException;
 import org.opencastproject.security.urlsigning.exception.UrlSigningException;
@@ -43,6 +45,9 @@ import org.opencastproject.serviceregistry.api.HostRegistration;
 import org.opencastproject.serviceregistry.api.HostRegistrationInMemory;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 
+import com.sun.net.httpserver.HttpServer;
+
+import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.classic.methods.HttpHead;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
@@ -64,6 +69,8 @@ import org.osgi.service.component.ComponentContext;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URISyntaxException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -73,6 +80,8 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class TrustedHttpClientImplTest {
 
@@ -517,6 +526,136 @@ public class TrustedHttpClientImplTest {
     canned.execute(headRequest);
     assertEquals(1, canned.getRequests().size());
     assertEquals(acceptsUrl, canned.getRequests().get(0).getUri().toString());
+  }
+
+  /** A resolver which answers every host name with the loopback address and records the names it is asked for. */
+  private static DnsResolver loopbackResolver(List<String> resolved) {
+    return new DnsResolver() {
+      @Override
+      public InetAddress[] resolve(String host) {
+        resolved.add(host);
+        return new InetAddress[] { InetAddress.getLoopbackAddress() };
+      }
+
+      @Override
+      public String resolveCanonicalHostname(String host) {
+        return host;
+      }
+    };
+  }
+
+  /**
+   * A request executed without redirects must connect to the addresses of the given resolver and must hand a
+   * redirect back to the caller instead of following it, also if the URL is signed on the way.
+   */
+  @Test
+  public void testExecuteWithoutRedirects() throws Exception {
+    final AtomicInteger redirectTargetRequests = new AtomicInteger();
+    final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext("/start", exchange -> {
+      exchange.getResponseHeaders().add("Location", "/target");
+      exchange.sendResponseHeaders(302, -1);
+      exchange.close();
+    });
+    server.createContext("/target", exchange -> {
+      redirectTargetRequests.incrementAndGet();
+      exchange.sendResponseHeaders(200, -1);
+      exchange.close();
+    });
+    server.start();
+    try {
+      // The host name does not exist, so the request only succeeds if the given resolver is used
+      final String url = "http://media.example.invalid:" + server.getAddress().getPort() + "/start";
+
+      UrlSigningService urlSigningService = EasyMock.createMock(UrlSigningService.class);
+      EasyMock.expect(urlSigningService.accepts(url)).andReturn(true).once();
+      EasyMock.expect(urlSigningService.sign(url, TrustedHttpClientImpl.DEFAULT_URL_SIGNING_EXPIRES_DURATION, null,
+          null)).andReturn(url + "?signature=thesignature&keyId=theKeyId&policy=thePolicy").once();
+      EasyMock.replay(urlSigningService);
+      client.setUrlSigningService(urlSigningService);
+
+      final List<String> resolved = new ArrayList<>();
+      final ClassicHttpResponse response = client.executeWithoutRedirects(new HttpGet(url),
+          loopbackResolver(resolved), true);
+      try {
+        assertEquals(302, response.getCode());
+        assertEquals("/target", response.getFirstHeader("Location").getValue());
+      } finally {
+        client.close(response);
+      }
+      assertEquals(Set.of("media.example.invalid"), Set.copyOf(resolved));
+      assertEquals(0, redirectTargetRequests.get());
+      EasyMock.verify(urlSigningService);
+
+      try {
+        client.executeWithoutRedirects(new HttpPost(url), loopbackResolver(resolved), true);
+        Assertions.fail("Accepted a request which is neither GET nor HEAD");
+      } catch (IllegalArgumentException e) {
+        // expected
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  /**
+   * A request which may not authenticate must not carry anything which identifies it as coming from Opencast, even if
+   * it goes to one of Opencast's own hosts: no credentials, no user, organization or job, and no signature.
+   */
+  @Test
+  public void testExecuteWithoutAuthentication() throws Exception {
+    final Map<String, String> received = new HashMap<>();
+    final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext("/", exchange -> {
+      synchronized (received) {
+        received.clear();
+        exchange.getRequestHeaders().forEach((name, values) -> received.put(name.toLowerCase(), values.get(0)));
+        received.put("query", String.valueOf(exchange.getRequestURI().getQuery()));
+      }
+      exchange.sendResponseHeaders(200, -1);
+      exchange.close();
+    });
+    server.start();
+    try {
+      // localhost is one of Opencast's own hosts, so an authenticated request carries the internal headers
+      final String url = "http://localhost:" + server.getAddress().getPort() + "/file";
+      final DnsResolver loopback = loopbackResolver(new ArrayList<>());
+
+      UrlSigningService urlSigningService = EasyMock.createMock(UrlSigningService.class);
+      EasyMock.expect(urlSigningService.accepts(url)).andReturn(true).once();
+      EasyMock.expect(urlSigningService.sign(url, TrustedHttpClientImpl.DEFAULT_URL_SIGNING_EXPIRES_DURATION, null,
+          null)).andReturn(url + "?signature=thesignature&keyId=theKeyId&policy=thePolicy").once();
+      EasyMock.replay(urlSigningService);
+      client.setUrlSigningService(urlSigningService);
+
+      client.close(client.executeWithoutRedirects(new HttpGet(url), loopback, true));
+      synchronized (received) {
+        assertEquals(DelegatingAuthenticationEntryPoint.DIGEST_AUTH,
+            received.get(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER.toLowerCase()));
+        assertTrue(received.containsKey(SecurityConstants.ORGANIZATION_HEADER.toLowerCase()));
+        assertTrue(received.containsKey(CurrentJobFilter.CURRENT_JOB_HEADER.toLowerCase()));
+        assertTrue(received.get("query").contains("signature="));
+      }
+      EasyMock.verify(urlSigningService);
+
+      // Not consulted at all if the request may not authenticate
+      urlSigningService = EasyMock.createMock(UrlSigningService.class);
+      EasyMock.replay(urlSigningService);
+      client.setUrlSigningService(urlSigningService);
+
+      client.close(client.executeWithoutRedirects(new HttpGet(url), loopback, false));
+      synchronized (received) {
+        assertFalse(received.containsKey(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER.toLowerCase()));
+        assertFalse(received.containsKey(SecurityConstants.ORGANIZATION_HEADER.toLowerCase()));
+        assertFalse(received.containsKey(SecurityConstants.USER_HEADER.toLowerCase()));
+        assertFalse(received.containsKey(CurrentJobFilter.CURRENT_JOB_HEADER.toLowerCase()));
+        assertFalse(received.containsKey("authorization"));
+        assertEquals("null", received.get("query"));
+      }
+      EasyMock.verify(urlSigningService);
+    } finally {
+      server.stop(0);
+    }
   }
 
   @Test

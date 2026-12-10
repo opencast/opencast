@@ -379,6 +379,35 @@ public interface IngestService extends JobProducer {
           throws IllegalStateException, IngestException, NotFoundException;
 
   /**
+   * Ingests the mediapackage under another identifier than the one its elements have been stored under, and starts
+   * the workflow as defined by <code>workflowDefinitionID</code>, or the default workflow if that is
+   * <code>null</code>.
+   *
+   * <p>The elements of the media package are checked against the identifier the media package has when it is handed
+   * in, which is the one its elements have been stored under. Only then is it given the new identifier, while its
+   * elements stay where they are. Use this instead of changing the identifier of a media package after elements have
+   * been added to it.
+   *
+   * @param mediaPackage
+   *          The specific Opencast MediaPackage being ingested
+   * @param identifier
+   *          the identifier to ingest the media package under, or <code>null</code> to keep the one it has
+   * @param workflowDefinitionID
+   *          workflow to be used with this media package, or <code>null</code> for the default workflow
+   * @param properties
+   *          configuration properties for the workflow
+   * @return Workflow instance id.
+   * @throws IngestException
+   *           if an unexpected error occurs
+   * @throws NotFoundException
+   *           if the workflow defintion can't be found
+   * @throws UnauthorizedException
+   *           if the identifier is that of an existing event which the current user may not modify
+   */
+  WorkflowInstance ingestWithIdentifier(MediaPackage mediaPackage, String identifier, String workflowDefinitionID,
+          Map<String, String> properties) throws IngestException, NotFoundException, UnauthorizedException;
+
+  /**
    * Ingests the mediapackage and starts the workflow as defined by <code>workflowDefinitionID</code>. The properties
    * specified in <code>properties</code> will be submitted as configuration data to the workflow.
    * <p>

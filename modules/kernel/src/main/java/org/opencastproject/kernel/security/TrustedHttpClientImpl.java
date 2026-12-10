@@ -41,6 +41,8 @@ import org.opencastproject.urlsigning.utils.ResourceRequestUtil;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.HttpRequestRetryStrategy;
 import org.apache.hc.client5.http.auth.AuthChallenge;
 import org.apache.hc.client5.http.auth.AuthScope;
 import org.apache.hc.client5.http.auth.AuthenticationException;
@@ -78,10 +80,12 @@ import org.apache.hc.core5.http.ParseException;
 import org.apache.hc.core5.http.io.HttpClientResponseHandler;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.apache.hc.core5.http.message.BasicClassicHttpRequest;
+import org.apache.hc.core5.http.message.HttpResponseWrapper;
 import org.apache.hc.core5.http.message.ParserCursor;
 import org.apache.hc.core5.http.message.StatusLine;
 import org.apache.hc.core5.http.protocol.HttpContext;
 import org.apache.hc.core5.io.CloseMode;
+import org.apache.hc.core5.io.ModalCloseable;
 import org.apache.hc.core5.net.URIAuthority;
 import org.apache.hc.core5.util.TimeValue;
 import org.apache.hc.core5.util.Timeout;
@@ -186,6 +190,18 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
    * we can't make the request in under a minute something has gone horribly wrong.
    */
   protected static final long DEFAULT_URL_SIGNING_EXPIRES_DURATION = 60;
+
+  /**
+   * The retry strategy of the http clients. The default strategy also retries requests answered with 429 or 503 after
+   * a delay. Remote services rely on seeing a 503 immediately, and a non-idempotent request must never be sent twice.
+   */
+  private static final HttpRequestRetryStrategy RETRY_STRATEGY =
+      new DefaultHttpRequestRetryStrategy(3, TimeValue.ZERO_MILLISECONDS) {
+        @Override
+        public boolean retryRequest(HttpResponse response, int execCount, HttpContext context) {
+          return false;
+        }
+      };
 
   /** The configured username to send as part of the digest authenticated request */
   protected String user = null;
@@ -433,18 +449,44 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
         .evictIdleConnections(TimeValue.ofMinutes(1))
         .evictExpiredConnections()
         .disableCookieManagement()
-        // The default strategy also retries requests answered with 429 or 503 after a delay. Remote services rely on
-        // seeing a 503 immediately, and a non-idempotent request must never be sent twice.
-        .setRetryStrategy(new DefaultHttpRequestRetryStrategy(3, TimeValue.ZERO_MILLISECONDS) {
-          @Override
-          public boolean retryRequest(HttpResponse response, int execCount, HttpContext context) {
-            return false;
-          }
-        })
+        .setRetryStrategy(RETRY_STRATEGY)
         .setDefaultRequestConfig(RequestConfig.custom()
             .setConnectionRequestTimeout(Timeout.ofMilliseconds(DEFAULT_CONNECTION_TIMEOUT))
             .setResponseTimeout(Timeout.ofMilliseconds(DEFAULT_SOCKET_TIMEOUT))
             .build());
+  }
+
+  /**
+   * Creates a client for a single request which is bound to a resolver. The client connects to the addresses returned
+   * by the resolver only and does not follow redirects. Both are properties of the client rather than of the request,
+   * so that they also hold for the request a signed URL is turned into and for the requests answering an
+   * authentication challenge, and so that no configuration of the request can turn them off.
+   *
+   * <p>The client has a connection pool of its own. Were it to share the pool of the shared client, a request could
+   * reuse a connection to an address the resolver did not return.
+   *
+   * @param dnsResolver
+   *         Resolves the host of the request to the addresses to connect to
+   * @return The client, which must be closed once the response has been read
+   */
+  private static CloseableHttpClient makeHttpClientWithoutRedirects(DnsResolver dnsResolver) {
+    return HttpClientBuilder.create()
+        .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+            .useSystemProperties()
+            .setDnsResolver(dnsResolver)
+            .setDefaultConnectionConfig(ConnectionConfig.custom()
+                .setConnectTimeout(Timeout.ofMilliseconds(DEFAULT_CONNECTION_TIMEOUT))
+                .setSocketTimeout(Timeout.ofMilliseconds(DEFAULT_SOCKET_TIMEOUT))
+                .build())
+            .build())
+        .disableRedirectHandling()
+        .disableCookieManagement()
+        .setRetryStrategy(RETRY_STRATEGY)
+        .setDefaultRequestConfig(RequestConfig.custom()
+            .setConnectionRequestTimeout(Timeout.ofMilliseconds(DEFAULT_CONNECTION_TIMEOUT))
+            .setResponseTimeout(Timeout.ofMilliseconds(DEFAULT_SOCKET_TIMEOUT))
+            .build())
+        .build();
   }
 
   /** Returns the shared http client, creating it on first use. */
@@ -476,12 +518,42 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
   @Override
   public ClassicHttpResponse execute(ClassicHttpRequest request, int connectionTimeout, int socketTimeout)
           throws TrustedHttpClientException {
-    if (serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
+    return execute(request, connectionTimeout, socketTimeout, null, true);
+  }
+
+  @Override
+  public ClassicHttpResponse executeWithoutRedirects(ClassicHttpRequest request, DnsResolver dnsResolver,
+          boolean authenticate) throws TrustedHttpClientException {
+    if (dnsResolver == null) {
+      throw new IllegalArgumentException("A DNS resolver is required");
+    }
+    // Other methods authenticate through additional requests, which would not be bound to the resolver
+    if (!Method.GET.isSame(request.getMethod()) && !Method.HEAD.isSame(request.getMethod())) {
+      throw new IllegalArgumentException("Only GET and HEAD requests are supported");
+    }
+    return execute(request, DEFAULT_CONNECTION_TIMEOUT, DEFAULT_SOCKET_TIMEOUT, dnsResolver, authenticate);
+  }
+
+  /**
+   * Executes a request.
+   *
+   * @param dnsResolver
+   *          if given, the request is bound to this resolver and redirects are not followed. Only GET and HEAD
+   *          requests may be bound to a resolver.
+   * @param authenticate
+   *          whether the request may carry anything which identifies it as coming from Opencast: the credentials of the
+   *          system account, the current user, organization and job, and a signature for the URL. If not, the request
+   *          is executed like that of any other HTTP client.
+   */
+  private ClassicHttpResponse execute(ClassicHttpRequest request, int connectionTimeout, int socketTimeout,
+          DnsResolver dnsResolver, boolean authenticate) throws TrustedHttpClientException {
+    if (authenticate && serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
       request.setHeader(CURRENT_JOB_HEADER, Long.toString(serviceRegistry.getCurrentJob().getId()));
     }
 
     final URIAuthority authority = request.getAuthority();
-    final boolean enableDigest = authority != null && getHostCache().contains(authority.getHostName());
+    final boolean enableDigest = authenticate && authority != null
+        && getHostCache().contains(authority.getHostName());
     logger.debug("Digest auth enabled for this request: {}", enableDigest);
     if (enableDigest) {
       // Add the request header to elicit a digest auth response
@@ -490,7 +562,7 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
 
     // If a security service has been set, use it to pass the current security context on
     logger.debug("Adding security context to request");
-    final Organization organization = securityService.getOrganization();
+    final Organization organization = authenticate ? securityService.getOrganization() : null;
     if (organization != null) {
       request.setHeader(SecurityConstants.ORGANIZATION_HEADER, organization.getId());
       final User currentUser = securityService.getUser();
@@ -508,9 +580,14 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
     try {
       if (Method.isSafe(request.getMethod())) {
         // GET and HEAD carry no body, so the http client can handle the digest challenge itself
-        request = getSignedUrl(request);
+        if (authenticate) {
+          request = getSignedUrl(request);
+        }
         if (enableDigest) {
           context.setCredentialsProvider(digestCredentials);
+        }
+        if (dnsResolver != null) {
+          return sendWithoutRedirects(request, context, dnsResolver);
         }
         return send(request, context);
       }
@@ -533,7 +610,8 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
   }
 
   /**
-   * Executes the request on the shared client. This is the single place requests are sent from.
+   * Executes the request on the shared client. This is the single place requests are sent from, apart from those
+   * bound to a resolver, see {@link #sendWithoutRedirects(ClassicHttpRequest, HttpClientContext, DnsResolver)}.
    *
    * @param request
    *         The request to send
@@ -543,6 +621,29 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
    */
   protected ClassicHttpResponse send(ClassicHttpRequest request, HttpClientContext context) throws IOException {
     return getHttpClient().executeOpen(null, request, context);
+  }
+
+  /**
+   * Executes the request on a client of its own, which connects to the addresses returned by the given resolver only
+   * and does not follow redirects. The client is closed along with the response.
+   *
+   * @param request
+   *         The request to send
+   * @param context
+   *         The context holding the request configuration and credentials
+   * @param dnsResolver
+   *         Resolves the host of the request to the addresses to connect to
+   * @return The response, which must be closed by the caller
+   */
+  protected ClassicHttpResponse sendWithoutRedirects(ClassicHttpRequest request, HttpClientContext context,
+          DnsResolver dnsResolver) throws IOException {
+    final CloseableHttpClient client = makeHttpClientWithoutRedirects(dnsResolver);
+    try {
+      return new ClientClosingResponse(client.executeOpen(null, request, context), client);
+    } catch (IOException | RuntimeException e) {
+      client.close(CloseMode.IMMEDIATE);
+      throw e;
+    }
   }
 
   @Override
@@ -759,6 +860,43 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
    */
   public int getRetryMaximumVariableTime() {
     return retryMaximumVariableTime;
+  }
+
+  /** The response of a client which has been created for this response only. Closing it closes the client as well. */
+  private static final class ClientClosingResponse extends HttpResponseWrapper implements ClassicHttpResponse {
+
+    private final ClassicHttpResponse response;
+    private final CloseableHttpClient client;
+
+    ClientClosingResponse(ClassicHttpResponse response, CloseableHttpClient client) {
+      super(response);
+      this.response = response;
+      this.client = client;
+    }
+
+    @Override
+    public HttpEntity getEntity() {
+      return response.getEntity();
+    }
+
+    @Override
+    public void setEntity(HttpEntity entity) {
+      response.setEntity(entity);
+    }
+
+    @Override
+    public void close() throws IOException {
+      try {
+        // The connection is never reused, so there is no point in reading what is left of the response first
+        if (response instanceof ModalCloseable) {
+          ((ModalCloseable) response).close(CloseMode.IMMEDIATE);
+        } else {
+          response.close();
+        }
+      } finally {
+        client.close();
+      }
+    }
   }
 
   /**

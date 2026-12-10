@@ -30,6 +30,7 @@ import org.opencastproject.job.api.Job.Status;
 import org.opencastproject.job.api.JobImpl;
 import org.opencastproject.mediapackage.Attachment;
 import org.opencastproject.mediapackage.Catalog;
+import org.opencastproject.mediapackage.CatalogImpl;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageElement;
 import org.opencastproject.mediapackage.MediaPackageElementFlavor;
@@ -38,6 +39,7 @@ import org.opencastproject.mediapackage.MediaPackageElements;
 import org.opencastproject.mediapackage.MediaPackageParser;
 import org.opencastproject.mediapackage.Publication;
 import org.opencastproject.mediapackage.Track;
+import org.opencastproject.mediapackage.identifier.IdImpl;
 import org.opencastproject.mediapackage.track.AudioStreamImpl;
 import org.opencastproject.mediapackage.track.TrackImpl;
 import org.opencastproject.mediapackage.track.VideoStreamImpl;
@@ -61,6 +63,7 @@ import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.serviceregistry.api.ServiceRegistryInMemoryImpl;
 import org.opencastproject.util.MimeTypes;
 import org.opencastproject.util.NotFoundException;
+import org.opencastproject.util.UrlFetchPolicy;
 import org.opencastproject.util.XmlUtil;
 import org.opencastproject.util.data.Arrays;
 import org.opencastproject.util.data.Either;
@@ -72,9 +75,12 @@ import org.opencastproject.workflow.api.WorkflowService;
 import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
 import org.opencastproject.workingfilerepository.impl.WorkingFileRepositoryImpl;
 
+import com.google.common.net.InetAddresses;
+
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
@@ -82,6 +88,7 @@ import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
 import org.junit.jupiter.api.AfterEach;
@@ -97,10 +104,12 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.NoRouteToHostException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -118,6 +127,9 @@ public class IngestServiceImplTest {
   private CloseableHttpClient customClient = null;
   private TrustedHttpClient httpClient;
   private static URI baseDir;
+  /** An address outside of every network the ingest fetch policy blocks by default */
+  private static final String PUBLIC_ADDRESS = "93.184.216.34";
+
   private static URI urlTrack;
   private static URI urlTrack1;
   private static URI urlTrack2;
@@ -254,6 +266,8 @@ public class IngestServiceImplTest {
             .anyTimes();
     EasyMock.expect(organizationDirectoryService.getOrganization((URL) EasyMock.anyObject())).andReturn(organization)
             .anyTimes();
+    EasyMock.expect(organizationDirectoryService.getOrganizations())
+            .andReturn(Collections.singletonList(organization)).anyTimes();
     EasyMock.replay(organizationDirectoryService);
 
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
@@ -280,6 +294,9 @@ public class IngestServiceImplTest {
 
     httpClient = EasyMock.createNiceMock(TrustedHttpClient.class);
     EasyMock.expect(httpClient.execute((HttpGet) EasyMock.anyObject())).andReturn(httpResponse).anyTimes();
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
+        .andReturn(httpResponse).anyTimes();
     EasyMock.replay(httpClient);
 
     MediaInspectionService mediaInspectionService = EasyMock.createNiceMock(MediaInspectionService.class);
@@ -310,7 +327,7 @@ public class IngestServiceImplTest {
 
         //These are overriden so that we get mock requests, not *actual* requests
         @Override
-        protected CloseableHttpClient getAuthedHttpClient() {
+        protected CloseableHttpClient getAuthedHttpClient(DnsResolver dnsResolver) {
           CloseableHttpClient client = EasyMock.createMock(CloseableHttpClient.class);
           try {
             EasyMock.expect(client.execute((HttpGet) EasyMock.anyObject()))
@@ -348,6 +365,9 @@ public class IngestServiceImplTest {
     p.put(IngestServiceImpl.DOWNLOAD_SOURCE, "http://localhost.*|http://www.test.com/.*");
     service.updated(p);
     service.testMode = true;
+    // Do not depend on name resolution in tests. Unless a test says otherwise, every host resolves to a public
+    // address and hence passes the fetch policy.
+    service.hostResolver = host -> new InetAddress[] { InetAddresses.forString(PUBLIC_ADDRESS) };
   }
 
   @AfterEach
@@ -417,6 +437,572 @@ public class IngestServiceImplTest {
 
   }
 
+  /**
+   * Only http(s) URIs may be fetched. Regression test for GHSA-59g4-hpg3-3gcp, whose original fix compared
+   * `uri.toString().startsWith("file")` and could hence be bypassed by varying the case of the scheme, or by
+   * using any other scheme java.net.URL knows how to resolve.
+   */
+  @Test
+  public void testSchemeRestriction() throws Exception {
+    service.testMode = false;
+
+    final File localFile = new File(getClass().getResource("/av.mov").toURI());
+    final String localPath = localFile.getAbsolutePath();
+
+    final String[] rejected = new String[] {
+        "file://" + localPath,
+        "FILE://" + localPath,
+        "File://" + localPath,
+        "fIlE://" + localPath,
+        "ftp://www.test.com/testfile.mov",
+        "jar:file://" + localPath + "!/testfile.mov",
+        "jar:http://www.test.com/test.jar!/testfile.mov",
+        "http:www.test.com/testfile.mov",
+    };
+
+    for (String uri : rejected) {
+      MediaPackage mediaPackage = service.createMediaPackage();
+      try {
+        service.addTrack(URI.create(uri), null, null, mediaPackage);
+        Assertions.fail("Accepted URI which should have been rejected: " + uri);
+      } catch (IOException e) {
+        Assertions.assertTrue(e.getMessage().contains("Refusing to fetch"),
+            "Unexpected failure for " + uri + ": " + e.getMessage());
+      }
+      Assertions.assertEquals(0, mediaPackage.getTracks().length, "Content was added for rejected URI " + uri);
+    }
+  }
+
+  /**
+   * A URL which resolves to an address in a blocked network must not be fetched. This is the server side request
+   * forgery the fetch policy exists to prevent.
+   */
+  @Test
+  public void testBlockedAddressIsNotFetched() throws Exception {
+    final String[] blocked = new String[] {
+        "127.0.0.1",          // loopback, eg the search index or another service on the Opencast host itself
+        "169.254.169.254",    // the cloud metadata service
+        "10.1.2.3",
+        "192.168.1.1",
+        "::1",
+    };
+
+    for (String address : blocked) {
+      service.hostResolver = host -> new InetAddress[] { InetAddresses.forString(address) };
+      MediaPackage mediaPackage = service.createMediaPackage();
+      try {
+        service.addTrack(URI.create("http://www.example.org/testfile.mov"), null, null, mediaPackage);
+        Assertions.fail("Fetched a URL resolving to the blocked address " + address);
+      } catch (IOException e) {
+        Assertions.assertTrue(e.getMessage().contains("blocked address"),
+            "Unexpected failure for " + address + ": " + e.getMessage());
+      }
+      Assertions.assertEquals(0, mediaPackage.getTracks().length, "Content was added for blocked address " + address);
+    }
+  }
+
+  /**
+   * Control for {@link #testBlockedAddressIsNotFetched()}: with an empty block list the very same request succeeds,
+   * so it is the fetch policy which rejects it and an administrator can turn the check off.
+   */
+  @Test
+  public void testEmptyBlockListFetchesAnything() throws Exception {
+    service.fetchPolicy = UrlFetchPolicy.create("", "");
+
+    service.hostResolver = host -> new InetAddress[] { InetAddresses.forString("127.0.0.1") };
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    mediaPackage = service.addTrack(URI.create("http://www.example.org/testfile.mov"), null, null, mediaPackage);
+
+    Assertions.assertEquals(1, mediaPackage.getTracks().length);
+  }
+
+  /** A host resolving to both an allowed and a blocked address must not be fetched either. */
+  @Test
+  public void testHostWithOneBlockedAddressIsNotFetched() throws Exception {
+    service.hostResolver = host -> new InetAddress[] {
+        InetAddresses.forString(PUBLIC_ADDRESS),
+        InetAddresses.forString("127.0.0.1"),
+    };
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    try {
+      service.addTrack(URI.create("http://www.example.org/testfile.mov"), null, null, mediaPackage);
+      Assertions.fail("Fetched a URL which also resolves to a blocked address");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+    }
+  }
+
+  /** An administrator can exempt a network, eg the one their media server is on. */
+  @Test
+  public void testExemptNetworkIsFetched() throws Exception {
+    service.fetchPolicy = UrlFetchPolicy.create(UrlFetchPolicy.DEFAULT_BLOCKED_NETWORKS, "10.1.2.0/24");
+
+    service.hostResolver = host -> new InetAddress[] { InetAddresses.forString("10.1.2.3") };
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    mediaPackage = service.addTrack(URI.create("http://www.example.org/testfile.mov"), null, null, mediaPackage);
+
+    Assertions.assertEquals(1, mediaPackage.getTracks().length);
+  }
+
+  /** Opencast's own hosts stay reachable even though they are commonly located on a blocked network. */
+  @Test
+  public void testOpencastHostIsFetched() throws Exception {
+    // The in memory service registry registers "localhost" as this node
+    Assertions.assertEquals("localhost", serviceRegistry.getHostRegistrations().get(0).getBaseUrl());
+
+    // Clear the authenticated download source so that the request goes through the default trusted client
+    Map<String, Object> properties = new HashMap<>();
+    properties.put(IngestServiceImpl.DOWNLOAD_SOURCE, "");
+    service.updated(properties);
+
+    service.hostResolver = host -> new InetAddress[] { InetAddresses.forString("127.0.0.1") };
+
+    // The URL has been supplied by a user, so it must not be requested with the credentials of the system account
+    final Capture<Boolean> authenticate = Capture.newInstance(CaptureType.ALL);
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(), EasyMock.anyObject(),
+        EasyMock.captureBoolean(authenticate))).andReturn(httpResponse).anyTimes();
+    EasyMock.replay(httpClient);
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    mediaPackage = service.addTrack(URI.create("http://localhost/files/testfile.mov"), null, null, mediaPackage);
+
+    Assertions.assertEquals(1, mediaPackage.getTracks().length);
+    Assertions.assertEquals(List.of(false), authenticate.getValues());
+  }
+
+  /** A blocked network can be reached through a redirect unless every hop is checked. */
+  @Test
+  public void testRedirectToBlockedAddressIsNotFollowed() throws Exception {
+    // The first hop resolves to a public address, the redirect target to the loopback address
+    service.hostResolver = host -> new InetAddress[] {
+        InetAddresses.forString("www.example.org".equals(host) ? PUBLIC_ADDRESS : "127.0.0.1") };
+
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
+        .andReturn(redirectResponse("http://internal.example.org:9200/index/_doc/secret.json")).once();
+    httpClient.close(EasyMock.anyObject(ClassicHttpResponse.class));
+    EasyMock.expectLastCall().anyTimes();
+    EasyMock.replay(httpClient);
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    try {
+      service.addTrack(URI.create("http://www.example.org/testfile.mov"), null, null, mediaPackage);
+      Assertions.fail("Followed a redirect to a blocked address");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+    }
+    Assertions.assertEquals(0, mediaPackage.getTracks().length);
+    EasyMock.verify(httpClient);
+  }
+
+  /** Redirects to anything but http(s) are refused rather than handed to java.net.URL. */
+  @Test
+  public void testRedirectToOtherSchemeIsNotFollowed() throws Exception {
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
+        .andReturn(redirectResponse("file:///etc/opencast/custom.properties")).once();
+    httpClient.close(EasyMock.anyObject(ClassicHttpResponse.class));
+    EasyMock.expectLastCall().anyTimes();
+    EasyMock.replay(httpClient);
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    try {
+      service.addTrack(URI.create("http://www.example.org/testfile.mov"), null, null, mediaPackage);
+      Assertions.fail("Followed a redirect to a file URI");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("Refusing to follow redirect"), e.getMessage());
+    }
+    EasyMock.verify(httpClient);
+  }
+
+  /**
+   * The HTTP client must connect to the addresses which have been checked and must not resolve the host again, or
+   * a host name could pass the check and point at a blocked address by the time the connection is made.
+   */
+  @Test
+  public void testClientIsBoundToCheckedAddresses() throws Exception {
+    final Capture<DnsResolver> resolver = EasyMock.newCapture();
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.capture(resolver), EasyMock.anyBoolean()))
+        .andReturn(httpResponse).once();
+    EasyMock.replay(httpClient);
+
+    // Clear the authenticated download source so that the request goes through the default trusted client
+    Map<String, Object> properties = new HashMap<>();
+    properties.put(IngestServiceImpl.DOWNLOAD_SOURCE, "");
+    service.updated(properties);
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    service.addTrack(URI.create("http://www.example.org/testfile.mov"), null, null, mediaPackage);
+
+    // From now on the name resolves to the loopback address, which the client must not get to see
+    service.hostResolver = host -> new InetAddress[] { InetAddresses.forString("127.0.0.1") };
+    Assertions.assertArrayEquals(new InetAddress[] { InetAddresses.forString(PUBLIC_ADDRESS) },
+        resolver.getValue().resolve("www.example.org"));
+    try {
+      resolver.getValue().resolve("internal.example.org");
+      Assertions.fail("Resolved a host which has not been checked");
+    } catch (UnknownHostException e) {
+      // expected
+    }
+    EasyMock.verify(httpClient);
+  }
+
+  /** Host names java.net.URI does not accept are checked like any other, since the HTTP client fetches them. */
+  @Test
+  public void testHostNameWithUnderscore() throws Exception {
+    Map<String, Object> properties = new HashMap<>();
+    properties.put(IngestServiceImpl.DOWNLOAD_SOURCE, "");
+    service.updated(properties);
+
+    final URI uri = URI.create("http://media_server:8080/testfile.mov");
+    Assertions.assertNull(uri.getHost());
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    mediaPackage = service.addTrack(uri, null, null, mediaPackage);
+    Assertions.assertEquals(1, mediaPackage.getTracks().length);
+
+    service.hostResolver = host -> new InetAddress[] { InetAddresses.forString("10.1.2.3") };
+    try {
+      service.addTrack(uri, null, null, service.createMediaPackage());
+      Assertions.fail("Fetched a URL resolving to a blocked address");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+    }
+  }
+
+  /** The servers of an organization are Opencast hosts, just like the nodes in the service registry. */
+  @Test
+  public void testOrganizationServerIsFetched() throws Exception {
+    final Organization tenant = EasyMock.createNiceMock(Organization.class);
+    EasyMock.expect(tenant.getServers()).andReturn(Collections.singletonMap("tenant.example.org", 8443)).anyTimes();
+    final OrganizationDirectoryService organizations = EasyMock.createNiceMock(OrganizationDirectoryService.class);
+    EasyMock.expect(organizations.getOrganizations()).andReturn(Collections.singletonList(tenant)).anyTimes();
+    EasyMock.replay(tenant, organizations);
+    service.setOrganizationDirectoryService(organizations);
+
+    Map<String, Object> properties = new HashMap<>();
+    properties.put(IngestServiceImpl.DOWNLOAD_SOURCE, "");
+    service.updated(properties);
+
+    service.hostResolver = host -> new InetAddress[] { InetAddresses.forString("10.1.2.3") };
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    mediaPackage = service.addTrack(URI.create("https://tenant.example.org:8443/files/testfile.mov"), null, null,
+        mediaPackage);
+    Assertions.assertEquals(1, mediaPackage.getTracks().length);
+
+    // Another port of the same host is not exempt
+    try {
+      service.addTrack(URI.create("http://tenant.example.org:9200/index/_doc/secret.json"), null, null,
+          service.createMediaPackage());
+      Assertions.fail("Fetched from another port of an organization server");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("blocked address"), e.getMessage());
+    }
+  }
+
+  /** A response which does not name a file is refused with a proper error. */
+  @Test
+  public void testMissingContentDisposition() throws Exception {
+    final ClassicHttpResponse response = EasyMock.createNiceMock(ClassicHttpResponse.class);
+    EasyMock.expect(response.getCode()).andReturn(200).anyTimes();
+    EasyMock.expect(response.getEntity()).andReturn(httpResponse.getEntity()).anyTimes();
+    EasyMock.replay(response);
+
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
+        .andReturn(response).once();
+    EasyMock.replay(httpClient);
+
+    Map<String, Object> properties = new HashMap<>();
+    properties.put(IngestServiceImpl.DOWNLOAD_SOURCE, "");
+    service.updated(properties);
+
+    try {
+      service.addTrack(URI.create("http://www.example.org/download"), null, null, service.createMediaPackage());
+      Assertions.fail("Added content without a file name");
+    } catch (IOException e) {
+      Assertions.assertTrue(e.getMessage().contains("No filename extension found"), e.getMessage());
+    }
+  }
+
+  /**
+   * The locations of the series elements come from the media package, which a user can hand in as XML. They must
+   * not be fetched if they point at a blocked address.
+   */
+  @Test
+  public void testSeriesElementsAtBlockedAddressAreNotFetched() throws Exception {
+    final URI internal = URI.create("http://internal.example.org:9200/index/_doc/secret");
+    service.hostResolver = host -> new InetAddress[] {
+        InetAddresses.forString("internal.example.org".equals(host) ? "127.0.0.1" : PUBLIC_ADDRESS) };
+
+    final Catalog seriesCatalog = EasyMock.createNiceMock(Catalog.class);
+    final Catalog extendedCatalog = EasyMock.createNiceMock(Catalog.class);
+    EasyMock.expect(extendedCatalog.getURI()).andReturn(internal).anyTimes();
+    EasyMock.expect(extendedCatalog.getElementType()).andReturn(MediaPackageElement.Type.Catalog).anyTimes();
+    EasyMock.expect(extendedCatalog.getFlavor())
+        .andReturn(MediaPackageElementFlavor.parseFlavor("extended/series")).anyTimes();
+    final MediaPackage mp = EasyMock.createNiceMock(MediaPackage.class);
+    EasyMock.expect(mp.getCatalogs((MediaPackageElementFlavor) EasyMock.anyObject()))
+        .andReturn(new Catalog[] { seriesCatalog }).anyTimes();
+    EasyMock.expect(mp.getElementsByFlavor(EasyMock.anyObject()))
+        .andReturn(new MediaPackageElement[] { extendedCatalog }).anyTimes();
+    EasyMock.replay(extendedCatalog, mp);
+
+    final DublinCoreCatalog series = DublinCores.read(new FileInputStream(new File(urlCatalog2)));
+    final DublinCoreCatalogService dublinCoreService = EasyMock.createNiceMock(DublinCoreCatalogService.class);
+    EasyMock.expect(dublinCoreService.load(EasyMock.anyObject())).andReturn(series).anyTimes();
+    EasyMock.replay(dublinCoreService);
+    service.setDublinCoreService(dublinCoreService);
+
+    // The series catalog itself points at a blocked address: nothing is fetched and no series is created
+    EasyMock.expect(seriesCatalog.getURI()).andReturn(internal).once();
+    EasyMock.replay(seriesCatalog);
+    EasyMock.reset(httpClient);
+    EasyMock.replay(httpClient);
+    seriesService = EasyMock.createStrictMock(SeriesService.class);
+    EasyMock.replay(seriesService);
+    service.setSeriesService(seriesService);
+
+    Assertions.assertFalse(service.updateSeries(mp));
+    EasyMock.verify(httpClient, seriesService);
+
+    // The series catalog is fine and the series is created, but a further series catalog points at a blocked address
+    EasyMock.reset(seriesCatalog);
+    EasyMock.expect(seriesCatalog.getURI()).andReturn(URI.create("http://www.example.org/series.xml")).anyTimes();
+    EasyMock.replay(seriesCatalog);
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
+        .andReturn(httpResponse).once();
+    EasyMock.replay(httpClient);
+    seriesService = EasyMock.createStrictMock(SeriesService.class);
+    EasyMock.expect(seriesService.getSeries((String) EasyMock.anyObject())).andThrow(new NotFoundException()).once();
+    EasyMock.expect(seriesService.updateSeries(series)).andReturn(series).once();
+    EasyMock.replay(seriesService);
+    service.setSeriesService(seriesService);
+
+    try {
+      service.updateSeries(mp);
+      Assertions.fail("Fetched a series catalog from a blocked address");
+    } catch (IngestException e) {
+      Assertions.assertTrue(e.getCause().getMessage().contains("blocked address"), String.valueOf(e.getCause()));
+    }
+    // Only the series catalog has been requested, and nothing was stored for the series
+    EasyMock.verify(httpClient, seriesService);
+  }
+
+  /**
+   * Series elements which the ingest service has stored are read from the working file repository directly, since
+   * fetching them over HTTP would require the credentials of the system account. A location which merely looks like
+   * one of the working file repository, eg that of another media package, is fetched like any other URL a user
+   * supplies.
+   */
+  @Test
+  public void testSeriesElementsAreReadFromWorkingFileRepository() throws Exception {
+    final URI stored = URI.create("http://localhost:8080/files/mediapackage/mp/series-catalog/series.xml");
+    final URI otherMediaPackage
+        = URI.create("http://localhost:8080/files/mediapackage/other/series-catalog/series.xml");
+
+    final Catalog seriesCatalog = EasyMock.createNiceMock(Catalog.class);
+    EasyMock.expect(seriesCatalog.getIdentifier()).andReturn("series-catalog").anyTimes();
+    final MediaPackage mp = EasyMock.createNiceMock(MediaPackage.class);
+    EasyMock.expect(mp.getIdentifier()).andReturn(new IdImpl("mp")).anyTimes();
+    EasyMock.expect(mp.getCatalogs((MediaPackageElementFlavor) EasyMock.anyObject()))
+        .andReturn(new Catalog[] { seriesCatalog }).anyTimes();
+    EasyMock.expect(mp.getElementsByFlavor(EasyMock.anyObject())).andReturn(new MediaPackageElement[0]).anyTimes();
+    EasyMock.expect(mp.getAttachments((MediaPackageElementFlavor) EasyMock.anyObject()))
+        .andReturn(new Attachment[0]).anyTimes();
+    EasyMock.replay(mp);
+
+    final DublinCoreCatalog series = DublinCores.read(new FileInputStream(new File(urlCatalog2)));
+    final DublinCoreCatalogService dublinCoreService = EasyMock.createNiceMock(DublinCoreCatalogService.class);
+    EasyMock.expect(dublinCoreService.load(EasyMock.anyObject())).andReturn(series).anyTimes();
+    EasyMock.replay(dublinCoreService);
+    service.setDublinCoreService(dublinCoreService);
+
+    final WorkingFileRepository repository = EasyMock.createMock(WorkingFileRepository.class);
+    EasyMock.expect(repository.getBaseUri()).andReturn(URI.create("http://localhost:8080/files")).anyTimes();
+    EasyMock.expect(repository.getURI("mp", "series-catalog", "series.xml")).andReturn(stored).anyTimes();
+    EasyMock.expect(repository.get("mp", "series-catalog"))
+        .andReturn(new FileInputStream(new File(urlCatalog2))).once();
+    EasyMock.replay(repository);
+    service.setWorkingFileRepository(repository);
+
+    // Stored by the ingest service: read from the working file repository, nothing is requested over HTTP
+    EasyMock.expect(seriesCatalog.getURI()).andReturn(stored).anyTimes();
+    EasyMock.replay(seriesCatalog);
+    EasyMock.reset(httpClient);
+    EasyMock.replay(httpClient);
+    seriesService = EasyMock.createStrictMock(SeriesService.class);
+    EasyMock.expect(seriesService.getSeries((String) EasyMock.anyObject())).andThrow(new NotFoundException()).once();
+    EasyMock.expect(seriesService.updateSeries(series)).andReturn(series).once();
+    EasyMock.replay(seriesService);
+    service.setSeriesService(seriesService);
+
+    Assertions.assertTrue(service.updateSeries(mp));
+    EasyMock.verify(repository, httpClient, seriesService);
+
+    // The location of another media package is not read from the working file repository but fetched
+    EasyMock.reset(seriesCatalog);
+    EasyMock.expect(seriesCatalog.getIdentifier()).andReturn("series-catalog").anyTimes();
+    EasyMock.expect(seriesCatalog.getURI()).andReturn(otherMediaPackage).anyTimes();
+    EasyMock.replay(seriesCatalog);
+    EasyMock.reset(repository);
+    EasyMock.expect(repository.getBaseUri()).andReturn(URI.create("http://localhost:8080/files")).anyTimes();
+    EasyMock.expect(repository.getURI("mp", "series-catalog", "series.xml")).andReturn(stored).anyTimes();
+    EasyMock.replay(repository);
+    EasyMock.reset(httpClient);
+    EasyMock.expect(httpClient.executeWithoutRedirects(
+            EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
+        .andReturn(httpResponse).once();
+    EasyMock.replay(httpClient);
+    seriesService = EasyMock.createStrictMock(SeriesService.class);
+    EasyMock.expect(seriesService.getSeries((String) EasyMock.anyObject())).andThrow(new NotFoundException()).once();
+    EasyMock.expect(seriesService.updateSeries(series)).andReturn(series).once();
+    EasyMock.replay(seriesService);
+    service.setSeriesService(seriesService);
+
+    Assertions.assertTrue(service.updateSeries(mp));
+    EasyMock.verify(repository, httpClient, seriesService);
+  }
+
+  /** A media package with a single catalog at the given location. */
+  private MediaPackage mediaPackageWithCatalogAt(String location) throws Exception {
+    final MediaPackage mediaPackage = service.createMediaPackage("mp");
+    final Catalog catalog = CatalogImpl.fromURI(URI.create(location));
+    catalog.setIdentifier("element");
+    catalog.setFlavor(MediaPackageElements.EPISODE);
+    mediaPackage.add(catalog);
+    return mediaPackage;
+  }
+
+  /**
+   * The workspace reads Opencast's own files directly if the location of an element points there, and the cleanup of
+   * a workflow deletes them. A media package handed in by a user must hence not name the location of any of Opencast's
+   * own files other than its own.
+   */
+  @Test
+  public void testElementLocationsOfOtherMediaPackagesAreRefused() throws Exception {
+    final WorkingFileRepository repository = EasyMock.createNiceMock(WorkingFileRepository.class);
+    EasyMock.expect(repository.getBaseUri()).andReturn(URI.create("http://files.example.org/files")).anyTimes();
+    EasyMock.expect(repository.getURI("mp", "element", "file.xml"))
+        .andReturn(URI.create("http://files.example.org/files/mediapackage/mp/element/file.xml")).anyTimes();
+    EasyMock.replay(repository);
+    service.setWorkingFileRepository(repository);
+
+    // Its own location in the working file repository, and locations elsewhere
+    for (String location : new String[] {
+        "http://files.example.org/files/mediapackage/mp/element/file.xml",
+        "http://www.example.org/files/mediapackage/other/element/file.xml",
+        "https://www.example.org/catalog.xml",
+    }) {
+      service.checkElementLocations(mediaPackageWithCatalogAt(location));
+    }
+
+    for (String location : new String[] {
+        // Files of another media package or element
+        "http://files.example.org/files/mediapackage/other/element/file.xml",
+        "http://files.example.org/files/mediapackage/mp/other/file.xml",
+        "http://files.example.org/files/mediapackage/mp/element/../../other/element/file.xml",
+        "http://files.example.org/files/collection/inbox/file.xml",
+        // Any other endpoint of one of Opencast's own hosts, the node registered in the service registry included
+        "http://files.example.org/admin-ng/users/users.json",
+        "http://localhost/admin-ng/users/users.json",
+        "http://LOCALHOST:80/files/mediapackage/other/element/file.xml",
+        // The workspace maps these to the files of the asset manager whatever the host
+        "http://www.example.org/assets/assets/other/element/0/file.xml",
+        "http://www.example.org/assets%2Fassets/other/element/0/file.xml",
+    }) {
+      try {
+        service.checkElementLocations(mediaPackageWithCatalogAt(location));
+        Assertions.fail("Accepted an element located at " + location);
+      } catch (IllegalArgumentException e) {
+        Assertions.assertTrue(e.getMessage().contains("element"), e.getMessage());
+      }
+    }
+
+    // Refused before anything is done with the media package
+    try {
+      service.ingest(mediaPackageWithCatalogAt("http://files.example.org/files/mediapackage/other/element/file.xml"));
+      Assertions.fail("Ingested a media package with an element of another media package");
+    } catch (IllegalArgumentException e) {
+      // expected
+    }
+  }
+
+  /**
+   * The elements of a media package stay where they have been stored if the media package is ingested under another
+   * identifier, so they have to be checked against the identifier they have been stored under.
+   */
+  @Test
+  public void testIngestWithIdentifierChecksStoredLocations() throws Exception {
+    final String stored = "http://files.example.org/files/mediapackage/mp/element/file.xml";
+    final WorkingFileRepository repository = EasyMock.createNiceMock(WorkingFileRepository.class);
+    EasyMock.expect(repository.getBaseUri()).andReturn(URI.create("http://files.example.org/files")).anyTimes();
+    EasyMock.expect(repository.getURI("mp", "element", "file.xml")).andReturn(URI.create(stored)).anyTimes();
+    EasyMock.expect(repository.getURI("renamed", "element", "file.xml"))
+        .andReturn(URI.create("http://files.example.org/files/mediapackage/renamed/element/file.xml")).anyTimes();
+    EasyMock.replay(repository);
+    service.setWorkingFileRepository(repository);
+
+    final MediaPackage mediaPackage = mediaPackageWithCatalogAt(stored);
+    service.ingestWithIdentifier(mediaPackage, "renamed", null, null);
+    Assertions.assertEquals("renamed", mediaPackage.getIdentifier().toString());
+    Assertions.assertEquals(URI.create(stored), mediaPackage.getCatalog("element").getURI());
+
+    // Without an identifier, the media package keeps its own
+    final MediaPackage unchanged = mediaPackageWithCatalogAt(stored);
+    service.ingestWithIdentifier(unchanged, null, null, null);
+    Assertions.assertEquals("mp", unchanged.getIdentifier().toString());
+
+    // The new identifier does not make the files of that media package its own
+    try {
+      service.ingestWithIdentifier(
+          mediaPackageWithCatalogAt("http://files.example.org/files/mediapackage/renamed/element/file.xml"),
+          "renamed", null, null);
+      Assertions.fail("Ingested a media package with an element of the media package it is renamed to");
+    } catch (IllegalArgumentException e) {
+      // expected
+    }
+  }
+
+  private ClassicHttpResponse redirectResponse(String location) {
+    final Header header = EasyMock.createNiceMock(Header.class);
+    EasyMock.expect(header.getValue()).andReturn(location).anyTimes();
+    EasyMock.replay(header);
+
+    final ClassicHttpResponse response = EasyMock.createNiceMock(ClassicHttpResponse.class);
+    EasyMock.expect(response.getCode()).andReturn(302).anyTimes();
+    EasyMock.expect(response.getFirstHeader("Location")).andReturn(header).anyTimes();
+    EasyMock.expect(response.getEntity()).andReturn(null).anyTimes();
+    EasyMock.replay(response);
+    return response;
+  }
+
+  /**
+   * URI schemes are case insensitive (RFC 3986, section 3.1), so an upper case scheme must be fetched like any
+   * other http URI rather than taking a different code path.
+   */
+  @Test
+  public void testUpperCaseHttpSchemeIsFetchedAsHttp() throws Exception {
+    service.testMode = false;
+
+    MediaPackage mediaPackage = service.createMediaPackage();
+    mediaPackage = service.addTrack(URI.create("HTTP://www.test.com/testfile.mov"), null, null, mediaPackage);
+
+    Assertions.assertEquals(1, mediaPackage.getTracks().length);
+  }
+
   @Test
   public void testContentDisposition() throws Exception {
     MediaPackage mediaPackage = null;
@@ -449,7 +1035,9 @@ public class IngestServiceImplTest {
         customClient.close();
         EasyMock.expectLastCall().once();
       } else {
-        EasyMock.expect(httpClient.execute(EasyMock.anyObject())).andReturn(httpResponse).once();
+        EasyMock.expect(httpClient.executeWithoutRedirects(
+                EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyBoolean()))
+            .andReturn(httpResponse).once();
         httpClient.close(EasyMock.anyObject(ClassicHttpResponse.class));
         EasyMock.expectLastCall().once();
       }
@@ -459,7 +1047,7 @@ public class IngestServiceImplTest {
     //Recreate the service so we use our own, custom mocks
     service = new IngestServiceImpl() {
       @Override
-      protected CloseableHttpClient getAuthedHttpClient() {
+      protected CloseableHttpClient getAuthedHttpClient(DnsResolver dnsResolver) {
         return customClient;
       }
     };
@@ -516,6 +1104,11 @@ public class IngestServiceImplTest {
   @Test
   public void testSmilCreation() throws Exception {
     service.setWorkingFileRepository(new WorkingFileRepositoryImpl() {
+      @Override
+      public URI getBaseUri() {
+        return URI.create("http://localhost:8080/files");
+      }
+
       @Override
       public URI put(String mediaPackageID, String mediaPackageElementID, String filename, InputStream in)
               throws IOException {
@@ -838,7 +1431,8 @@ public class IngestServiceImplTest {
   @Test
   public void testUnreachableMediaUriIsDataFailure() throws Exception {
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.execute(EasyMock.anyObject(HttpGet.class)))
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(HttpGet.class), EasyMock.anyObject(),
+            EasyMock.anyBoolean()))
             .andThrow(new TrustedHttpClientException(new NoRouteToHostException("No route to host"))).anyTimes();
     EasyMock.replay(httpClient);
 
@@ -937,7 +1531,8 @@ public class IngestServiceImplTest {
     EasyMock.replay(entity, response);
 
     EasyMock.reset(httpClient);
-    EasyMock.expect(httpClient.execute(EasyMock.anyObject(HttpGet.class))).andReturn(response).anyTimes();
+    EasyMock.expect(httpClient.executeWithoutRedirects(EasyMock.anyObject(HttpGet.class), EasyMock.anyObject(),
+            EasyMock.anyBoolean())).andReturn(response).anyTimes();
     EasyMock.replay(httpClient);
   }
 
@@ -1063,7 +1658,8 @@ public class IngestServiceImplTest {
     }
     Catalog dcCatalog = EasyMock.createNiceMock(Catalog.class);
     EasyMock.expect(dcCatalog.getIdentifier()).andReturn("series-xacml").anyTimes();
-    EasyMock.expect(dcCatalog.getURI()).andReturn(urlCatalog2).anyTimes();
+    // The catalog is served by the mocked HTTP client, only http(s) locations are fetched
+    EasyMock.expect(dcCatalog.getURI()).andReturn(URI.create("http://www.example.org/series.xml")).anyTimes();
     EasyMock.replay(dcCatalog);
     MediaPackage mp = EasyMock.createNiceMock(MediaPackage.class);
     EasyMock.expect(mp.getCatalogs((MediaPackageElementFlavor) EasyMock.anyObject()))
