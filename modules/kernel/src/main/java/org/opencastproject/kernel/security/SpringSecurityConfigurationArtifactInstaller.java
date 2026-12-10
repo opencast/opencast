@@ -31,6 +31,7 @@ import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.osgi.context.support.OsgiBundleXmlApplicationContext;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
 import java.io.File;
 import java.util.HashMap;
@@ -107,6 +108,10 @@ public class SpringSecurityConfigurationArtifactInstaller implements ArtifactIns
     springContext.setBundleContext(bundleContext);
     logger.info("registered {} for {}", springContext, orgId);
 
+    // Bind sessions authenticated by this configuration to this organization
+    OrganizationSecurityContextKeyPostProcessor sessionBinding = OrganizationSecurityContextKeyPostProcessor
+        .register(springContext, orgId);
+
     // Refresh the spring application context
     try {
       springContext.refresh();
@@ -114,6 +119,18 @@ public class SpringSecurityConfigurationArtifactInstaller implements ArtifactIns
       logger.error("Unable to refresh spring security configuration file {}", artifact, e);
       return;
     }
+
+    // Refuse configurations whose sessions we cannot bind to the organization. They would allow sessions to be used
+    // across organizations.
+    if (!sessionBinding.getUnsupportedRepositories().isEmpty()) {
+      logger.error("Not activating spring security configuration file {}: Security context repositories {} cannot be "
+          + "bound to organization {}. Use {} or a subclass of it.", artifact,
+          sessionBinding.getUnsupportedRepositories(), orgId, HttpSessionSecurityContextRepository.class.getName());
+      springContext.close();
+      return;
+    }
+    logger.debug("Bound {} security context repositories of {} to organization {}",
+        sessionBinding.getScopedRepositories(), artifact, orgId);
 
     // Keep track of the app context so we can close it later
     appContexts.put(orgId, springContext);
