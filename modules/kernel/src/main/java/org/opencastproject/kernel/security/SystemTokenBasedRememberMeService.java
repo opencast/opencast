@@ -30,6 +30,8 @@ import org.springframework.security.web.authentication.rememberme.TokenBasedReme
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
+import javax.servlet.http.HttpServletRequest;
+
 /**
  * This implements a zero-configuration version Spring Security's token based remember-me service. While the key can
  * still be augmented by configuration, it is generally generated based on seldom changing but unique system
@@ -37,6 +39,9 @@ import java.security.NoSuchAlgorithmException;
  */
 public class SystemTokenBasedRememberMeService extends TokenBasedRememberMeServices {
   private Logger logger = LoggerFactory.getLogger(SystemTokenBasedRememberMeService.class);
+
+  /** The networks from which remember-me cookies are accepted */
+  private NetworkList networks = NetworkList.UNRESTRICTED;
 
   @Deprecated
   public SystemTokenBasedRememberMeService() {
@@ -75,4 +80,32 @@ public class SystemTokenBasedRememberMeService extends TokenBasedRememberMeServi
 
     return new String(Hex.encode(digest.digest(data.getBytes())));
   }
+
+  /**
+   * Limits the networks from which clients may log in using a remember-me cookie.
+   *
+   * @param networks
+   *          comma separated list of IP addresses and CIDR ranges. An empty value allows all networks.
+   */
+  public void setNetworks(String networks) {
+    this.networks = NetworkList.parse(networks);
+    logger.info("Networks allowed to log in using a remember-me cookie: {}", this.networks);
+  }
+
+  /**
+   * Pretends that there is no remember-me cookie if the request comes from a network which must not use it.
+   * <p>
+   * Doing this here, instead of failing later on, makes Spring Security leave the cookie alone. It hence works again
+   * once the client is back in one of the allowed networks.
+   */
+  @Override
+  protected String extractRememberMeCookie(HttpServletRequest request) {
+    if (!networks.allows(request.getRemoteAddr())) {
+      logger.debug("Ignoring remember-me cookie from '{}' since the address is not in the allowed networks",
+              request.getRemoteAddr());
+      return null;
+    }
+    return super.extractRememberMeCookie(request);
+  }
+
 }

@@ -57,6 +57,63 @@ The set of user and role providers can be configured. If you do not want to keep
 database, you can replace the JpaUserAndRoleProvider with the LdapUserProvider by replacing the
 userdirectory-jpa jar with the userdirectory-ldap jar.
 
+## Limit Logins to Networks
+
+Logging in to Opencast can be limited to certain networks, separately for each of these login mechanisms:
+
+- HTTP Basic authentication
+- HTTP Digest authentication
+- the login form
+- the remember-me cookie, which logs users in again once their session has expired
+
+By default, none of them is limited and all mechanisms can be used from all networks.
+
+The networks are configured per tenant in `etc/security/<tenant_identifier>.xml`. Each setting takes a comma separated
+list of IP addresses and CIDR ranges, which may be IPv4 or IPv6. The settings for Basic authentication, Digest
+authentication and the login form belong to the `authenticationNetworkFilter`:
+
+    <bean id="authenticationNetworkFilter" class="org.opencastproject.kernel.security.AuthenticationNetworkFilter">
+      <property name="basicNetworks" value="10.0.0.0/8, 2001:db8::/32" />
+      <property name="digestNetworks" value="10.0.0.0/8, 2001:db8::/32" />
+      <property name="formNetworks" value="10.0.0.0/8, 2001:db8::/32" />
+    </bean>
+
+The setting for the remember-me cookie belongs to the `rememberMeServices`:
+
+    <bean id="rememberMeServices" class="org.opencastproject.kernel.security.SystemTokenBasedRememberMeService">
+      …
+      <property name="networks" value="10.0.0.0/8, 2001:db8::/32" />
+    </bean>
+
+Leaving a setting out or setting it to an empty value allows the mechanism from all networks. An entry which is not an
+IP address or CIDR range is treated as an error: Opencast then refuses to load the security configuration of that
+tenant and rejects all requests to it until the configuration is fixed.
+
+A login attempt using Basic authentication, Digest authentication or the login form from an address outside of the
+configured networks is rejected with a `403 Forbidden` response and logged. This also applies to requests which
+carry a valid session but still send an `Authorization` header using Basic or Digest authentication. A remember-me
+cookie sent from outside of the configured networks is ignored. It is not deleted, so that it works again once the
+user is back in one of the networks.
+
+Things to be aware of:
+
+- **Digest authentication is used by Opencast itself.** The nodes of a cluster talk to each other using Digest
+  authentication, and so do capture agents. The list of networks for Digest authentication needs to contain all
+  Opencast nodes and all capture agents. Otherwise, the cluster stops working.
+- **Opencast needs to know the real client address.** If Opencast is running behind a reverse proxy, the
+  [trusted proxies](trusted-proxies.md) need to be configured correctly. If the proxy is not trusted, all requests
+  appear to come from the proxy itself. If hosts other than your proxies are trusted, clients can pretend to be in any
+  network. Note that the default list of trusted proxies contains all private address ranges. Clients with an address
+  from these ranges are then taken for proxies as well and Opencast sees the address of your actual proxy instead of
+  theirs. If you want to allow or lock out such networks, limit the trusted proxies to the addresses of your proxies.
+- **Sessions are not limited.** This is about logging in only. Once a user has logged in from an allowed network, the
+  session continues to work from everywhere until it expires.
+- **Other login mechanisms are not limited.** This includes CAS, Shibboleth, JWT and LTI.
+- **Custom security configurations need to be updated.** If you are using your own copy of the security
+  configuration, add the `authenticationNetworkFilter` bean and the `<sec:custom-filter after="LOGOUT_FILTER"
+  ref="authenticationNetworkFilter" />` line from the `mh_default_org.xml` shipped with Opencast before using these
+  settings. The setting for the remember-me cookie works without this.
+
 ## Further Authentication Configuration
 
 * [Configure Central Authentication Service (CAS)](security.cas.md)
