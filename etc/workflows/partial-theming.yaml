@@ -105,32 +105,32 @@ operations:
       - output-framerate: part-2
 
   - id: subtitle-timeshift
-    if: ${theme_bumper_active}
+    if: ${theme_bumper_active} OR ${theme_title_slide_active}
     exception-handler-workflow: partial-error
     description: Create new captions with time offset
     configurations:
       - subtitle-source-flavor: captions/trimmed
       - target-flavor: captions/shifted
-      - video-source-flavors: branding/bumper
+      - video-source-flavors: branding/bumper,branding/titleslide+video
 
   - id: tag
-    if: NOT ${theme_bumper_active}
+    if: NOT (${theme_bumper_active} OR ${theme_title_slide_active})
     description: If no shifting was necessary, mark the trimmed captions as shifted
     configurations:
       - source-flavors: captions/trimmed
       - target-flavor: captions/shifted
 
   - id: subtitle-timeshift
-    if: ${theme_bumper_active}
+    if: ${theme_bumper_active} OR ${theme_title_slide_active}
     exception-handler-workflow: partial-error
     description: Create new chapters with time offset
     configurations:
       - subtitle-source-flavor: chapters/trimmed
       - target-flavor: chapters/shifted
-      - video-source-flavors: branding/bumper
+      - video-source-flavors: branding/bumper,branding/titleslide+video
 
   - id: tag
-    if: NOT ${theme_bumper_active}
+    if: NOT (${theme_bumper_active} OR ${theme_title_slide_active})
     description: If no shifting was necessary, mark the trimmed chapters as shifted
     configurations:
       - source-flavors: chapters/trimmed
