@@ -72,11 +72,16 @@ jobs:
 
       - name: Upload tarball
         shell: bash
+        env:
+          RELEASE: ${{ matrix.release }}
         run: |
           set -eu
           bucket=s3://opencast-ffmpeg-static
           tarball="$(basename "$(cat download.url)")"
-          if s3cmd ls "${bucket}/${tarball}" | awk '{print $NF}' | grep -xF "${bucket}/${tarball}"; then
+          # The `latest` builds keep their name when they are updated. Always replace them.
+          if [ "${RELEASE}" != latest ] \
+            && s3cmd ls "${bucket}/${tarball}" | awk '{print $NF}' | grep -xF "${bucket}/${tarball}"
+          then
             echo "${tarball} is already cached"
           else
             s3cmd put -P "${tarball}" "${bucket}/"
