@@ -1,6 +1,38 @@
 Opencast 21 Changelog
 ---------------------
 
+## Opencast 21.2 (2026-12-03)
+
+### Opencast Core changes
+#### 🚀 Features, Enhancements, and API changes
+
+- [[#8461](https://github.com/opencast/opencast/pull/8461)] - Silence Docutil test output
+
+#### Maintenance
+
+- [[#8469](https://github.com/opencast/opencast/pull/8469)] - Fix broken pull request links in Opencast 21.0 changelog
+- [[#8482](https://github.com/opencast/opencast/pull/8482)] - Remove HttpClient 5 entry from the 21 upgrade guide
+
+<details>
+<summary>Uncategorized</summary>
+
+- [[#8472](https://github.com/opencast/opencast/pull/8472)] - Migrate tests to JUnit Jupiter and test the build with Java 25 (20.x)
+- [[#8471](https://github.com/opencast/opencast/pull/8471)] - Migrate tests to JUnit Jupiter and test the build with Java 25 (21.x)
+
+</details>
+
+### Admin Interface submodule changes
+
+- no changes
+
+### Editor submodules changes
+
+- no changes
+
+### Studio submodule changes
+
+- no changes
+
 ## Opencast 21.1 (2026-12-03)
 
 ### Opencast Core changes
