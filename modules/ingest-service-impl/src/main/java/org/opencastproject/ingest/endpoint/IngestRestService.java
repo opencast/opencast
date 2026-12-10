@@ -1005,8 +1005,12 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
     boolean flavorAlreadyUsed = false;
     MediaPackageElementFlavor flavor = null;
     List<String> tags = new ArrayList<>();
+    // Everything stored for the media package is discarded unless it was handed over for processing. Otherwise a
+    // rejected request would leave its uploads behind, and the client does not even learn the media package id.
+    MediaPackage mp = null;
+    boolean ingestStarted = false;
     try {
-      MediaPackage mp = ingestService.createMediaPackage();
+      mp = ingestService.createMediaPackage();
       DublinCoreCatalog dcc = null;
       Map<String, String> workflowProperties = new HashMap<>();
       int seriesDCCatalogNumber = 0;
@@ -1192,6 +1196,8 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
           return badRequest("Rejected ingest without episode metadata. At least provide a title.", null);
         }
 
+        // From here on, the files belong to the ingest, even if it fails
+        ingestStarted = true;
         WorkflowInstance workflow = ingestService.ingestWithIdentifier(mp, requestedId, wdID,
             wdID == null ? null : workflowProperties);
         return Response.ok(new JaxbWorkflowInstance(workflow)).build();
@@ -1206,6 +1212,30 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
     } catch (Exception e) {
       logger.warn("Unable to add mediapackage", e);
       return Response.serverError().status(Status.INTERNAL_SERVER_ERROR).build();
+    } finally {
+      if (mp != null && !ingestStarted) {
+        discardQuietly(mp);
+      }
+    }
+  }
+
+  /**
+   * Discards all elements stored for a rejected media package, logging instead of throwing if that fails.
+   * <p>
+   * The media package still has the identifier it has been created with, which is the one its elements are stored
+   * under: an identifier asked for by the request is only applied when the media package is ingested.
+   *
+   * @param mp
+   *          the media package to discard
+   */
+  private void discardQuietly(MediaPackage mp) {
+    if (mp.getElements().length == 0) {
+      return;
+    }
+    try {
+      ingestService.discardMediaPackage(mp);
+    } catch (Exception e) {
+      logger.warn("Unable to discard elements of rejected media package {}", mp.getIdentifier(), e);
     }
   }
 

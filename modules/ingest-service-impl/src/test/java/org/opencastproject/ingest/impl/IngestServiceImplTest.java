@@ -36,6 +36,7 @@ import org.opencastproject.mediapackage.MediaPackageElement;
 import org.opencastproject.mediapackage.MediaPackageElementFlavor;
 import org.opencastproject.mediapackage.MediaPackageElementParser;
 import org.opencastproject.mediapackage.MediaPackageElements;
+import org.opencastproject.mediapackage.MediaPackageException;
 import org.opencastproject.mediapackage.MediaPackageParser;
 import org.opencastproject.mediapackage.Publication;
 import org.opencastproject.mediapackage.Track;
@@ -101,6 +102,7 @@ import org.w3c.dom.Document;
 import org.xml.sax.InputSource;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -111,6 +113,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Dictionary;
@@ -118,6 +121,8 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public class IngestServiceImplTest {
   private IngestServiceImpl service = null;
@@ -1415,6 +1420,63 @@ public class IngestServiceImplTest {
       // expected
     }
     Assertions.assertEquals(List.of(Job.FailureReason.DATA), failedJobReasons);
+  }
+
+  @Test
+  public void testFailedZipIngestRemovesMovedElements() throws Exception {
+    List<String> moved = new ArrayList<>();
+    List<String> deleted = new ArrayList<>();
+    service.setWorkingFileRepository(new WorkingFileRepositoryImpl() {
+      @Override
+      public URI putInCollection(String collectionId, String fileName, InputStream in) throws IOException {
+        IOUtils.toByteArray(in);
+        return URI.create("http://localhost/files/collection/" + collectionId + "/" + fileName);
+      }
+
+      @Override
+      public InputStream get(String mediaPackageID, String mediaPackageElementID) throws NotFoundException {
+        throw new NotFoundException();
+      }
+
+      @Override
+      public URI moveTo(String fromCollection, String fromFileName, String toMediaPackage, String toElement,
+              String toFileName) {
+        moved.add(toMediaPackage + "/" + toElement);
+        return URI.create("http://localhost/files/mediapackage/" + toMediaPackage + "/" + toElement + "/" + toFileName);
+      }
+
+      @Override
+      public boolean delete(String mediaPackageID, String mediaPackageElementID) {
+        deleted.add(mediaPackageID + "/" + mediaPackageElementID);
+        return true;
+      }
+
+      @Override
+      public boolean deleteFromCollection(String collectionId, String fileName, boolean removeCollection) {
+        return true;
+      }
+    });
+
+    // The manifest references a second track which is not part of the zip file
+    String manifest = "<mediapackage xmlns=\"http://mediapackage.opencastproject.org\" id=\"zip-test\"><media>"
+        + "<track id=\"track-1\" type=\"presenter/source\"><url>a.mp4</url></track>"
+        + "<track id=\"track-2\" type=\"presentation/source\"><url>missing.mp4</url></track>"
+        + "</media></mediapackage>";
+    ByteArrayOutputStream zip = new ByteArrayOutputStream();
+    try (ZipOutputStream out = new ZipOutputStream(zip)) {
+      out.putNextEntry(new ZipEntry("a.mp4"));
+      out.write("data".getBytes(StandardCharsets.UTF_8));
+      out.closeEntry();
+      out.putNextEntry(new ZipEntry("manifest.xml"));
+      out.write(manifest.getBytes(StandardCharsets.UTF_8));
+      out.closeEntry();
+    }
+
+    Assertions.assertThrows(MediaPackageException.class,
+        () -> service.addZippedMediaPackage(new ByteArrayInputStream(zip.toByteArray())),
+        "Ingesting a zip with a missing element should have failed");
+    Assertions.assertEquals(List.of("zip-test/track-1"), moved);
+    Assertions.assertEquals(moved, deleted);
   }
 
   @Test
