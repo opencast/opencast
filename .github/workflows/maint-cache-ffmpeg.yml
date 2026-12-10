@@ -71,7 +71,13 @@ jobs:
           secret_key: ${{ secrets.S3_SECRET_KEY }}
 
       - name: Upload tarball
-        run: >
-          s3cmd ls "s3://opencast-ffmpeg-static/$(ls ffmpeg-*.tar.xz)"
-          | grep -q ffmpeg
-          || s3cmd put -P ffmpeg-*.tar.xz s3://opencast-ffmpeg-static/
+        shell: bash
+        run: |
+          set -eu
+          bucket=s3://opencast-ffmpeg-static
+          tarball="$(basename "$(cat download.url)")"
+          if s3cmd ls "${bucket}/${tarball}" | awk '{print $NF}' | grep -xF "${bucket}/${tarball}"; then
+            echo "${tarball} is already cached"
+          else
+            s3cmd put -P "${tarball}" "${bucket}/"
+          fi
