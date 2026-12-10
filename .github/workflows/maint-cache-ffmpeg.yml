@@ -29,6 +29,7 @@ jobs:
           sudo apt install -y -q jq s3cmd
 
       - name: Get FFmpeg download URL
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
@@ -46,8 +47,8 @@ jobs:
                 | capture("^ffmpeg-n(?<major>[0-9]+)[.](?<minor>[0-9]+)([.](?<patch>[0-9]+))?(-(?<count>[0-9]+)-g)?")
                 | [.major, .minor, .patch // "0", .count // "0"]
                 | map(tonumber))
-            | reverse
-            | .[0].browser_download_url' | tee download.url
+            | last.browser_download_url // error("No matching FFmpeg build found")
+            ' | tee download.url
 
       - name: Download FFmpeg
         run: |
