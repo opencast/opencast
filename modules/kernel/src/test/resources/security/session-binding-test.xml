@@ -4,13 +4,13 @@
        xsi:schemaLocation="http://www.springframework.org/schema/beans
                            http://www.springframework.org/schema/beans/spring-beans.xsd
                            http://www.springframework.org/schema/security
-                           http://www.springframework.org/schema/security/spring-security-3.1.xsd">
+                           http://www.springframework.org/schema/security/spring-security.xsd">
 
   <!-- Minimal security configuration using the same namespace setup as etc/security/mh_default_org.xml -->
   <sec:http pattern="/favicon.ico" security="none" />
 
   <sec:http create-session="ifRequired" servlet-api-provision="true" realm="Opencast">
-    <sec:intercept-url pattern="/**" access="ROLE_USER" />
+    <sec:intercept-url pattern="/**" access="hasRole('ROLE_USER')" />
     <sec:form-login />
     <sec:http-basic />
   </sec:http>

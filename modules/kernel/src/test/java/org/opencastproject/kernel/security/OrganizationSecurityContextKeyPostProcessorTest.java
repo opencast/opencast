@@ -24,16 +24,17 @@ package org.opencastproject.kernel.security;
 import static org.easymock.EasyMock.anyBoolean;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.expect;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.easymock.EasyMock;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.context.support.GenericXmlApplicationContext;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -60,7 +61,7 @@ public class OrganizationSecurityContextKeyPostProcessorTest {
   private GenericXmlApplicationContext context;
   private OrganizationSecurityContextKeyPostProcessor postProcessor;
 
-  @Before
+  @BeforeEach
   public void setUp() {
     context = new GenericXmlApplicationContext();
     postProcessor = OrganizationSecurityContextKeyPostProcessor.register(context, ORG);
@@ -68,7 +69,7 @@ public class OrganizationSecurityContextKeyPostProcessorTest {
     context.refresh();
   }
 
-  @After
+  @AfterEach
   public void tearDown() {
     context.close();
   }
@@ -96,7 +97,7 @@ public class OrganizationSecurityContextKeyPostProcessorTest {
   private Map<String, HttpSessionSecurityContextRepository> repositories() {
     Map<String, HttpSessionSecurityContextRepository> repositories = context
         .getBeansOfType(HttpSessionSecurityContextRepository.class);
-    assertFalse("Security namespace created no session security context repository bean", repositories.isEmpty());
+    assertFalse(repositories.isEmpty(), "Security namespace created no session security context repository bean");
     return repositories;
   }
 
@@ -145,9 +146,9 @@ public class OrganizationSecurityContextKeyPostProcessorTest {
     assertEquals(0, processor.getScopedRepositories());
   }
 
-  @Test(expected = IllegalArgumentException.class)
+  @Test
   public void testEmptyOrganizationIsRejected() {
-    new OrganizationSecurityContextKeyPostProcessor("");
+    assertThrows(IllegalArgumentException.class, () -> new OrganizationSecurityContextKeyPostProcessor(""));
   }
 
 }
