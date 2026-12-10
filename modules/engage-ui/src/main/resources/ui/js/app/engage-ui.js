@@ -72,7 +72,6 @@ function($, bootbox, _, alertify, jsyaml) {
   var msg_loginFailed = 'Failed to log in.';
   var msg_live_in_progress = 'Live (in progress)';
   var msg_live_not_in_progress = 'Live (not in progress)';
-  var springLoggedInStrCheck = 'j_spring_security_check';
   var $navbarEpisodes = '#navbarEpisodes';
   var $navbarSeries = '#navbarSeries';
   var $headerLogo = '#headerLogo';
@@ -399,14 +398,16 @@ function($, bootbox, _, alertify, jsyaml) {
                 $.ajax({
                   type: 'POST',
                   url: springSecurityLoginURL,
+                  dataType: 'json',
+                  headers: { Accept: 'application/json' },
                   data: {
                     'j_username': username,
                     'j_password': password,
-                    '_spring_security_remember_me': $('#rememberMe').is(':checked')
+                    'remember-me': $('#rememberMe').is(':checked')
                   }
-                }).done(function(msg) {
+                }).done(function(me) {
                   password = '';
-                  if (msg.indexOf(springLoggedInStrCheck) == -1) {
+                  if (isLoggedIn(me)) {
                     location.reload();
                     alertify.success(msg_loginSuccessful + ' \'' + username + '\'.');
                     loadAndTranslate(initialize);
@@ -478,6 +479,13 @@ function($, bootbox, _, alertify, jsyaml) {
     });
   }
 
+  function isLoggedIn(data) {
+    var anonymousRole = data && data.org && data.org.anonymousRole || 'ROLE_ANONYMOUS';
+    return data && Array.isArray(data.roles) && data.roles.some(function(role) {
+      return typeof role === 'string' && role.length > 0 && role !== anonymousRole;
+    });
+  }
+
   function getInfo() {
     log('Get info');
     $.ajax({
@@ -487,34 +495,23 @@ function($, bootbox, _, alertify, jsyaml) {
         log('User information loaded');
 
         if (data) {
-          if (data.roles && (data.roles.length > 0)) {
-            var notAnonymous = false;
-            for (var i = 0; i < data.roles.length; ++i) {
-              if (data.roles[i] != 'ROLE_ANONYMOUS') {
-                notAnonymous = true;
-              }
+          if (isLoggedIn(data)) {
+            if (checkLoggedOut) {
+              window.location = springSecurityLogoutURL;
             }
-            if (notAnonymous) {
-              if (checkLoggedOut) {
-                window.location = springSecurityLogoutURL;
-              }
-              log('User is not anonymous');
-              if (data.username) {
-                log('Username found: ' + data.username);
-                setUsername(data.username);
-              } else if (data.user && data.user.username) {
-                log('Username found: ' + data.user.username);
-                setUsername(data.user.username);
-              } else {
-                log('Username not found');
-              }
+            log('User is not anonymous');
+            if (data.username) {
+              log('Username found: ' + data.username);
+              setUsername(data.username);
+            } else if (data.user && data.user.username) {
+              log('Username found: ' + data.user.username);
+              setUsername(data.user.username);
             } else {
-              checkLoggedOut = false;
-              log('User is anonymous');
-              setAnonymousUser();
+              log('Username not found');
             }
           } else {
-            log('Error: No role');
+            checkLoggedOut = false;
+            log('User is anonymous');
             setAnonymousUser();
           }
         }
