@@ -1037,7 +1037,8 @@ public class IndexServiceImpl implements IndexService {
         }
 
         // Reminder: defaults are required, so if there is a default we should consider what to do
-        // and if there *isn't* a default, then the agent does not support this
+        // and if there *isn't* a default, then the agent does not support this but must still handle it - we are just
+        // free to omit it.  Future work will be adding overrides but that's not present in the code yet.
         if (caProperties.containsKey(CaptureParameters.CAPTURE_STREAM_CONFIGURATION_DEFAULT)) {
           String stream = sourceMetadata.getProperty(CaptureParameters.CAPTURE_STREAM_CONFIGURATION);
           if (null != stream) {
