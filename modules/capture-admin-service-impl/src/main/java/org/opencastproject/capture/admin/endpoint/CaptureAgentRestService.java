@@ -194,7 +194,15 @@ public class CaptureAgentRestService {
     // We set the state here so that the agent exists in updateAgentConfiguration
     // otherwise the agent gets rejected!
     captureAgentStateService.setAgentState(name, AgentState.IDLE);
-    return updateAgentConfiguration(name, configuration);
+    Response resp = updateAgentConfiguration(name, configuration);
+    if (resp.getStatus() != Response.Status.OK.getStatusCode()) {
+      try {
+        captureAgentStateService.removeAgent(name);
+      } catch (NotFoundException e) {
+        // We just created it, so this shouldn't happen.
+      }
+    }
+    return resp;
   }
 
   @PUT
