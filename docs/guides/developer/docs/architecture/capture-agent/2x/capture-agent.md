@@ -191,8 +191,8 @@ The output will contain a JSON array of event objects, which look like this:
   {
     "data": {
       "agentConfig": {
-        "capture.content.configuration": "i",
-        "capture.content.configuration.default": "h",
+        "capture.content.config": "i",
+        "capture.content.config.default": "h",
         "capture.device.names": "alpha,beta",
         "capture.local.canstartpaused": "false",
         "capture.local.capable": "true",
