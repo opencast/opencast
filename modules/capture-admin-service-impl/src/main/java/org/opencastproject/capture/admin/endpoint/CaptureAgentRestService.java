@@ -225,7 +225,7 @@ public class CaptureAgentRestService {
 
     // 2.x+ CAs require registration *first*
     if (!captureAgentStateService.getKnownAgents().containsKey(name)) {
-      return Response.serverError().entity(Response.Status.BAD_REQUEST)
+      return Response.serverError().entity(Response.Status.NOT_FOUND)
           .entity("Unknown agent").build();
     }
 
