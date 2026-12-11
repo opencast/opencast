@@ -123,7 +123,8 @@ feel free to contact one.
 
 There are a couple of rules that committers must follow when merging pull requests. These are:
 
-* A pull request requires at least one approving review before merging.
+* A pull request requires at least one approving review before merging, except for
+  [proposals](decision-making/lazy-consensus.md#stating-lazy-consensus).
     * More reviews are always welcome.
 * A pull request must be approved at the weekly dev meeting before merging (visit https://docs.opencast.org/ for
   the time and place of the dev meeting).
