@@ -313,7 +313,7 @@
          "capture.local.autostart": "true",
          "capture.stream.enable": "true",
          "capture.stream.autostart": "true",
-         "capture.stream.configuration": "b",
+         "capture.stream.config": "b",
          "capture.ptz.positions": "e",
          "capture.content.config": "i"
       }

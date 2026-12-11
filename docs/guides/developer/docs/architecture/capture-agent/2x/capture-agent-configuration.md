@@ -78,13 +78,13 @@ for agent-led schedule alterations.
 Capture Stream Configurations
 -----------------------------
 
-An agent which supports streaming can define one or more capture stream configurations for per-event configuration.
+An agent which supports streaming can define one or more capture.stream.configs for per-event configuration.
 If your agent supports this it should provide a set of comma delimited plain text strings, each no longer than 32 utf8
-characters, under the `capture.stream.configuration` agent configuration key.  These strings are vendor specific, but
+characters, under the `capture.stream.config` agent configuration key.  These strings are vendor specific, but
 should generally indicate frame size and rate, as well as bitrate.
 
-If your agent supports streaming configurations, it must also specify a `capture.stream.configuration.default` value,
-and this value MUST be present in the `capture.stream.configuration` list.  This value is presented to the
+If your agent supports streaming configurations, it must also specify a `capture.stream.config.default` value,
+and this value MUST be present in the `capture.stream.config` list.  This value is presented to the
 user as the chosen by default value in the scheduling UI.  Agents MUST use this default in cases where the scheduling
 data received from Opencast contains a configuration not currently present on the device.  Agents which do not support
 stream configurations can silently ignore stream configurations if an event contains them.

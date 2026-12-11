@@ -139,7 +139,7 @@ public interface CaptureParameters {
   String CAPTURE_STREAM_AUTOSTART = "capture.stream.autostart";
 
   /** A comma delimited list of bitrates and frame sizes supported by the CA's streaming system. */
-  String CAPTURE_STREAM_CONFIGURATION = "capture.stream.configuration";
+  String CAPTURE_STREAM_CONFIGURATION = "capture.stream.config";
 
   /**
    * The default configuration that should be displayed to the user.  This must match one of the configurations listed
@@ -147,7 +147,7 @@ public interface CaptureParameters {
    * that an agent receives calendaring data with a selected configuration which does not lie within its options, it
    * must fall back to using its default configuration.
    */
-  String CAPTURE_STREAM_CONFIGURATION_DEFAULT = "capture.stream.configuration.default";
+  String CAPTURE_STREAM_CONFIGURATION_DEFAULT = "capture.stream.config.default";
 
   /** A command delimited list of PTZ positions supported by the CA. */
   String CAPTURE_PTZ_POSITIONS = "capture.ptz.positions";
