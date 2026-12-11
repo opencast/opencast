@@ -1,10 +1,10 @@
 Opencast Proposals
 ==================
 
-All important decisions for Opencast have to be made on list. For more details, please have a look at out [documentation
-about decision making](decision-making/index.md).
+Proposals are filed as pull requests adding them to this log, and formal votes are recorded here as well. For more
+details, please have a look at our [documentation about decision making](decision-making/index.md).
 
-The following list contains a list of passed proposals for reference.
+The following list contains passed proposals for reference.
 
 Passed Proposals
 ----------------
