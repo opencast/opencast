@@ -47,6 +47,9 @@ For this, the important keys in the `etc/custom.properties` configuration file a
 
 Make sure that these settings are identical on all nodes of the cluster.
 
+The administrative account is created in every organization on startup and updated whenever these settings change.
+It cannot be modified or deleted via the admin interface or the REST API. Use the configuration to change it.
+
 
 Step 3: Database Configuration
 ------------------------------

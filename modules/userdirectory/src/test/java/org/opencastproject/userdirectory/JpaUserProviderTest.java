@@ -338,6 +338,76 @@ public class JpaUserProviderTest {
   }
 
   @Test
+  public void testUpdateUserKeepsManageableFlag() throws Exception {
+    provider.addUser(createUserWithRoles(org1, "user1", "ROLE_USER"));
+
+    // The flag passed with the update must not change the stored flag
+    provider.updateUser(new JpaUser("user1", "pass2", org1, provider.getName(), false,
+        Set.of(new JpaRole("ROLE_USER", org1))));
+
+    assertTrue(provider.loadUser("user1", org1.getId()).isManageable());
+  }
+
+  @Test
+  public void testUpdateUserNotAllowedIfNotManageable() throws Exception {
+    provider.addUser(createConfiguredUser("pass1", "ROLE_USER"));
+    String storedPassword = provider.loadUser("configured", org1.getId()).getPassword();
+
+    assertThrows(UnauthorizedException.class, () -> provider.updateUser(new JpaUser("configured", "pass2", org1,
+        provider.getName(), true, Set.of(new JpaRole("ROLE_USER", org1)))));
+
+    User loadUser = provider.loadUser("configured", org1.getId());
+    assertFalse(loadUser.isManageable());
+    assertEquals(storedPassword, loadUser.getPassword());
+  }
+
+  @Test
+  public void testDeleteUserNotAllowedIfNotManageable() throws Exception {
+    provider.addUser(createConfiguredUser("pass1", "ROLE_USER"));
+
+    assertThrows(UnauthorizedException.class, () -> provider.deleteUser("configured", org1.getId()));
+    assertNotNull(provider.loadUser("configured", org1.getId()));
+  }
+
+  @Test
+  public void testUpdateConfiguredUser() throws Exception {
+    provider.addUser(createConfiguredUser("pass1", "ROLE_USER"));
+    String storedPassword = provider.loadUser("configured", org1.getId()).getPassword();
+
+    // Nothing changed: the user must not be written again
+    assertFalse(provider.updateConfiguredUser(createConfiguredUser("pass1", "ROLE_USER")));
+    assertEquals(storedPassword, provider.loadUser("configured", org1.getId()).getPassword());
+
+    // Changed password
+    assertTrue(provider.updateConfiguredUser(createConfiguredUser("pass2", "ROLE_USER")));
+    User loadUser = provider.loadUser("configured", org1.getId());
+    assertTrue(passwordEncoder.matches("pass2", loadUser.getPassword()));
+    assertFalse(loadUser.isManageable());
+
+    // Changed roles
+    assertTrue(provider.updateConfiguredUser(createConfiguredUser("pass2", "ROLE_USER", "ROLE_OTHER")));
+    loadUser = provider.loadUser("configured", org1.getId());
+    assertEquals(Set.of("ROLE_USER", "ROLE_OTHER"),
+        loadUser.getRoles().stream().map(Role::getName).collect(Collectors.toSet()));
+    assertFalse(loadUser.isManageable());
+    assertFalse(provider.updateConfiguredUser(createConfiguredUser("pass2", "ROLE_USER", "ROLE_OTHER")));
+
+    // Unknown user
+    assertThrows(NotFoundException.class, () -> provider.updateConfiguredUser(
+        new JpaUser("unknown", "pass1", org1, "Unknown", null, provider.getName(), false, new HashSet<>())));
+  }
+
+  @Test
+  public void testUpdateConfiguredUserMakesManageableUserUnmanageable() throws Exception {
+    // A configured user stored as manageable, e.g. by older versions of Opencast
+    provider.addUser(new JpaUser("configured", "pass1", org1, "Configured", "configured@example.com",
+        provider.getName(), true, Set.of(new JpaRole("ROLE_USER", org1))));
+
+    assertTrue(provider.updateConfiguredUser(createConfiguredUser("pass1", "ROLE_USER")));
+    assertFalse(provider.loadUser("configured", org1.getId()).isManageable());
+  }
+
+  @Test
   public void testRoles() throws Exception {
     JpaUser userOne = createUserWithRoles(org1, "user1", "ROLE_ONE");
     provider.addUser(userOne);
@@ -470,5 +540,14 @@ public class JpaUserProviderTest {
       userRoles.add(new JpaRole(adminRole, org));
     }
     return new JpaUser(username, "pass1", org, "opencast", true, userRoles);
+  }
+
+  private JpaUser createConfiguredUser(String password, String... roles) {
+    Set<JpaRole> userRoles = new HashSet<>();
+    for (String role : roles) {
+      userRoles.add(new JpaRole(role, org1));
+    }
+    return new JpaUser("configured", password, org1, "Configured", "configured@example.com", provider.getName(), false,
+        userRoles);
   }
 }
