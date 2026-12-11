@@ -181,9 +181,10 @@ public class AdminUserAndGroupLoader implements OrganizationDirectoryListener {
       try {
         JpaOrganization org = fromOrganization(organizationDirectoryService.getOrganization(organization.getId()));
 
-        // Make sure the administrator exists for this organization. Note that the user will gain its roles through
-        // membership in the administrator group
-        boolean userExists = userAndRoleProvider.loadUser(adminUserName) != null;
+        // Make sure the administrator exists for this organization and matches the configuration. Note that the user
+        // will gain its roles through membership in the administrator group. The user is not manageable, since it is
+        // defined by the configuration.
+        boolean userExists = userAndRoleProvider.loadUser(adminUserName, org.getId()) != null;
         // Add roles according to the system configuration
         Set<JpaRole> adminRolesSet = Arrays.stream(StringUtils.split(Objects.toString(adminRoles, ""), ','))
             .map(StringUtils::trimToNull)
@@ -193,8 +194,11 @@ public class AdminUserAndGroupLoader implements OrganizationDirectoryListener {
         JpaUser adminUser = new JpaUser(adminUserName, adminPassword, org, "Administrator", adminEmail, PROVIDER_NAME,
                                 false, adminRolesSet);
         if (userExists) {
-          userAndRoleProvider.updateUser(adminUser);
-          logger.info("Administrator user for '{}' updated", org.getId());
+          if (userAndRoleProvider.updateConfiguredUser(adminUser)) {
+            logger.info("Administrator user for '{}' updated", org.getId());
+          } else {
+            logger.debug("Administrator user for '{}' is up to date", org.getId());
+          }
         } else {
           userAndRoleProvider.addUser(adminUser);
           logger.info("Administrator user for '{}' created", org.getId());

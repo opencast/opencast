@@ -58,6 +58,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -373,10 +374,76 @@ public class JpaUserAndRoleProvider implements UserProvider, RoleProvider {
    *          the user to save
    * @throws NotFoundException
    * @throws org.opencastproject.security.api.UnauthorizedException
-   *          if the current user is not allowed to update user with the given roles
+   *          if the current user is not allowed to update user with the given roles or if the user is not manageable
    */
   public User updateUser(JpaUser user) throws NotFoundException, UnauthorizedException {
     return updateUser(user, false);
+  }
+
+  /**
+   * Updates a user to the persistence. Users which are not manageable cannot be updated. The manageable flag of the
+   * given user is ignored, the flag of the stored user is kept.
+   *
+   * @param user
+   *          the user to save
+   * @param passwordEncoded
+   *          if the password is already encoded or should be encoded
+   * @throws NotFoundException
+   * @throws org.opencastproject.security.api.UnauthorizedException
+   *          if the current user is not allowed to update user with the given roles or if the user is not manageable
+   */
+  public User updateUser(JpaUser user, final boolean passwordEncoded) throws NotFoundException, UnauthorizedException {
+    return updateUser(user, passwordEncoded, false);
+  }
+
+  /**
+   * Updates a user whose data is defined by the system configuration, like the global administrator, if the stored
+   * user differs from the configured one. Such users are stored as not manageable, which means that they cannot be
+   * modified by {@link #updateUser(JpaUser)} or removed by {@link #deleteUser(String, String)}.
+   *
+   * @param user
+   *          the user as defined by the configuration, with an unencoded password
+   * @return {@code true} if the stored user has been updated, {@code false} if it was already up to date
+   * @throws NotFoundException
+   *          if the user does not exist
+   * @throws org.opencastproject.security.api.UnauthorizedException
+   *          if the current user is not allowed to update user with the given roles
+   */
+  boolean updateConfiguredUser(JpaUser user) throws NotFoundException, UnauthorizedException {
+    User storedUser = loadUser(user.getUsername(), user.getOrganization().getId());
+    if (storedUser == null) {
+      throw new NotFoundException("User " + user.getUsername() + " not found.");
+    }
+    if (isConfiguredUserUpToDate(storedUser, user)) {
+      return false;
+    }
+    updateUser(user, false, true);
+    return true;
+  }
+
+  /**
+   * Checks if a stored user matches a user defined by the system configuration.
+   *
+   * @param storedUser
+   *          the user loaded from the database
+   * @param configuredUser
+   *          the user as defined by the configuration, with an unencoded password
+   * @return if updating the stored user would not change anything
+   */
+  private boolean isConfiguredUserUpToDate(User storedUser, JpaUser configuredUser) {
+    Set<String> storedRoles = storedUser.getRoles().stream().map(Role::getName).collect(Collectors.toSet());
+    Set<String> configuredRoles = filterRoles(configuredUser.getRoles()).stream()
+        .map(Role::getName)
+        .collect(Collectors.toSet());
+    String storedPassword = storedUser.getPassword();
+    return !storedUser.isManageable()
+        && Objects.equals(storedUser.getName(), configuredUser.getName())
+        && Objects.equals(storedUser.getEmail(), configuredUser.getEmail())
+        && storedRoles.equals(configuredRoles)
+        // A legacy MD5 hash (32 characters) is treated as outdated to have it replaced with a bcrypt hash
+        && storedPassword != null
+        && storedPassword.length() != 32
+        && passwordEncoder.matches(configuredUser.getPassword(), storedPassword);
   }
 
   /**
@@ -386,11 +453,15 @@ public class JpaUserAndRoleProvider implements UserProvider, RoleProvider {
    *          the user to save
    * @param passwordEncoded
    *          if the password is already encoded or should be encoded
+   * @param configuredUser
+   *          if the user is defined by the system configuration. Such a user is stored as not manageable. Otherwise,
+   *          the stored user must be manageable and stays so.
    * @throws NotFoundException
    * @throws org.opencastproject.security.api.UnauthorizedException
-   *          if the current user is not allowed to update user with the given roles
+   *          if the current user is not allowed to update user with the given roles or if the user is not manageable
    */
-  public User updateUser(JpaUser user, final boolean passwordEncoded) throws NotFoundException, UnauthorizedException {
+  private User updateUser(JpaUser user, final boolean passwordEncoded, final boolean configuredUser)
+          throws NotFoundException, UnauthorizedException {
     if (!UserDirectoryUtils.isCurrentUserAuthorizedHandleRoles(securityService, user.getRoles())) {
       throw new UnauthorizedException("The user is not allowed to set the admin role on other users");
     }
@@ -407,6 +478,10 @@ public class JpaUserAndRoleProvider implements UserProvider, RoleProvider {
 
         if (!UserDirectoryUtils.isCurrentUserAuthorizedHandleRoles(securityService, updateUser.get().getRoles())) {
           throw new UnauthorizedException("The user is not allowed to update an admin user");
+        }
+
+        if (!configuredUser && !updateUser.get().isManageable()) {
+          throw new UnauthorizedException("User " + user.getUsername() + " is not manageable");
         }
 
         String encodedPassword;
@@ -427,9 +502,11 @@ public class JpaUserAndRoleProvider implements UserProvider, RoleProvider {
         JpaOrganization organization = UserDirectoryPersistenceUtil.saveOrganizationQuery(
             (JpaOrganization) user.getOrganization()).apply(em);
 
+        // Configured users are never manageable. Any other user must already be manageable to get here.
+        boolean manageable = !configuredUser;
         JpaUser updatedUser = UserDirectoryPersistenceUtil.saveUserQuery(
             new JpaUser(user.getUsername(), encodedPassword, organization, user.getName(), user.getEmail(), user
-                .getProvider(), true, roles)).apply(em);
+                .getProvider(), manageable, roles)).apply(em);
         cache.put(user.getUsername() + DELIMITER + organization.getId(), updatedUser);
 
         updateGroupMembership(user);
@@ -494,13 +571,17 @@ public class JpaUserAndRoleProvider implements UserProvider, RoleProvider {
    * @throws NotFoundException
    *          if the requested user is not exist
    * @throws org.opencastproject.security.api.UnauthorizedException
-   *          if you havn't permissions to delete an admin user (only admins may do that)
+   *          if you havn't permissions to delete an admin user (only admins may do that) or if the user is not
+   *          manageable
    * @throws Exception
    */
   public void deleteUser(String username, String orgId) throws NotFoundException, UnauthorizedException, Exception {
     User user = loadUser(username, orgId);
     if (user != null && !UserDirectoryUtils.isCurrentUserAuthorizedHandleRoles(securityService, user.getRoles())) {
       throw new UnauthorizedException("The user is not allowed to delete an admin user");
+    }
+    if (user != null && !user.isManageable()) {
+      throw new UnauthorizedException("User " + username + " is not manageable");
     }
 
     // Remove the user's group membership
