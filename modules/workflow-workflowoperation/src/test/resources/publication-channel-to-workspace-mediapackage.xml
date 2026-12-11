@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<mediapackage id="mp" start="2026-12-01T10:00:00Z" xmlns="http://mediapackage.opencastproject.org">
+  <title>Test</title>
+  <media>
+    <track id="source" type="presenter/source">
+      <mimetype>video/mp4</mimetype>
+      <tags><tag>archive</tag></tags>
+      <url>http://localhost:8080/files/mediapackage/mp/source/video.mp4</url>
+    </track>
+  </media>
+  <publications>
+    <publication id="publication" channel="engage-player">
+      <mimetype>text/html</mimetype>
+      <tags/>
+      <url>http://localhost:8080/play/mp</url>
+      <media>
+        <track id="download" type="presenter/delivery">
+          <mimetype>video/mp4</mimetype>
+          <tags>
+            <tag>engage-download</tag>
+            <tag>low-quality</tag>
+          </tags>
+          <url>http://localhost:8080/static/mh_default_org/engage-player/mp/download/video.mp4</url>
+          <checksum type="md5">0123456789abcdef0123456789abcdef</checksum>
+        </track>
+        <track id="stream" type="presenter/delivery" transport="HLS">
+          <mimetype>application/x-mpegURL</mimetype>
+          <tags>
+            <tag>engage-streaming</tag>
+          </tags>
+          <url>https://streaming.example.org/vod/mp/stream/video.mp4/playlist.m3u8</url>
+        </track>
+      </media>
+      <attachments>
+        <attachment id="preview" type="presenter/player+preview">
+          <mimetype>image/jpeg</mimetype>
+          <tags>
+            <tag>engage-download</tag>
+          </tags>
+          <url>http://localhost:8080/static/mh_default_org/engage-player/mp/preview/preview.jpg</url>
+        </attachment>
+      </attachments>
+      <metadata>
+        <catalog id="episode" type="dublincore/episode">
+          <mimetype>text/xml</mimetype>
+          <tags>
+            <tag>engage-download</tag>
+          </tags>
+          <url>http://localhost:8080/static/mh_default_org/engage-player/mp/episode/dublincore.xml</url>
+        </catalog>
+      </metadata>
+    </publication>
+  </publications>
+</mediapackage>
