@@ -32,7 +32,7 @@ Everything Else
 ---------------
 
 - Try applying the Java style rules
-- If in doubt, ask on list
+- If in doubt, ask in [GitHub Discussions](https://github.com/orgs/opencast/discussions) or at the dev meeting
 
 
 Logging Rules

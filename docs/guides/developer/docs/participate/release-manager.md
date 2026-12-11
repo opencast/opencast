@@ -14,9 +14,9 @@ during the release cycle. The core of these expectations are:
 - The release should not have any critical technical, usability or security issues
 
 This means that release managers may need to force decisions around the release, help negotiate the acceptance or
-rejection of contributions and provide regular updates about the release on list and during the technical and adopter
-meetings. It is important to note that, while release managers drive the release process, the committer body is in
-charge of both the work and the decision making, meaning that votes and successful proposals from this body take
+rejection of contributions and provide regular updates about the release in GitHub Discussions and during the dev and
+adopter meetings. It is important to note that, while release managers drive the release process, the committer body is
+in charge of both the work and the decision making, meaning that votes and successful proposals from this body take
 precedence over release manager decisions.
 
 Recommended practices for release managers
@@ -75,7 +75,8 @@ a quick peek every one in a while and make sure that they work.  Things to think
 
 Major releases happen in the middle of May and in the middle of November, with the release branch cut about one month
 before the release (see the [development process](development-process.md#release-schedule)). The release managers should
-create a release schedule as soon as possible, announce it on list and publish it on the release notes page.
+create a release schedule as soon as possible, announce it in GitHub Discussions and publish it on the release notes
+page.
 
 With the release of a new major version, the support for the oldest supported major version ends and its release branch
 reaches its end of life.
@@ -261,8 +262,8 @@ to ask.
 ### Moderation of Peer Reviews
 
 Release managers should regularly check open pull requests for possible problems (no reviewers, discussions in need of
-moderation, issues that should be raised to community awareness, …) and bring these up in the technical meeting, on the
-developer list or wherever appropriate.
+moderation, issues that should be raised to community awareness, …) and bring these up in the dev meeting, in GitHub
+Discussions or wherever appropriate.
 
 
 ### Merging Release Branches
@@ -406,7 +407,7 @@ fill this job as co-release managers to help keep up the
 process during vacation, sickness and in case of local
 emergencies.
 
-I am looking forward to your applications on list, please
+I am looking forward to your applications in this discussion, please
 voice your interest until <DATE_ROUGHLY_2_WEEKS_IN_THE_FUTURE>.
 ```
 
@@ -417,7 +418,7 @@ In the case where more than one pair steps up, the usual process is that the sec
 for the NEXT_NEXT_RELEASE.  If no agreement between the parties can be reached, a formal vote can be called using the
 same mechanism used for board votes.  In this case, contact the board directly for instructions.
 
-Once the release managers are selected the result should be announced on in the same development discussion:
+Once the release managers are selected the result should be announced in the same development discussion:
 
 As an example:
 
