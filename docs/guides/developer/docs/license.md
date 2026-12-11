@@ -2,8 +2,9 @@ Licenses and Legal Matters
 ==========================
 
 > This is a guide from developers for developers and therefore not an official legal document. We try to be as accurate
-> as possible but cannot guarantee that there are no mistakes. If in doubt, please send a question to the Opencast
-> developer mailing list, to the Opencast Board or to the Apereo Foundation, preferably in that order.
+> as possible but cannot guarantee that there are no mistakes. If in doubt, please ask in
+> [GitHub Discussions](https://github.com/orgs/opencast/discussions), the Opencast Board or the Apereo Foundation,
+> preferably in that order.
 
 
 Which Licenses May I Use for Opencast?

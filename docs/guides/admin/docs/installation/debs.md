@@ -13,7 +13,7 @@ Availability
 ------------
 
 Note that it may take some time (usually about a week after a new release is out) before the Debian packages are available.
-Watch for announcements on list or just check which versions are available in the repository.
+Watch for announcements in GitHub Discussions or just check which versions are available in the repository.
 
 Currently Supported
 -------------------

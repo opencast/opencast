@@ -8,9 +8,9 @@ contributed, how they are merged and how releases are done.
 
 *If this document does not answer all of your questions, here is how you can get further help:*
 
-* *Ask on the [Opencast Development List](https://groups.google.com/a/opencast.org/forum/#!forum/dev)*
+* *Ask in [GitHub Discussions](https://github.com/orgs/opencast/discussions)*
 * *Chat with developers on [Matrix (#opencast-community)](https://app.element.io/#/room/#opencast-community:matrix.org)*
-* *Join our weekly technical meeting (see lists or Matrix)*
+* *Join our weekly dev meeting (see the [community calendar](https://calendar.opencast.video))*
 
 
 Contributing Code
@@ -58,7 +58,7 @@ which contains:
 - Whether the feature requires a database schema change.
 - Whether the feature requires an index rebuild
 
-To determine the acceptance of patches, all pull requests will be discussed in the technical meeting.
+To determine the acceptance of patches, all pull requests will be discussed in the dev meeting.
 This protects against inclusion of controversial changes with no broader consent among committers.
 
 
@@ -125,8 +125,8 @@ There are a couple of rules that committers must follow when merging pull reques
 
 * A pull request requires at least one approving review before merging.
     * More reviews are always welcome.
-* A pull request must be approved at the weekly technical meeting before merging (visit https://docs.opencast.org/ for
-  the time and place of the technical meeting).
+* A pull request must be approved at the weekly dev meeting before merging (visit https://docs.opencast.org/ for
+  the time and place of the dev meeting).
 * Reviewing or merging your own pull requests is strongly discouraged, but technically allowed.
     * It is advised to be pragmatic and only do so if necessary.
 
@@ -389,7 +389,7 @@ As indicated above, the release cycle of a new Opencast version starts when a re
 `develop` after the cut will be part of the next version, but not the one just cut.
 
 This is why the position of release manager for the next Opencast version should be assigned at this point. The current
-release manager should therefore ask for volunteers in the mailing lists. For more details about the rights and
+release manager should therefore ask for volunteers in GitHub Discussions. For more details about the rights and
 responsibilities of a release manager, please have a look at the [Release Manager Guide](release-manager.md).
 
 ### Preparations

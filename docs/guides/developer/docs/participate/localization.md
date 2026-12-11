@@ -38,7 +38,8 @@ use web service for localization management. To provide a language translation, 
 Once the translation reaches at least 90% (prefarable 100%), please read the section about include and exclusion
 of translations just below.
 
-In case you have questions, we are happy to answer them on the Opencast Users mailing list.
+In case you have questions, we are happy to answer them in
+[GitHub Discussions](https://github.com/orgs/opencast/discussions).
 
 I need to update the wording of the source translation, what happens?
 ---------------------------------------------------------------------

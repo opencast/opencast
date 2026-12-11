@@ -48,6 +48,6 @@ Docker Images
 
 All container images provide a `next` tag, e.g. `quay.io/opencast/allinone:next`. This version is a nightly build of the
 next upcoming major version. As such, it follows the latest release branch `r/Y.x` until `Y.0` is released. After that,
-it builds from `develop` until the next release branch is cut. This change is announced on list.
+it builds from `develop` until the next release branch is cut. This change is announced in GitHub Discussions.
 
 Configuration for these images should follow the [standard instructions](../configuration/basic.md)

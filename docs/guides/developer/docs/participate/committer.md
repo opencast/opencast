@@ -4,10 +4,11 @@ Committers and Contributors
 What is a committer, and how does that differ from a contributor?
 -----------------------------------------------------------------
 The Opencast project welcomes all those who are interested in contributing in concrete ways. Contributions can take
-many forms, and there are various mechanisms by which one can contribute (signing up for the mailing list or
-browsing our issue tracker are both great places to start). Anyone can become a contributor, and there is no
-expectation of future commitment to the project, no specific skill requirements, and no selection process. Some of the
-contributions individuals have given in the past include:
+many forms, and there are various mechanisms by which one can contribute (joining
+[GitHub Discussions](https://github.com/orgs/opencast/discussions) or browsing our issue tracker are both great places
+to start). Anyone can become a contributor, and there is no expectation of future commitment to the project, no
+specific skill requirements, and no selection process. Some of the contributions individuals have given in the past
+include:
 
 * Supporting new users (users are often the best people to support new users)
 * Reporting bugs

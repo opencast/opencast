@@ -24,7 +24,7 @@ Ensure codebase stability
 
 Organize community/committers
 
-* Remain active on list
+* Remain active in GitHub Discussions
 * Organize Dev meeting
 * Encourage additional committers to join the project
 * Manage crowdin translators - ensure join requests are dealt with
