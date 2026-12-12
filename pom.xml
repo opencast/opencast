@@ -93,7 +93,6 @@
     <module>modules/authorization-xacml</module>
     <module>modules/caption-api</module>
     <module>modules/caption-impl</module>
-    <module>modules/caption-remote</module>
     <module>modules/capture-admin-service-api</module>
     <module>modules/capture-admin-service-impl</module>
     <module>modules/comments-workflowoperation</module>
@@ -180,7 +179,6 @@
     <module>modules/notification-workflowoperation</module>
     <module>modules/oaipmh-api</module>
     <module>modules/oaipmh-persistence</module>
-    <module>modules/oaipmh-remote</module>
     <module>modules/oaipmh</module>
     <module>modules/opensearch-api</module>
     <module>modules/opensearch-impl</module>
@@ -241,7 +239,6 @@
     <module>modules/statistics-provider-random</module>
     <module>modules/statistics-service-api</module>
     <module>modules/statistics-service-impl</module>
-    <module>modules/statistics-service-remote</module>
     <module>modules/statistics-writer-workflowoperation</module>
     <module>modules/studio</module>
     <module>modules/studio-service</module>
