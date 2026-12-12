@@ -359,7 +359,8 @@ admin-service
   com.google.code.gson                   gson                                             Apache 2.0
   com.googlecode.json-simple             json-simple                                      The Apache Software License, Version 2.0
   commons-io                             commons-io                                       Apache License, Version 2.0
-  commons-fileupload                     commons-fileupload                               Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-core                         Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-javax                        Apache License, Version 2.0
   jakarta.ws.rs                          jakarta.ws.rs-api                                EPL 2.0-GPL2 w/ CPE
   jakarta.xml.bind                       jakarta.xml.bind-api                             Eclipse Distribution License - v 1.0
   javax.servlet                          javax.servlet-api                                CDDL + GPLv2 with classpath exception
@@ -522,7 +523,8 @@ common
   com.mchange                            c3p0                                             GNU Lesser General Public License, Version 2.1-Eclipse Public License, Version 1.0
   com.sun.xml.bind                       jaxb-core                                        CDDL+GPL License
   com.sun.xml.bind                       jaxb-impl                                        Eclipse Distribution License - v 1.0
-  commons-fileupload                     commons-fileupload                               Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-core                         Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-javax                        Apache License, Version 2.0
   commons-io                             commons-io                                       Apache License, Version 2.0
   de.schlichtherle                       truezip                                          Apache License, Version 2.0
   jakarta.ws.rs                          jakarta.ws.rs-api                                EPL 2.0-GPL2 w/ CPE
@@ -807,7 +809,8 @@ external-api
 
 fileupload
   GroupId                                ArtifactId                                       Licenses
-  commons-fileupload                     commons-fileupload                               Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-core                         Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-javax                        Apache License, Version 2.0
   commons-io                             commons-io                                       Apache License, Version 2.0
   jakarta.ws.rs                          jakarta.ws.rs-api                                EPL 2.0-GPL2 w/ CPE
   jakarta.xml.bind                       jakarta.xml.bind-api                             Eclipse Distribution License - v 1.0
@@ -826,7 +829,8 @@ index-service
   GroupId                                ArtifactId                                       Licenses
   com.google.guava                       guava                                            The Apache Software License, Version 2.0
   com.googlecode.json-simple             json-simple                                      The Apache Software License, Version 2.0
-  commons-fileupload                     commons-fileupload                               Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-core                         Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-javax                        Apache License, Version 2.0
   commons-io                             commons-io                                       Apache License, Version 2.0
   jakarta.ws.rs                          jakarta.ws.rs-api                                EPL 2.0-GPL2 w/ CPE
   jakarta.xml.bind                       jakarta.xml.bind-api                             Eclipse Distribution License - v 1.0
@@ -861,7 +865,8 @@ ingest-download-service-workflowoperation
 ingest-service-impl
   GroupId                                ArtifactId                                       Licenses
   com.google.guava                       guava                                            The Apache Software License, Version 2.0
-  commons-fileupload                     commons-fileupload                               Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-core                         Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-javax                        Apache License, Version 2.0
   commons-io                             commons-io                                       Apache License, Version 2.0
   jakarta.ws.rs                          jakarta.ws.rs-api                                EPL 2.0-GPL2 w/ CPE
   jakarta.xml.bind                       jakarta.xml.bind-api                             Eclipse Distribution License - v 1.0
@@ -1329,7 +1334,8 @@ smil-impl
 
 static-file-service-api
   GroupId                                ArtifactId                                       Licenses
-  commons-fileupload                     commons-fileupload                               Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-core                         Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-javax                        Apache License, Version 2.0
   commons-io                             commons-io                                       Apache License, Version 2.0
   jakarta.ws.rs                          jakarta.ws.rs-api                                EPL 2.0-GPL2 w/ CPE
   javax.servlet                          javax.servlet-api                                CDDL + GPLv2 with classpath exception
@@ -1760,7 +1766,8 @@ workflow-workflowoperation
 working-file-repository-service-impl
   GroupId                                ArtifactId                                       Licenses
   com.googlecode.json-simple             json-simple                                      The Apache Software License, Version 2.0
-  commons-fileupload                     commons-fileupload                               Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-core                         Apache License, Version 2.0
+  org.apache.commons                     commons-fileupload2-javax                        Apache License, Version 2.0
   commons-io                             commons-io                                       Apache License, Version 2.0
   jakarta.ws.rs                          jakarta.ws.rs-api                                EPL 2.0-GPL2 w/ CPE
   javax.servlet                          javax.servlet-api                                CDDL + GPLv2 with classpath exception

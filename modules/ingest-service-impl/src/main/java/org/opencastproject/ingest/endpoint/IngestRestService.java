@@ -69,11 +69,9 @@ import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 
-import org.apache.commons.fileupload.FileItemIterator;
-import org.apache.commons.fileupload.FileItemStream;
-import org.apache.commons.fileupload.FileUploadException;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
-import org.apache.commons.fileupload.util.Streams;
+import org.apache.commons.fileupload2.core.FileItemInput;
+import org.apache.commons.fileupload2.core.FileItemInputIterator;
+import org.apache.commons.fileupload2.javax.JavaxServletDiskFileUpload;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -344,13 +342,13 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
   public Response discardMediaPackageAsMultipart(@Context HttpServletRequest request) {
     String mpx = null;
     try {
-      for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-        FileItemStream item = iter.next();
+      for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+        FileItemInput item = iter.next();
         if (item.isFormField() && "mediaPackage".equals(item.getFieldName())) {
-          mpx = Streams.asString(item.openStream(), "UTF-8");
+          mpx = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
         }
       }
-    } catch (FileUploadException | IOException e) {
+    } catch (IOException e) {
       return Response.status(Status.BAD_REQUEST).build();
     }
     return discardMediaPackageElement(mpx);
@@ -666,17 +664,17 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
       Long startTime = null;
       String[] tags = null;
       /* Only accept multipart/form-data */
-      if (!ServletFileUpload.isMultipartContent(request)) {
+      if (!JavaxServletDiskFileUpload.isMultipartContent(request)) {
         logger.trace("request isn't multipart-form-data");
         return Response.serverError().status(Status.BAD_REQUEST).build();
       }
       boolean isDone = false;
-      for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-        FileItemStream item = iter.next();
+      for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+        FileItemInput item = iter.next();
         String fieldName = item.getFieldName();
         if (item.isFormField()) {
           if ("flavor".equals(fieldName)) {
-            String flavorString = Streams.asString(item.openStream(), "UTF-8");
+            String flavorString = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             logger.trace("flavor: {}", flavorString);
             if (flavorString != null) {
               try {
@@ -688,12 +686,12 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
               }
             }
           } else if ("tags".equals(fieldName)) {
-            String tagsString = Streams.asString(item.openStream(), "UTF-8");
+            String tagsString = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             logger.trace("tags: {}", tagsString);
             tags = tagsString.split(",");
           } else if ("mediaPackage".equals(fieldName)) {
             try {
-              String mediaPackageString = Streams.asString(item.openStream(), "UTF-8");
+              String mediaPackageString = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
               logger.trace("mediaPackage: {}", mediaPackageString);
               mp = MP_FACTORY.newMediaPackageBuilder().loadFromXml(mediaPackageString);
             } catch (MediaPackageException e) {
@@ -701,7 +699,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
               return Response.serverError().status(Status.BAD_REQUEST).build();
             }
           } else if ("startTime".equals(fieldName) && "/ingest/addPartialTrack".equals(request.getPathInfo())) {
-            String startTimeString = Streams.asString(item.openStream(), "UTF-8");
+            String startTimeString = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             logger.trace("startTime: {}", startTime);
             try {
               startTime = Long.parseLong(startTimeString);
@@ -717,7 +715,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
             return Response.serverError().status(Status.BAD_REQUEST).build();
           }
           fileName = item.getName();
-          in = item.openStream();
+          in = item.getInputStream();
           isDone = true;
         }
         if (isDone) {
@@ -1014,12 +1012,12 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
       // The identifier the request asks for. The media package keeps the one it has been created with until it is
       // ingested, since that is where its elements are stored.
       String requestedId = null;
-      if (ServletFileUpload.isMultipartContent(request)) {
-        for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-          FileItemStream item = iter.next();
+      if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
+        for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+          FileItemInput item = iter.next();
           if (item.isFormField()) {
             String fieldName = item.getFieldName();
-            String value = Streams.asString(item.openStream(), "UTF-8");
+            String value = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             logger.trace("form field {}: {}", fieldName, value);
             /* Ignore empty fields */
             if ("".equals(value)) {
@@ -1162,7 +1160,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
               return badRequest("A flavor has to be specified in the request prior to the content BODY", null);
             }
             warnIfFlavorAlreadyUsed(flavorAlreadyUsed);
-            ingestService.addTrack(item.openStream(), item.getName(), flavor, tags.toArray(new String[0]), mp);
+            ingestService.addTrack(item.getInputStream(), item.getName(), flavor, tags.toArray(new String[0]), mp);
             flavorAlreadyUsed = true;
             tags.clear();
             hasMedia = true;
@@ -1339,13 +1337,13 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
       String workflowIdAsString = wiID;
       Long workflowInstanceIdAsLong = null;
       Map<String, String> workflowConfig = new HashMap<>();
-      if (ServletFileUpload.isMultipartContent(request)) {
+      if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
         boolean isDone = false;
-        for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-          FileItemStream item = iter.next();
+        for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+          FileItemInput item = iter.next();
           if (item.isFormField()) {
             String fieldName = item.getFieldName();
-            String value = Streams.asString(item.openStream(), "UTF-8");
+            String value = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             logger.trace("{}: {}", fieldName, value);
             if (WORKFLOW_INSTANCE_ID_PARAM.equals(fieldName)) {
               workflowIdAsString = value;
@@ -1361,7 +1359,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
             logger.debug("Processing file item");
             // once the body gets read iter.hasNext must not be invoked or the stream can not be read
             // MH-9579
-            in = item.openStream();
+            in = item.getInputStream();
             isDone = true;
           }
           if (isDone) {
@@ -1486,17 +1484,17 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
     /* Note: We use a MultivaluedMap here to ensure that we can get any arbitrary form parameters. This is required to
      * enable things like holding for trim or distributing to YouTube. */
     final MultivaluedMap<String, String> formData = new MultivaluedHashMap<>();
-    if (ServletFileUpload.isMultipartContent(request)) {
+    if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
       // parse form fields
       try {
-        for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-          FileItemStream item = iter.next();
+        for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+          FileItemInput item = iter.next();
           if (item.isFormField()) {
-            final String value = Streams.asString(item.openStream(), "UTF-8");
+            final String value = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             formData.putSingle(item.getFieldName(), value);
           }
         }
-      } catch (FileUploadException | IOException e) {
+      } catch (IOException e) {
         return Response.status(Response.Status.BAD_REQUEST).build();
       }
     } else {
@@ -1712,12 +1710,12 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
     String dc = null;
     String flavor = null;
     try {
-      for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-        FileItemStream item = iter.next();
+      for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+        FileItemInput item = iter.next();
         if (!item.isFormField()) {
           continue;
         }
-        String value = Streams.asString(item.openStream(), "UTF-8");
+        String value = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
         switch (item.getFieldName()) {
           case "mediaPackage":
             mp = value;
@@ -1732,7 +1730,7 @@ public class IngestRestService extends AbstractJobProducerEndpoint {
             break;
         }
       }
-    } catch (FileUploadException | IOException e) {
+    } catch (IOException e) {
       return Response.status(Status.BAD_REQUEST).build();
     }
     return addDCCatalogElement(mp, dc, flavor);

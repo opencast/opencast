@@ -18,7 +18,10 @@
  * the License.
  *
  */
-package org.apache.commons.fileupload;
+
+package org.opencastproject.ingest.endpoint;
+
+import org.apache.commons.fileupload2.core.AbstractFileUpload;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -76,7 +79,7 @@ public class MockHttpServletRequest implements HttpServletRequest {
     mRequestData = requestData;
     length = requestLength;
     mStrContentType = strContentType;
-    mHeaders.put(FileUploadBase.CONTENT_TYPE, strContentType);
+    mHeaders.put(AbstractFileUpload.CONTENT_TYPE, strContentType);
   }
 
   @Override
