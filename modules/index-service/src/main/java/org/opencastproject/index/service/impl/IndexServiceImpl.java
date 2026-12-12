@@ -131,11 +131,9 @@ import com.google.gson.JsonParseException;
 import net.fortuna.ical4j.model.Period;
 import net.fortuna.ical4j.model.property.RRule;
 
-import org.apache.commons.fileupload.FileItemIterator;
-import org.apache.commons.fileupload.FileItemStream;
-import org.apache.commons.fileupload.FileUploadException;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
-import org.apache.commons.fileupload.util.Streams;
+import org.apache.commons.fileupload2.core.FileItemInput;
+import org.apache.commons.fileupload2.core.FileItemInputIterator;
+import org.apache.commons.fileupload2.javax.JavaxServletDiskFileUpload;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -155,6 +153,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.ZonedDateTime;
@@ -542,16 +541,16 @@ public class IndexServiceImpl implements IndexService {
     // The prefix of field name for attachment and catalog
     List<String> assetList = new LinkedList<String>();
     try {
-      if (ServletFileUpload.isMultipartContent(request)) {
+      if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
         mp = ingestService.createMediaPackage();
 
-        for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-          FileItemStream item = iter.next();
+        for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+          FileItemInput item = iter.next();
 
           String fieldName = item.getFieldName();
           if (item.isFormField()) {
             if ("metadata".equals(fieldName)) {
-              String metadata = Streams.asString(item.openStream());
+              String metadata = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
               try {
                 metadataJson = GsonUtil.parse(metadata).getAsJsonObject();
                 // in case of scheduling: Check if user has access to the CA
@@ -580,27 +579,28 @@ public class IndexServiceImpl implements IndexService {
               throw new UnsupportedAssetException("Provided file format " + mediaType.toString() + " not allowed.");
             }
             if ("presenter".equals(item.getFieldName())) {
-              mp = ingestService.addTrack(item.openStream(), item.getName(), MediaPackageElements.PRESENTER_SOURCE, mp);
+              mp = ingestService.addTrack(item.getInputStream(), item.getName(),
+                      MediaPackageElements.PRESENTER_SOURCE, mp);
             } else if ("presentation".equals(item.getFieldName())) {
-              mp = ingestService.addTrack(item.openStream(), item.getName(), MediaPackageElements.PRESENTATION_SOURCE,
-                      mp);
+              mp = ingestService.addTrack(item.getInputStream(), item.getName(),
+                      MediaPackageElements.PRESENTATION_SOURCE, mp);
             } else if ("audio".equals(item.getFieldName())) {
-              mp = ingestService.addTrack(item.openStream(), item.getName(),
+              mp = ingestService.addTrack(item.getInputStream(), item.getName(),
                       new MediaPackageElementFlavor("presenter-audio", "source"), mp);
               // For dynamic uploads, cannot get flavor at this point, so saving with temporary flavor
             } else if (item.getFieldName().toLowerCase().matches(attachmentRegex)) {
               assetList.add(item.getFieldName());
-              mp =  ingestService.addAttachment(item.openStream(), item.getName(),
+              mp =  ingestService.addAttachment(item.getInputStream(), item.getName(),
                       new MediaPackageElementFlavor(item.getFieldName(), "*"), mp);
             } else if (item.getFieldName().toLowerCase().matches(catalogRegex)) {
               // Cannot get flavor at this point, so saving with temporary flavor
               assetList.add(item.getFieldName());
-              mp =  ingestService.addCatalog(item.openStream(), item.getName(),
+              mp =  ingestService.addCatalog(item.getInputStream(), item.getName(),
                       new MediaPackageElementFlavor(item.getFieldName(), "*"), mp);
             } else if (item.getFieldName().toLowerCase().matches(trackRegex)) {
               // Cannot get flavor at this point, so saving with temporary flavor
               assetList.add(item.getFieldName());
-              mp = ingestService.addTrack(item.openStream(), item.getName(),
+              mp = ingestService.addTrack(item.getInputStream(), item.getName(),
                       new MediaPackageElementFlavor(item.getFieldName(), "*"), mp);
             } else {
               logger.warn("Unknown field name found {}", item.getFieldName());
@@ -633,7 +633,7 @@ public class IndexServiceImpl implements IndexService {
       }
 
       return createEvent(metadataJson, mp);
-    } catch (FileUploadException | UnauthorizedException | ParseException | IngestException | SchedulerException
+    } catch (UnauthorizedException | ParseException | IngestException | SchedulerException
         | MediaPackageException | IOException | NotFoundException e) {
       logger.error("Unable to create event:", e);
       throw new IndexServiceException("Unable to create event", e);
@@ -654,15 +654,15 @@ public class IndexServiceImpl implements IndexService {
     List<String> assetList = new LinkedList<String>();
     // 1. save assets with temporary flavors
     try {
-      if (!ServletFileUpload.isMultipartContent(request)) {
+      if (!JavaxServletDiskFileUpload.isMultipartContent(request)) {
         throw new IllegalArgumentException("No multipart content");
       }
-      for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-        FileItemStream item = iter.next();
+      for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+        FileItemInput item = iter.next();
         String fieldName = item.getFieldName();
         if (item.isFormField()) {
           if ("metadata".equals(fieldName)) {
-            String metadata = Streams.asString(item.openStream());
+            String metadata = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             try {
               metadataJson = GsonUtil.parse(metadata).getAsJsonObject();
             } catch (Exception e) {
@@ -682,17 +682,17 @@ public class IndexServiceImpl implements IndexService {
           if (item.getFieldName().toLowerCase().matches(attachmentRegex)) {
             assetList.add(item.getFieldName());
             // Add attachment with field name as temporary flavor
-            mp =  ingestService.addAttachment(item.openStream(), item.getName(),
+            mp =  ingestService.addAttachment(item.getInputStream(), item.getName(),
                     new MediaPackageElementFlavor(item.getFieldName(), "*"), mp);
           } else if (item.getFieldName().toLowerCase().matches(catalogRegex)) {
             assetList.add(item.getFieldName());
             // Add catalog with field name as temporary flavor
-            mp = ingestService.addCatalog(item.openStream(), item.getName(),
+            mp = ingestService.addCatalog(item.getInputStream(), item.getName(),
                 new MediaPackageElementFlavor(item.getFieldName(), "*"), mp);
           } else if (item.getFieldName().toLowerCase().matches(trackRegex)) {
             // Cannot get flavor at this point, so saving with temporary flavor
             assetList.add(item.getFieldName());
-            mp = ingestService.addTrack(item.openStream(), item.getName(),
+            mp = ingestService.addTrack(item.getInputStream(), item.getName(),
                 new MediaPackageElementFlavor(item.getFieldName(), "*"), mp);
           } else {
             logger.warn("Unknown field name found {}", item.getFieldName());
@@ -716,7 +716,7 @@ public class IndexServiceImpl implements IndexService {
       }
 
       return startAddAssetWorkflow(metadataJson, mp);
-    } catch (MediaPackageException | FileUploadException | IOException | IngestException e) {
+    } catch (MediaPackageException | IOException | IngestException e) {
       logger.error("Unable to create event:", e);
       throw new IndexServiceException("Unable to create event", e);
     }

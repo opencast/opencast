@@ -33,16 +33,16 @@ import org.opencastproject.util.doc.rest.RestService;
 
 import com.google.gson.Gson;
 
-import org.apache.commons.fileupload.FileItemIterator;
-import org.apache.commons.fileupload.FileItemStream;
-import org.apache.commons.fileupload.FileUploadException;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
-import org.apache.commons.fileupload.util.Streams;
+import org.apache.commons.fileupload2.core.FileItemInput;
+import org.apache.commons.fileupload2.core.FileItemInputIterator;
+import org.apache.commons.fileupload2.javax.JavaxServletDiskFileUpload;
+import org.apache.commons.io.IOUtils;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -217,27 +217,27 @@ public class LtiServiceGuiEndpoint {
       String captionLanguage = null;
       String metadata = null;
       String eventId = null;
-      for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-        final FileItemStream item = iter.next();
+      for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+        final FileItemInput item = iter.next();
         final String fieldName = item.getFieldName();
         if ("eventId".equals(fieldName)) {
-          eventId = Streams.asString(item.openStream());
+          eventId = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
         } else if ("metadata".equals(fieldName)) {
-          metadata = Streams.asString(item.openStream());
+          metadata = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
         } else if ("captions".equals(fieldName)) {
-          captions = Streams.asString(item.openStream());
+          captions = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
         } else if ("captionFormat".equals(fieldName)) {
-          captionFormat = Streams.asString(item.openStream());
+          captionFormat = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
         } else if ("captionLanguage".equals(fieldName)) {
-          captionLanguage = Streams.asString(item.openStream());
+          captionLanguage = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
         } else if ("seriesId".equals(fieldName)) {
-          final String fieldValue = Streams.asString(item.openStream());
+          final String fieldValue = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
           if (!fieldValue.isEmpty()) {
             seriesId = fieldValue;
           }
         } else {
           service.upsertEvent(
-                  new LtiFileUpload(item.openStream(), item.getName()),
+                  new LtiFileUpload(item.getInputStream(), item.getName()),
                   captions,
                   captionFormat,
                   captionLanguage,
@@ -256,7 +256,7 @@ public class LtiServiceGuiEndpoint {
               seriesId,
               metadata);
       return Response.ok().build();
-    } catch (FileUploadException | IOException e) {
+    } catch (IOException e) {
       return Response.status(Status.INTERNAL_SERVER_ERROR).entity("error while uploading").build();
     } catch (NotFoundException e) {
       return Response.status(Status.NOT_FOUND).build();
