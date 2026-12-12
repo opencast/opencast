@@ -45,11 +45,12 @@
     <bundle>mvn:com.google.code.gson/gson/${gson.version}</bundle>
     <bundle>mvn:com.sun.activation/jakarta.activation/${jakarta.activation.impl.version}</bundle>
     <bundle>mvn:com.sun.mail/jakarta.mail/${jakarta.mail.version}</bundle>
-    <bundle>mvn:commons-fileupload/commons-fileupload/${commons-fileupload.version}</bundle>
     <bundle>mvn:commons-io/commons-io/${commons-io.version}</bundle>
     <bundle>mvn:joda-time/joda-time/${joda-time.version}</bundle>
     <bundle>mvn:org.aopalliance/com.springsource.org.aopalliance/1.0.0</bundle>
     <bundle>mvn:org.apache.commons/commons-collections4/${commons-collections.version}</bundle>
+    <bundle>mvn:org.apache.commons/commons-fileupload2-core/${commons-fileupload2.version}</bundle>
+    <bundle>mvn:org.apache.commons/commons-fileupload2-javax/${commons-fileupload2.version}</bundle>
     <bundle>mvn:org.apache.commons/commons-text/${commons-text.version}</bundle>
     <bundle>mvn:org.apache.commons/commons-compress/${commons-compress.version}</bundle>
     <bundle>mvn:org.apache.commons/commons-csv/${commons-csv.version}</bundle>
