@@ -47,6 +47,7 @@ import org.opencastproject.mediapackage.track.TrackImpl;
 import org.opencastproject.mediapackage.track.VideoStreamImpl;
 import org.opencastproject.util.Checksum;
 import org.opencastproject.util.ChecksumType;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.MimeType;
 import org.opencastproject.util.MimeTypes;
 import org.opencastproject.util.NotFoundException;
@@ -396,7 +397,7 @@ public class MediaInspector {
     }
     try {
       MediaAnalyzer analyzer = new FFmpegAnalyzer(accurateFrameCount);
-      analyzer.setConfig(Map.of(FFmpegAnalyzer.FFPROBE_BINARY_CONFIG, ffprobePath));
+      analyzer.setConfig(Map.of(FFmpegUtil.FFPROBE_BINARY_CONFIG, ffprobePath));
 
       MediaContainerMetadata metadata = analyzer.analyze(file);
       // - setting mimetype for all media

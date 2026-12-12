@@ -32,6 +32,7 @@ import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.util.ConfigurationException;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.LoadUtil;
 import org.opencastproject.util.NotFoundException;
@@ -101,11 +102,14 @@ public class VideoGridServiceImpl extends AbstractJobProducer implements VideoGr
   /** For JSON serialization */
   private static final Gson gson = new Gson();
 
+  /** Path to the FFmpeg binary */
+  private String ffmpegBinary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
+
   /** Name used for the labels in the ffmpeg filter graph */
   private static final String LAYOUT_NAME = "webcam";
 
   /** Static parts of the ffmpeg command */
-  private static final String[] FFMPEG = {"ffmpeg", "-y", "-v", "warning", "-nostats", "-max_error_rate", "1.0"};
+  private static final String[] FFMPEG_ARGS = {"-y", "-v", "warning", "-nostats", "-max_error_rate", "1.0"};
   private static final String FFMPEG_WF_CODEC = "h264";
   private static final int FFMPEG_WF_FRAMERATE = 24;
   private static final String[] FFMPEG_WF_ARGS = {
@@ -124,6 +128,8 @@ public class VideoGridServiceImpl extends AbstractJobProducer implements VideoGr
   @Activate
   public void activate(ComponentContext cc, Map<String, Object> properties) throws ConfigurationException {
     super.activate(cc);
+    ffmpegBinary = FFmpegUtil.ffmpegBinary(cc.getBundleContext());
+    logger.debug("ffmpeg binary set to {}", ffmpegBinary);
     updated(properties);
     logger.debug("Activated videogrid service");
   }
@@ -177,7 +183,7 @@ public class VideoGridServiceImpl extends AbstractJobProducer implements VideoGr
 
     // Build the command. Nothing from the job arguments is passed to the process verbatim.
     String outputFile = outputDirPath + "videogrid_for_Job_" + job.getId() + ".mp4";
-    List<String> command = buildCommand(section, trackPaths, outputFile);
+    List<String> command = buildCommand(ffmpegBinary, section, trackPaths, outputFile);
 
     logger.info("Running command: {}", command);
 
@@ -316,6 +322,8 @@ public class VideoGridServiceImpl extends AbstractJobProducer implements VideoGr
    * All values used to build the command are either numbers, a validated color or file paths of the local
    * workspace, which are escaped for use in the filter graph.
    *
+   * @param binary
+   *          The FFmpeg binary to run
    * @param section
    *          The validated section to render
    * @param trackPaths
@@ -324,7 +332,8 @@ public class VideoGridServiceImpl extends AbstractJobProducer implements VideoGr
    *          Path of the file to write
    * @return A command line ready ffmpeg command
    */
-  static List<String> buildCommand(VideoGridSection section, Map<String, String> trackPaths, String outputFile) {
+  static List<String> buildCommand(String binary, VideoGridSection section, Map<String, String> trackPaths,
+      String outputFile) {
     // Duration for this cut
     long duration = section.getDuration();
     String bgColor = section.getBgColor();
@@ -469,7 +478,9 @@ public class VideoGridServiceImpl extends AbstractJobProducer implements VideoGr
 
     ffmpegFilter += String.format(",trim=end=%s", msToS(duration));
 
-    List<String> ffmpegCmd = new ArrayList<>(Arrays.asList(FFMPEG));
+    List<String> ffmpegCmd = new ArrayList<>();
+    ffmpegCmd.add(binary);
+    ffmpegCmd.addAll(Arrays.asList(FFMPEG_ARGS));
     ffmpegCmd.add("-filter_complex");
     ffmpegCmd.add(ffmpegFilter);
     ffmpegCmd.addAll(Arrays.asList(FFMPEG_WF_ARGS));

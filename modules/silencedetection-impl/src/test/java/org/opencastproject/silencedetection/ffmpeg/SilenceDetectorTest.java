@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import org.opencastproject.mediapackage.Track;
 import org.opencastproject.silencedetection.api.SilenceDetectionFailedException;
 import org.opencastproject.silencedetection.impl.SilenceDetectionProperties;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.workspace.api.Workspace;
 
 import org.easymock.EasyMock;
@@ -54,7 +55,7 @@ public class SilenceDetectorTest {
   @BeforeAll
   public static void setupClass() {
     try {
-      Process p = new ProcessBuilder(FFmpegSilenceDetector.FFMPEG_BINARY_DEFAULT, "-version").start();
+      Process p = new ProcessBuilder(FFmpegUtil.FFMPEG_BINARY_DEFAULT, "-version").start();
       if (p.waitFor() != 0) {
         throw new IllegalStateException();
       }

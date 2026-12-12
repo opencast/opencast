@@ -1,0 +1,11 @@
+All services running FFmpeg or FFprobe now consistently use the binaries configured in `etc/custom.properties` via
+`org.opencastproject.composer.ffmpeg.path` and `org.opencastproject.inspection.ffprobe.path`:
+
+- The video grid service now uses the configured FFmpeg binary. It previously always ran `ffmpeg` from the system path.
+- An empty value now always means the default (`ffmpeg` or `ffprobe` from the system path). Some services previously
+  tried to run an empty command instead.
+- The silence detection now accepts the name of a binary in the system path (e.g. `ffmpeg7`). It previously ignored
+  any value which was not an existing file and fell back to `ffmpeg`.
+
+If you configured a custom FFmpeg binary, make sure it works for the video grid and silence detection as well.
+[#8463](https://github.com/opencast/opencast/issues/8463)
