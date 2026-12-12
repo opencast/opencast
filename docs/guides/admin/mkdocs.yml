@@ -123,6 +123,7 @@ nav:
               - Role-based Visibility: "configuration/admin-ui/role-based-visibility.md"
               - Statistics:
                   - Overview: "configuration/admin-ui/statistics/statistics.overview.md"
+                  - Basic Statistics: "configuration/basic-statistics.md"
                   - InfluxDB Statistics Provider: "configuration/admin-ui/statistics/influxdb-statistics-provider.md"
                   - Matomo Statistics Provider: "configuration/admin-ui/statistics/matomo-statistics-provider.md"
               - Imprint and Privacy Statement: "configuration/admin-ui/about.md"
