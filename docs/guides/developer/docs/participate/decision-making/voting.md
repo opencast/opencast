@@ -2,21 +2,28 @@ Voting
 ======
 
 Occasionally a *feel* for consensus is not enough. Sometimes we need to have a measurable consensus. For example, when
-voting new committers in or to approve a release.
+voting new committers in or changing the decision-making process.
 
-Preparing for a Vote
---------------------
+When to Vote
+------------
 
-Before calling a vote it is important to ensure that the community is given time to discuss the upcoming vote. This will
-be done by posting an email to the developers list indicating the intention to call a vote and the options available. By
-the time a vote is called there should already be consensus in the community. The vote itself is, normally, a formality.
+Any committer may call a formal vote if they consider it necessary.
+Votes are typically held for:
+
+- Changes to the committer body (e.g. nominating new committers or revoking commit privileges)
+- Significant changes to the development process, consensus building, voting or governance
+- Proposals for which lazy consensus failed and the disagreement could not be resolved
+  (see [lazy consensus](lazy-consensus.md#stating-lazy-consensus))
 
 Calling a Vote
 --------------
 
-Once it is time to call the vote, a mail is posted to the committers list with a subject starting with `[#vote]`. This
-enables the community members to ensure they do not miss an important vote thread. It also indicates that this is not
-consensus building but a formal vote.
+Formal votes are held on the private committers mailing list (`committers@opencast.org`). To call a vote, a mail is
+posted to this list with a subject starting with `[#vote]`. This enables the committers to ensure they do not miss an
+important vote thread. It also indicates that this is not consensus building but a formal vote.
+
+The mail calling the vote must contain all information necessary to make a decision. This can, of course, include a
+link to a pull request or a discussion.
 
 Casting Your Vote
 -----------------
@@ -37,23 +44,16 @@ participate regardless of their geographic locations.
 Publishing Results
 ------------------
 
-After the voting is done, the outcome should be published on the public developer list. A result may be kept private, if
-deemed necessary, for votes on security-relevant or personal topics.
+After the voting is done, the outcome (whether the vote passed or failed) should be made public, usually by adding it to
+the [proposal log](../proposal-log.md) via a pull request. This pull request can also contain all documentation changes
+resulting from the vote. How individual committers voted is not published.
+
+The outcome of votes on security-relevant or personal topics may be kept private if deemed necessary.
 
 Binding Votes
 -------------
 
-In Opencast, only committers have binding votes. All others are either discouraged from voting (to keep the noise down)
-or else have their votes considered in an advisory nature only.
-
-When to Vote
-------------
-
-There are essentially three occasions to vote:
-
-- Releases
-- Changes to the Committer body
-- Significant changes to the development process
+In Opencast, only committers have binding votes.
 
 Veto and Majority
 -----------------
@@ -64,14 +64,14 @@ initiator may determine this to be a majority vote.
 
 In the rare case that a majority vote among committers is called for, the vote is a simple majority vote among
 participating committers without regards to any form of quorum. The vote will pass if there were more positive (`+1`)
-votes then negative ones (`-1`), implying that at least one committer needs to respond.
+votes than negative ones (`-1`), implying that at least one committer needs to respond.
 
 
 Formal Votes for Code Changes
 -----------------------------
 
 Usually, code changes have consensus and there should be no need for voting. If in doubt, contributors can [propose
-changes](consensus-building.md) on list in advance. Additionally, consensus may be reached though discussion as part of
+changes](consensus-building.md) in advance. Additionally, consensus may be reached though discussion as part of
 the review process.
 
 There might be the rare case of a dispute between reviewer(s) and contributor(s) during the review process which cannot
