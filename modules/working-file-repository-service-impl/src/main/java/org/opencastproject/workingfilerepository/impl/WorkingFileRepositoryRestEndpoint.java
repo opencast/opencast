@@ -48,9 +48,9 @@ import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import org.apache.commons.fileupload.FileItemIterator;
-import org.apache.commons.fileupload.FileItemStream;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
+import org.apache.commons.fileupload2.core.FileItemInput;
+import org.apache.commons.fileupload2.core.FileItemInputIterator;
+import org.apache.commons.fileupload2.javax.JavaxServletDiskFileUpload;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.core5.http.HttpStatus;
@@ -174,14 +174,14 @@ public class WorkingFileRepositoryRestEndpoint extends WorkingFileRepositoryImpl
   public Response restPut(@PathParam("mediaPackageID") String mediaPackageID,
           @PathParam("mediaPackageElementID") String mediaPackageElementID, @Context HttpServletRequest request)
           throws Exception {
-    if (ServletFileUpload.isMultipartContent(request)) {
-      for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-        FileItemStream item = iter.next();
+    if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
+      for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+        FileItemInput item = iter.next();
         if (item.isFormField()) {
           continue;
 
         }
-        URI url = this.put(mediaPackageID, mediaPackageElementID, item.getName(), item.openStream());
+        URI url = this.put(mediaPackageID, mediaPackageElementID, item.getName(), item.getInputStream());
         return Response.ok(url.toString()).build();
       }
     }
@@ -237,14 +237,14 @@ public class WorkingFileRepositoryRestEndpoint extends WorkingFileRepositoryImpl
   )
   public Response restPutInCollection(@PathParam("collectionId") String collectionId,
           @Context HttpServletRequest request) throws Exception {
-    if (ServletFileUpload.isMultipartContent(request)) {
-      for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-        FileItemStream item = iter.next();
+    if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
+      for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+        FileItemInput item = iter.next();
         if (item.isFormField()) {
           continue;
 
         }
-        URI url = this.putInCollection(collectionId, item.getName(), item.openStream());
+        URI url = this.putInCollection(collectionId, item.getName(), item.getInputStream());
         return Response.ok(url.toString()).build();
       }
     }

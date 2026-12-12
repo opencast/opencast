@@ -34,8 +34,6 @@ import org.opencastproject.staticfiles.api.StaticFileService;
 import org.opencastproject.systems.OpencastConstants;
 import org.opencastproject.util.NotFoundException;
 
-import org.apache.commons.fileupload.FileUploadException;
-import org.apache.commons.fileupload.MockHttpServletRequest;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -176,7 +174,7 @@ public class StaticFileRestServiceTest {
   }
 
   @Test
-  public void testStoreStaticFileInputHttpServletRequest() throws FileUploadException, Exception {
+  public void testStoreStaticFileInputHttpServletRequest() throws Exception {
     // Setup static file service.
     StaticFileService fileService = EasyMock.createMock(StaticFileService.class);
     String fileUuid = "12345";
@@ -215,7 +213,7 @@ public class StaticFileRestServiceTest {
   }
 
   @Test
-  public void testUploadMaxSizeReached() throws FileUploadException, Exception {
+  public void testUploadMaxSizeReached() throws Exception {
     // Setup static file service.
     StaticFileService fileService = EasyMock.createMock(StaticFileService.class);
     EasyMock.expect(fileService.storeFile(eq("other.mov"), anyObject(InputStream.class))).andReturn("12345");
@@ -233,7 +231,7 @@ public class StaticFileRestServiceTest {
   }
 
   @Test
-  public void testDeleteStaticFile() throws FileUploadException, Exception {
+  public void testDeleteStaticFile() throws Exception {
     // Setup static file service.
     StaticFileService fileService = EasyMock.createMock(StaticFileService.class);
     final String fileUuid = "12345";

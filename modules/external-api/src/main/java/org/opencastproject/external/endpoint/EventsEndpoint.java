@@ -121,11 +121,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 
-import org.apache.commons.fileupload.FileItemIterator;
-import org.apache.commons.fileupload.FileItemStream;
-import org.apache.commons.fileupload.FileUploadException;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
-import org.apache.commons.fileupload.util.Streams;
+import org.apache.commons.fileupload2.core.FileItemInput;
+import org.apache.commons.fileupload2.core.FileItemInputIterator;
+import org.apache.commons.fileupload2.javax.JavaxServletDiskFileUpload;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.joda.time.DateTime;
@@ -144,6 +143,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -2653,15 +2653,15 @@ public class EventsEndpoint {
         return RestUtil.R.serverError();
       }
 
-      if (!ServletFileUpload.isMultipartContent(request)) {
+      if (!JavaxServletDiskFileUpload.isMultipartContent(request)) {
         throw new IllegalArgumentException("No multipart content");
       }
-      for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-        FileItemStream item = iter.next();
+      for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+        FileItemInput item = iter.next();
         String fieldName = item.getFieldName();
         if (item.isFormField()) {
           if ("flavor".equals(fieldName)) {
-            String flavorString = Streams.asString(item.openStream());
+            String flavorString = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             try {
               newFlavor = MediaPackageElementFlavor.parseFlavor(flavorString);
             } catch (IllegalArgumentException e) {
@@ -2669,7 +2669,7 @@ public class EventsEndpoint {
                   flavorString, e.getMessage()));
             }
           } else if ("tags".equals(fieldName)) {
-            String tagsString = Streams.asString(item.openStream());
+            String tagsString = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
             if (StringUtils.isNotBlank(tagsString)) {
               tags = List.of(StringUtils.split(tagsString, ','));
               // find lang tag if exists
@@ -2682,12 +2682,12 @@ public class EventsEndpoint {
               }
             }
           } else if ("overwriteExisting".equals(fieldName)) {
-            overwriteExisting = Boolean.parseBoolean(Streams.asString(item.openStream()));
+            overwriteExisting = Boolean.parseBoolean(IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8));
           }
         } else {
           // Add track with temporary flavor
           if ("track".equals(item.getFieldName())) {
-            mp = ingestService.addTrack(item.openStream(), item.getName(), tmpFlavor, mp);
+            mp = ingestService.addTrack(item.getInputStream(), item.getName(), tmpFlavor, mp);
           }
         }
       }
@@ -2722,7 +2722,7 @@ public class EventsEndpoint {
       }
 
       return Response.status(Status.OK).build();
-    } catch (IllegalArgumentException | IOException | FileUploadException | IndexServiceException | IngestException
+    } catch (IllegalArgumentException | IOException | IndexServiceException | IngestException
             | MediaPackageException e) {
       return RestUtil.R.badRequest(String.format("Could not add track: %s", e.getMessage()));
     }

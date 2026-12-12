@@ -40,9 +40,9 @@ import org.opencastproject.util.doc.rest.RestQuery;
 import org.opencastproject.util.doc.rest.RestResponse;
 import org.opencastproject.util.doc.rest.RestService;
 
-import org.apache.commons.fileupload.FileItemIterator;
-import org.apache.commons.fileupload.FileItemStream;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
+import org.apache.commons.fileupload2.core.FileItemInput;
+import org.apache.commons.fileupload2.core.FileItemInputIterator;
+import org.apache.commons.fileupload2.javax.JavaxServletDiskFileUpload;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.BooleanUtils;
 import org.osgi.service.cm.ConfigurationException;
@@ -248,16 +248,16 @@ public class StaticFileRestService {
     ProgressInputStream inputStream = null;
     try {
       String filename = null;
-      if (ServletFileUpload.isMultipartContent(request)) {
+      if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
         boolean isDone = false;
-        for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-          FileItemStream item = iter.next();
+        for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+          FileItemInput item = iter.next();
           if (item.isFormField()) {
             continue;
           } else {
             logger.debug("Processing file item");
             filename = item.getName();
-            inputStream = new ProgressInputStream(item.openStream());
+            inputStream = new ProgressInputStream(item.getInputStream());
             inputStream.addPropertyChangeListener(new PropertyChangeListener() {
               @Override
               public void propertyChange(PropertyChangeEvent evt) {
