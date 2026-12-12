@@ -94,6 +94,66 @@ look at the [Official FFmpeg Wiki](http://trac.ffmpeg.org/wiki). For trying out 
 from the command line.
 
 
+Analysis Before Encoding
+------------------------
+
+Some encodings need information about the input media which only another FFmpeg run can provide. The most common
+example is a two-pass loudness normalization with FFmpeg's `loudnorm` filter: the first pass measures the loudness of
+the input, the second pass uses these measurements to normalize the audio.
+
+For this, an encoding profile can define an analysis command which is run before the actual encoding:
+
+    .ffmpeg.analyze
+    .ffmpeg.command.if-analyzed
+
+The analysis command `ffmpeg.analyze` supports the same `#{expression}` replacements as `ffmpeg.command`. It must print
+a JSON object, which is what `loudnorm` does with `print_format=json`. The fields of the last JSON object in the output
+are then available in the encoding command as `#{analysis.<field>}`, e.g. `#{analysis.input_i}`. In addition, the
+placeholder `#{if-analyzed}` is replaced with the value of `ffmpeg.command.if-analyzed`. It can be used anywhere in the
+encoding command, including other conditional parts like `ffmpeg.command.if-width-or-height-geq-…`.
+
+If no analysis result is available, `#{if-analyzed}` is simply removed from the command line and the media is encoded
+without it. This happens in two cases:
+
+* None of the input tracks has an audio stream. The analysis is not run at all.
+* The analysis result contains values which are not finite numbers like `-inf` or `nan`. This is what `loudnorm`
+  reports for silent audio, which cannot be normalized.
+
+If the analysis command itself fails or does not print a JSON object, the encoding fails.
+
+The analysis is supported by encode, mux and parallel encode jobs, which are used by most workflow operations like
+`encode`. It is not supported by `multiencode`, `process-smil`, `composite` and `concat`. These operations ignore the
+analysis command and log a warning if a profile defines one.
+
+### Example: Two-Pass Loudness Normalization
+
+The default distribution profiles normalize the audio to −16 LUFS integrated loudness with a maximum true peak of
+−1.5 dBTP. This is a common target for streamed speech content. If you prefer different values, change them in both the
+analysis and the encoding part. To disable the normalization, remove both keys from the profile.
+
+    profile.my-av-profile.http.ffmpeg.analyze = -i #{in.video.path} -vn -sn -dn \
+      -af loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json -f null -
+    profile.my-av-profile.http.ffmpeg.command.if-analyzed = \
+      -af loudnorm=I=-16:TP=-1.5:LRA=11:\
+        measured_I=#{analysis.input_i}:measured_TP=#{analysis.input_tp}:measured_LRA=#{analysis.input_lra}:\
+        measured_thresh=#{analysis.input_thresh}:offset=#{analysis.target_offset}:linear=true \
+      -ar 48000
+    profile.my-av-profile.http.ffmpeg.command = -i #{in.video.path} \
+      -c:v libx264 -c:a aac #{if-analyzed} #{out.dir}/#{out.name}#{out.suffix}
+
+Things to keep in mind:
+
+* The `loudnorm` filter internally resamples the audio to 192 kHz. Always set the output sample rate, e.g. with
+  `-ar 48000`. Putting it into `if-analyzed` ensures that encodings without normalization stay unchanged.
+* When encoding multiple outputs in one command, add `#{if-analyzed}` to the options of each output.
+* With `linear=true`, the filter applies a simple gain if possible. If reaching the target would exceed the true peak
+  limit, it falls back to dynamic normalization. This is common for quiet recordings.
+* The analysis decodes the whole audio stream once more, which makes the encoding take a bit longer.
+* Instead of normalizing in every distribution encoding, you can also run a single encoding early in your workflow
+  which copies the video stream (`-c:v copy`) and only normalizes the audio. All later encodings then use the
+  normalized media.
+
+
 Using a Profile
 ---------------
 

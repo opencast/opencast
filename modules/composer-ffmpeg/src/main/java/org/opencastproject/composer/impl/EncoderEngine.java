@@ -26,7 +26,11 @@ import org.opencastproject.composer.api.EncodingProfile;
 import org.opencastproject.composer.api.VideoClip;
 import org.opencastproject.mediapackage.AdaptivePlaylist;
 import org.opencastproject.mediapackage.identifier.IdImpl;
+import org.opencastproject.util.GsonUtil;
 import org.opencastproject.util.IoSupport;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
@@ -38,6 +42,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -49,6 +54,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -68,6 +74,14 @@ public class EncoderEngine implements AutoCloseable {
 
   /** The ffmpeg commandline suffix */
   static final String CMD_SUFFIX = "ffmpeg.command";
+  /** The encoding profile key of an optional analysis command run before the actual encoding */
+  static final String ANALYZE_SUFFIX = "ffmpeg.analyze";
+  /** Prefix of the parameters holding the results of the analysis command */
+  static final String ANALYSIS_PREFIX = "analysis.";
+  /** Command line extension used only if a usable analysis result exists */
+  static final String IF_ANALYZED = "if-analyzed";
+  /** Analysis values allowed to be inserted into the command line */
+  private static final Pattern ANALYSIS_VALUE_PATTERN = Pattern.compile("[\\w.+-]*");
   static final String ADAPTIVE_TYPE_SUFFIX = "adaptive.type"; // HLS only
   /** The trimming start time property name */
   static final String PROP_TRIMMING_START_TIME = "trim.start";
@@ -185,19 +199,7 @@ public class EncoderEngine implements AutoCloseable {
       params.putAll(properties);
     }
     // build command
-    if (source.isEmpty()) {
-      throw new IllegalArgumentException("At least one track must be specified.");
-    }
-    // Set encoding parameters
-    for (Map.Entry<String, File> f: source.entrySet()) {
-      final String input = FilenameUtils.normalize(f.getValue().getAbsolutePath());
-      final String pre = "in." + f.getKey();
-      params.put(pre + ".path", input);
-      params.put(pre + ".name", FilenameUtils.getBaseName(input));
-      params.put(pre + ".suffix", FilenameUtils.getExtension(input));
-      params.put(pre + ".filename", FilenameUtils.getName(input));
-      params.put(pre + ".mimetype", MimetypesFileTypeMap.getDefaultFileTypeMap().getContentType(input));
-    }
+    putInputParameters(source, params);
     final File parentFile = source.getOrDefault("video", source.getOrDefault("audio",
         source.values().stream().findFirst().get()));
 
@@ -353,12 +355,26 @@ public class EncoderEngine implements AutoCloseable {
    */
   private List<String> buildCommand(final EncodingProfile profile, final Map<String, String> argumentReplacements)
           throws EncoderException {
+    return buildCommand(profile.getExtension(CMD_SUFFIX), argumentReplacements);
+  }
+
+  /**
+   * Creates the command line for the given raw command line template, replacing all parameters.
+   *
+   * @param commandline
+   *          the command line template from the encoding profile
+   * @param argumentReplacements
+   *          the parameters to replace in the command line
+   * @return the command line
+   * @throws EncoderException
+   *           in case of any error
+   */
+  private List<String> buildCommand(String commandline, final Map<String, String> argumentReplacements)
+          throws EncoderException {
     List<String> command = new ArrayList<>();
     command.add(binary);
     command.add("-nostdin");
     command.add("-nostats");
-
-    String commandline = profile.getExtension(CMD_SUFFIX);
 
     // Handle command line extensions before parsing:
     // Example:
@@ -378,6 +394,169 @@ public class EncoderEngine implements AutoCloseable {
       throw new EncoderException("Could not process encoding profile command line", e);
     }
     return command;
+  }
+
+  /**
+   * Adds the parameters describing the input files (<code>in.&lt;name&gt;.path</code>, …) to the given parameters.
+   *
+   * @param source
+   *          the input files by name
+   * @param params
+   *          the parameters to add to
+   */
+  private static void putInputParameters(Map<String, File> source, Map<String, String> params) {
+    if (source.isEmpty()) {
+      throw new IllegalArgumentException("At least one track must be specified.");
+    }
+    for (Map.Entry<String, File> f: source.entrySet()) {
+      final String input = FilenameUtils.normalize(f.getValue().getAbsolutePath());
+      final String pre = "in." + f.getKey();
+      params.put(pre + ".path", input);
+      params.put(pre + ".name", FilenameUtils.getBaseName(input));
+      params.put(pre + ".suffix", FilenameUtils.getExtension(input));
+      params.put(pre + ".filename", FilenameUtils.getName(input));
+      params.put(pre + ".mimetype", MimetypesFileTypeMap.getDefaultFileTypeMap().getContentType(input));
+    }
+  }
+
+  /**
+   * Runs the analysis command (<code>ffmpeg.analyze</code>) of an encoding profile. The command has to print a JSON
+   * object, like FFmpeg's loudnorm filter does with <code>print_format=json</code>. The fields of the last JSON object
+   * in the output are returned with the prefix <code>analysis.</code>, so that they can be used as
+   * <code>#{analysis.&lt;field&gt;}</code> in the encoding command.
+   *
+   * @param source
+   *          the input files by name
+   * @param profile
+   *          the encoding profile
+   * @param properties
+   *          additional parameters to replace in the analysis command
+   * @return the analysis results
+   * @throws EncoderException
+   *           if the analysis fails or does not print a JSON object
+   */
+  Map<String, String> analyze(Map<String, File> source, EncodingProfile profile, Map<String, String> properties)
+          throws EncoderException {
+    final String commandline = profile.getExtension(ANALYZE_SUFFIX);
+    if (StringUtils.isBlank(commandline)) {
+      throw new IllegalArgumentException("Encoding profile " + profile.getIdentifier() + " has no analysis command");
+    }
+    Map<String, String> params = new HashMap<>();
+    if (properties != null) {
+      params.putAll(properties);
+    }
+    putInputParameters(source, params);
+    final List<String> command = buildCommand(commandline, params);
+    logger.info("Executing analysis command: {}", command);
+
+    StringBuilder output = new StringBuilder();
+    Process analysisProcess = null;
+    try {
+      ProcessBuilder processBuilder = new ProcessBuilder(command);
+      processBuilder.redirectErrorStream(REDIRECT_ERROR_STREAM);
+      analysisProcess = processBuilder.start();
+      processes.add(analysisProcess);
+      try (BufferedReader in = new BufferedReader(new InputStreamReader(analysisProcess.getInputStream()))) {
+        String line;
+        while ((line = in.readLine()) != null) {
+          logger.debug(line);
+          output.append(line).append('\n');
+        }
+      }
+      int exitCode = analysisProcess.waitFor();
+      if (exitCode != 0) {
+        throw new EncoderException(String.format("Analysis using profile '%s' exited abnormally with status %d",
+            profile.getIdentifier(), exitCode));
+      }
+    } catch (IOException e) {
+      throw new EncoderException("Error while running analysis using profile " + profile.getIdentifier(), e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new EncoderException("Interrupted while running analysis using profile " + profile.getIdentifier(), e);
+    } finally {
+      IoSupport.closeQuietly(analysisProcess);
+    }
+
+    Map<String, String> result = parseAnalysisOutput(output.toString());
+    if (result.isEmpty()) {
+      throw new EncoderException(String.format(
+          "Analysis using profile '%s' did not print a JSON object with results", profile.getIdentifier()));
+    }
+    logger.info("Analysis using profile '{}' returned {}", profile.getIdentifier(), result);
+    return result;
+  }
+
+  /**
+   * Extracts the fields of the last JSON object in the output of an analysis command. Only fields with primitive
+   * values consisting of letters, digits, <code>.</code>, <code>_</code>, <code>+</code> and <code>-</code> are used,
+   * since the values are inserted into the command line. Their keys are prefixed with <code>analysis.</code>.
+   *
+   * @param output
+   *          the output of the analysis command
+   * @return the analysis results or an empty map if the output does not end with a JSON object
+   */
+  static Map<String, String> parseAnalysisOutput(String output) {
+    final int end = output.lastIndexOf('}');
+    if (end < 0) {
+      return Collections.emptyMap();
+    }
+    // Find the matching opening brace
+    int depth = 0;
+    int start = -1;
+    for (int i = end; i >= 0; i--) {
+      final char c = output.charAt(i);
+      if (c == '}') {
+        depth++;
+      } else if (c == '{') {
+        depth--;
+        if (depth == 0) {
+          start = i;
+          break;
+        }
+      }
+    }
+    if (start < 0) {
+      return Collections.emptyMap();
+    }
+
+    final JsonElement json;
+    try {
+      json = GsonUtil.parse(output.substring(start, end + 1));
+    } catch (JsonParseException e) {
+      logger.debug("Unable to parse analysis output as JSON", e);
+      return Collections.emptyMap();
+    }
+    if (!json.isJsonObject()) {
+      return Collections.emptyMap();
+    }
+    Map<String, String> result = new HashMap<>();
+    for (Map.Entry<String, JsonElement> field : json.getAsJsonObject().entrySet()) {
+      if (!field.getValue().isJsonPrimitive()) {
+        continue;
+      }
+      final String value = field.getValue().getAsString();
+      if (ANALYSIS_VALUE_PATTERN.matcher(value).matches()) {
+        result.put(ANALYSIS_PREFIX + field.getKey(), value);
+      } else {
+        logger.warn("Ignoring analysis result {} with unsupported value '{}'", field.getKey(), value);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Checks if any of the analysis results is not a finite number. FFmpeg reports values like <code>-inf</code> for
+   * the loudness of silent audio. Such values cannot be passed on to the encoding.
+   *
+   * @param analysis
+   *          the analysis results
+   * @return <code>true</code> if any value is infinite or not a number
+   */
+  static boolean hasNonFiniteValue(Map<String, String> analysis) {
+    return analysis.values().stream()
+        .map(v -> StringUtils.removeStart(StringUtils.trimToEmpty(v).toLowerCase(Locale.ROOT), "+"))
+        .map(v -> StringUtils.removeStart(v, "-"))
+        .anyMatch(v -> v.equals("inf") || v.equals("infinity") || v.equals("nan"));
   }
 
   /**
