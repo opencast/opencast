@@ -248,7 +248,8 @@ public class CaptureAgentRestService {
         logger.debug("'{}''s configuration has not been updated because nothing has been changed", name);
       }
 
-      return Response.ok(gsonProperties.toJson(p)).type(MediaType.APPLICATION_JSON).build();
+      return Response.ok(captureAgentStateService.getAgent(name).getConfiguration())
+          .type(MediaType.APPLICATION_JSON).build();
     } catch (IllegalArgumentException e) {
       // This happens when you register an agent which supports neither local capture, nor streaming.
       // See AgentImpl's set2xAgentConfiguration method for details and reasoning
@@ -257,6 +258,9 @@ public class CaptureAgentRestService {
     } catch (JsonSyntaxException e) {
       logger.debug("Exception when deserializing capabilities: {}", e.getMessage());
       return Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST).build();
+    } catch (NotFoundException e) {
+      logger.error("Not found exception when updating an existing agent's configurations", e);
+      return Response.serverError().entity("Server error, report this as a bug").build();
     }
 
   }
