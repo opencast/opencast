@@ -12,6 +12,21 @@ There are no Opencast 22 RPM packages for Enterprise Linux 8 (RHEL, Rocky Linux,
 from RPM packages on Enterprise Linux 8, upgrade your operating system to Enterprise Linux 9 or 10 before upgrading to
 Opencast 22.
 
+## Workflows Must Set retry-strategy and max-attempts Together
+
+Opencast no longer installs a workflow definition with an operation that sets only one of `retry-strategy` and
+`max-attempts`. An operation has to set both, with a `retry-strategy` of `retry` or `hold` and `max-attempts` of `2`
+or more, or neither. A rejected workflow is missing after the upgrade, and ingests asking for it fall back to the
+default workflow. Opencast logs an error for every rejected workflow, naming the operation.
+
+Check your custom workflows in `etc/workflows/` before upgrading. For each operation that sets only one of the two
+options, either add the missing one or remove the one that is there:
+
+- `max-attempts` without `retry-strategy`: this was never retried before. Add `retry-strategy: retry` to have the
+  operation retried, or remove `max-attempts` to keep the old behavior.
+- `retry-strategy: retry` or `hold` without `max-attempts`: this was attempted twice before. Add `max-attempts: 2` to
+  keep the old behavior.
+
 ## Configuration Changes
 
 - The External API (API version 1.13.0 and newer) now returns at most 100 events from `/api/events` if the request does
