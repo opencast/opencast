@@ -22,6 +22,7 @@
 package org.opencastproject.basicstatistics.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseServiceImpl.PERSISTENCE_UNIT;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
@@ -247,5 +248,23 @@ public class BasicStatisticsDatabaseServiceTest {
     // and nothing changes if the same version is started again
     service.ensureVersionRecorded();
     assertEquals(List.of("1:v1", "2:v2", "3:v1"), versions());
+  }
+
+  @Test
+  public void testConsumerProgressIsCreatedAndUpdated() throws Exception {
+    Instant first = Instant.parse("2026-06-01T10:00:00Z");
+    Instant second = Instant.parse("2026-06-01T10:02:00Z");
+
+    assertNull(service.getProcessedUntil("aggregation"));
+    service.setProcessedUntil("aggregation", first);
+    assertEquals(first, service.getProcessedUntil("aggregation"));
+    service.setProcessedUntil("aggregation", second);
+    service.setProcessedUntil("other", first);
+
+    assertEquals(second, service.getProcessedUntil("aggregation"));
+    assertEquals(List.of("aggregation:" + second, "other:" + first), service.getConsumerProgress().stream()
+        .map(progress -> progress.getConsumer() + ":" + progress.getProcessedUntil())
+        .sorted()
+        .collect(Collectors.toList()));
   }
 }

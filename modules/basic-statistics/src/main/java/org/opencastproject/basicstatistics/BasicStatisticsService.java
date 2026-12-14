@@ -95,6 +95,8 @@ public class BasicStatisticsService implements FileFetchListener {
   /** Config key for how many days of raw events to keep. 0 disables retention, keeping events forever. */
   private static final String RAW_EVENT_RETENTION_DAYS_KEY = "raw.events.retention.days";
 
+  private static final long DEFAULT_RAW_EVENT_RETENTION_DAYS = 7;
+
   /** How often the raw event retention sweep runs. Cheap once the table is actually bounded by retention. */
   private static final long RETENTION_SWEEP_INTERVAL_HOURS = 1;
 
@@ -110,7 +112,7 @@ public class BasicStatisticsService implements FileFetchListener {
   private volatile ClientPushRateLimiter clientPushRateLimiter = createClientPushRateLimiter(Map.of());
 
   /** How many days of raw events to keep. */
-  private volatile long rawEventRetentionDays = parseLimit(Map.of(), RAW_EVENT_RETENTION_DAYS_KEY, 90);
+  private volatile long rawEventRetentionDays = DEFAULT_RAW_EVENT_RETENTION_DAYS;
 
   /** Persistent storage */
   protected BasicStatisticsDatabaseService persistence;
@@ -180,11 +182,6 @@ public class BasicStatisticsService implements FileFetchListener {
   void activate(Map<String, Object> properties) {
     logger.info("Activating Basic Statistics Service");
     modified(properties);
-    // Deliberately read once here and not kept up to date by modified(): unlike the other settings, a mistake in
-    // the config file must not be able to take effect immediately and silently delete raw events. Changing this
-    // requires an explicit restart. Must happen before retentionSweeper exists, so the first sweep it runs below
-    // never sees anything but this value.
-    rawEventRetentionDays = parseLimit(properties, RAW_EVENT_RETENTION_DAYS_KEY, 90);
     // Up to 10000 events can wait to be processed, further events are dropped
     fileFetchExecutor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
         new ArrayBlockingQueue<>(10_000),
@@ -217,6 +214,7 @@ public class BasicStatisticsService implements FileFetchListener {
   void modified(Map<String, Object> properties) {
     configuredCompletenessThreshold = parseCompletenessThreshold(properties);
     clientPushRateLimiter = createClientPushRateLimiter(properties);
+    rawEventRetentionDays = parseLimit(properties, RAW_EVENT_RETENTION_DAYS_KEY, DEFAULT_RAW_EVENT_RETENTION_DAYS);
   }
 
   @Deactivate
@@ -241,8 +239,11 @@ public class BasicStatisticsService implements FileFetchListener {
     return clientPushRateLimiter;
   }
 
-  /** Deletes raw events older than {@link #rawEventRetentionDays}, if retention is enabled. Runs periodically. */
-  private void sweepRawEventRetention() {
+  /**
+   * Deletes raw events older than {@link #rawEventRetentionDays}, if retention is enabled, but nothing that a consumer
+   * of raw events still needs. Runs periodically.
+   */
+  void sweepRawEventRetention() {
     long retentionDays = rawEventRetentionDays;
     if (retentionDays <= 0) {
       return;
@@ -250,6 +251,21 @@ public class BasicStatisticsService implements FileFetchListener {
     // Day-aligned, so this only ever deletes whole days: aggregation always recomputes a full day at a time, and
     // must never see one with some but not all of its raw events.
     Instant cutoff = LocalDate.now(ZoneOffset.UTC).minusDays(retentionDays).atStartOfDay(ZoneOffset.UTC).toInstant();
+    try {
+      for (RawEventConsumerProgress progress : persistence.getConsumerProgress()) {
+        Instant needed = progress.getProcessedUntil().atZone(ZoneOffset.UTC).toLocalDate()
+            .minusDays(RawEventConsumerProgress.LOOKBACK_DAYS).atStartOfDay(ZoneOffset.UTC).toInstant();
+        if (needed.isBefore(cutoff)) {
+          logger.warn("Keeping raw events from {} on, as {} has not processed all of them yet. If it is no longer "
+              + "installed, delete its row from oc_basic_statistics_consumer_progress.", needed,
+              progress.getConsumer());
+          cutoff = needed;
+        }
+      }
+    } catch (BasicStatisticsDatabaseException e) {
+      logger.warn("Could not determine which raw events are still needed, not deleting any", e);
+      return;
+    }
     try {
       long deleted = persistence.deleteRawEventsBefore(cutoff);
       if (deleted > 0) {

@@ -24,6 +24,8 @@ package org.opencastproject.basicstatistics;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseException;
+import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseService;
 import org.opencastproject.basicstatisticssecret.api.BasicStatisticsSecretService;
 import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.Organization;
@@ -38,6 +40,8 @@ import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -151,5 +155,43 @@ public class BasicStatisticsServiceTest {
     recording.deactivate();
     assertEquals(2, stored.size());
     EasyMock.verify(security);
+  }
+
+  private static Instant startOfDaysAgo(long days) {
+    return LocalDate.now(ZoneOffset.UTC).minusDays(days).atStartOfDay(ZoneOffset.UTC).toInstant();
+  }
+
+  /** Runs one retention sweep with the default retention, with consumers reporting the given progress */
+  private void sweep(BasicStatisticsDatabaseService persistence) {
+    EasyMock.replay(persistence);
+    service.setPersistence(persistence);
+    service.sweepRawEventRetention();
+    EasyMock.verify(persistence);
+  }
+
+  @Test
+  public void testSweepDeletesWholeDaysOlderThanRetention() throws Exception {
+    BasicStatisticsDatabaseService persistence = EasyMock.createMock(BasicStatisticsDatabaseService.class);
+    EasyMock.expect(persistence.getConsumerProgress()).andReturn(List.of());
+    EasyMock.expect(persistence.deleteRawEventsBefore(startOfDaysAgo(7))).andReturn(0L);
+    sweep(persistence);
+  }
+
+  @Test
+  public void testSweepKeepsWhatConsumersStillNeed() throws Exception {
+    BasicStatisticsDatabaseService persistence = EasyMock.createMock(BasicStatisticsDatabaseService.class);
+    EasyMock.expect(persistence.getConsumerProgress()).andReturn(List.of(
+        new RawEventConsumerProgress("up-to-date", Instant.now()),
+        new RawEventConsumerProgress("behind", startOfDaysAgo(10).plusSeconds(13 * 3600))));
+    EasyMock.expect(persistence.deleteRawEventsBefore(startOfDaysAgo(10 + RawEventConsumerProgress.LOOKBACK_DAYS)))
+        .andReturn(0L);
+    sweep(persistence);
+  }
+
+  @Test
+  public void testSweepDeletesNothingIfConsumerProgressIsUnknown() throws Exception {
+    BasicStatisticsDatabaseService persistence = EasyMock.createMock(BasicStatisticsDatabaseService.class);
+    EasyMock.expect(persistence.getConsumerProgress()).andThrow(new BasicStatisticsDatabaseException("down"));
+    sweep(persistence);
   }
 }

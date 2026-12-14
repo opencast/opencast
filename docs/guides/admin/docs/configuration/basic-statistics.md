@@ -28,10 +28,14 @@ Everybody can send statistics to Opencast, as they come from the browsers of the
 
 Raw events are only kept for a limited time, after which they are deleted, so the underlying database table does
 not grow forever. Once an event is deleted, the day it belongs to can no longer be covered by manual
-re-aggregation. A limit of 0 means events are kept forever. The default is 90 days:
+re-aggregation. A limit of 0 means events are kept forever. The default is 7 days:
 
-    raw.events.retention.days=90
+    raw.events.retention.days=7
 
+Raw events that have not been aggregated yet are kept regardless of this setting, e.g. while aggregation is not
+running. This is logged as a warning. Aggregation records its progress in the database table
+`oc_basic_statistics_consumer_progress`. If you uninstall aggregation for good, delete its row from that table, or
+raw events will never be deleted again.
 
 Requirements
 ------------

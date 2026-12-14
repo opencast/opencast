@@ -22,6 +22,7 @@
 package org.opencastproject.basicstatistics.persistence;
 
 import org.opencastproject.basicstatistics.RawEvent;
+import org.opencastproject.basicstatistics.RawEventConsumerProgress;
 import org.opencastproject.basicstatistics.StatisticsVersion;
 import org.opencastproject.db.DBSession;
 import org.opencastproject.db.DBSessionFactory;
@@ -204,6 +205,58 @@ public class BasicStatisticsDatabaseServiceImpl implements BasicStatisticsDataba
           .executeUpdate());
     } catch (Exception e) {
       throw new BasicStatisticsDatabaseException("Could not delete raw events before " + cutoff, e);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   * @see BasicStatisticsDatabaseServiceImpl#getConsumerProgress()
+   */
+  @Override
+  public List<RawEventConsumerProgress> getConsumerProgress() throws BasicStatisticsDatabaseException {
+    try {
+      return db.exec(em -> {
+        return em.createQuery("SELECT p FROM RawEventConsumerProgress p", RawEventConsumerProgress.class)
+            .getResultList();
+      });
+    } catch (Exception e) {
+      throw new BasicStatisticsDatabaseException("Could not fetch the progress of raw event consumers", e);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   * @see BasicStatisticsDatabaseServiceImpl#getProcessedUntil(String)
+   */
+  @Override
+  public Instant getProcessedUntil(String consumer) throws BasicStatisticsDatabaseException {
+    try {
+      return db.exec(em -> {
+        RawEventConsumerProgress progress = em.find(RawEventConsumerProgress.class, consumer);
+        return progress == null ? null : progress.getProcessedUntil();
+      });
+    } catch (Exception e) {
+      throw new BasicStatisticsDatabaseException("Could not fetch the progress of raw event consumer " + consumer, e);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   * @see BasicStatisticsDatabaseServiceImpl#setProcessedUntil(String, Instant)
+   */
+  @Override
+  public void setProcessedUntil(String consumer, Instant processedUntil) throws BasicStatisticsDatabaseException {
+    try {
+      db.execTx(em -> {
+        RawEventConsumerProgress progress = em.find(RawEventConsumerProgress.class, consumer);
+        if (progress == null) {
+          em.persist(new RawEventConsumerProgress(consumer, processedUntil));
+        } else {
+          progress.setProcessedUntil(processedUntil);
+        }
+      });
+    } catch (Exception e) {
+      throw new BasicStatisticsDatabaseException("Could not record the progress of raw event consumer " + consumer, e);
     }
   }
 }

@@ -22,6 +22,7 @@
 package org.opencastproject.basicstatistics.persistence;
 
 import org.opencastproject.basicstatistics.RawEvent;
+import org.opencastproject.basicstatistics.RawEventConsumerProgress;
 import org.opencastproject.util.requests.SortCriterion;
 
 import java.time.Instant;
@@ -67,4 +68,20 @@ public interface BasicStatisticsDatabaseService {
    * @return how many raw events were deleted
    */
   long deleteRawEventsBefore(Instant cutoff) throws BasicStatisticsDatabaseException;
+
+  /**
+   * @return how far each consumer of raw events has processed them
+   */
+  List<RawEventConsumerProgress> getConsumerProgress() throws BasicStatisticsDatabaseException;
+
+  /**
+   * @return before which timestamp the given consumer has processed all raw events, or {@code null} if it has not
+   *     recorded its progress yet
+   */
+  Instant getProcessedUntil(String consumer) throws BasicStatisticsDatabaseException;
+
+  /**
+   * Record that the given consumer has processed all raw events with a timestamp before {@code processedUntil}.
+   */
+  void setProcessedUntil(String consumer, Instant processedUntil) throws BasicStatisticsDatabaseException;
 }
