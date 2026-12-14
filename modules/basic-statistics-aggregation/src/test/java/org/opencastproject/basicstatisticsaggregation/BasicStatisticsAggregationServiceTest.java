@@ -180,6 +180,24 @@ public class BasicStatisticsAggregationServiceTest {
     assertEquals(2, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
   }
 
+  /** Whether a play just before midnight is a view can depend on the raw events after it. */
+  @Test
+  public void runTickRecomputesThePreviousDayForRawEventsAfterMidnight() throws Exception {
+    Instant play = at(DAY, 23, 59).plusSeconds(30);
+    rawEventDatabase.createRawEvents(List.of(
+        rawEvent(EventType.VIDEO_PLAY, play, null),
+        rawEvent(EventType.FETCH_FILE, play.plusSeconds(5), null)));
+    tickAt(at(DAY.plusDays(1), 0, 0).plusSeconds(10));
+    assertNull(aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY));
+
+    rawEventDatabase.createRawEvents(List.of(
+        rawEvent(EventType.VIDEO_WATCHED, play.plusSeconds(50), "{\"from\":0,\"to\":35000}")));
+    tickAt(at(DAY.plusDays(1), 0, 2));
+
+    AggregatedEvent event = aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY);
+    assertEquals(1, event.getViews()[23]);
+  }
+
   /** E.g. after aggregation was not running for a while, or raw events were stored before it was installed. */
   @Test
   public void runTickCatchesUpOnABacklog() throws Exception {

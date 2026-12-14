@@ -276,7 +276,7 @@ public class BasicStatisticsAggregationService {
 
       while (from.isBefore(now)) {
         Instant to = min(from.plus(CATCH_UP_SLICE), now);
-        processRawEvents(from, to);
+        processRawEvents(from, to, now);
         Instant done = min(to, complete);
         // Never moves backwards, e.g. if the clock does.
         if (done.isAfter(processedUntil)) {
@@ -293,14 +293,14 @@ public class BasicStatisticsAggregationService {
   }
 
   /** Recomputes the days affected by raw events with a timestamp in the given range that are not processed yet. */
-  private void processRawEvents(Instant from, Instant to)
+  private void processRawEvents(Instant from, Instant to, Instant now)
           throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException {
     List<RawEventRef> unprocessed = new ArrayList<>();
     Set<ItemDay> touched = new HashSet<>();
     for (RawEventRef event : rawEventDatabase.getRawEventRefs(from, to)) {
       if (!processedIds.containsKey(event.id())) {
         unprocessed.add(event);
-        touched.add(new ItemDay(event.organization(), event.itemType(), event.itemId(), toDay(event.timestamp())));
+        touched.addAll(affectedDays(event, now));
       }
     }
     for (ItemDay itemDay : touched) {
@@ -309,6 +309,27 @@ public class BasicStatisticsAggregationService {
     for (RawEventRef event : unprocessed) {
       processedIds.put(event.id(), event.timestamp());
     }
+  }
+
+  /**
+   * The days whose numbers a raw event can change: its own, and the neighboring ones within
+   * {@link #DAY_BOUNDARY_MARGIN}, as recomputing those reads it, too. E.g. the watched events after midnight decide
+   * whether a play just before midnight is a view. Days that have not started yet are left out: they have no raw
+   * events so far, and the ones they get will affect them anyway.
+   */
+  private static Set<ItemDay> affectedDays(RawEventRef event, Instant now) {
+    Set<LocalDate> days = new HashSet<>();
+    days.add(toDay(event.timestamp().minus(DAY_BOUNDARY_MARGIN)));
+    days.add(toDay(event.timestamp()));
+    LocalDate next = toDay(event.timestamp().plus(DAY_BOUNDARY_MARGIN));
+    if (!next.atStartOfDay(ZoneOffset.UTC).toInstant().isAfter(now.plus(CLOCK_MARGIN))) {
+      days.add(next);
+    }
+    Set<ItemDay> itemDays = new HashSet<>();
+    for (LocalDate day : days) {
+      itemDays.add(new ItemDay(event.organization(), event.itemType(), event.itemId(), day));
+    }
+    return itemDays;
   }
 
   private static LocalDate toDay(Instant instant) {
