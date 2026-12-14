@@ -393,7 +393,9 @@ public class SeriesListQuery extends DefaultResourceListQuery {
    */
   public static ResourceListFilter<String> createReadAccessFilter(Optional<String> readAccess) {
     return FiltersUtils.generateFilter(readAccess, FILTER_READ_ACCESS_NAME, FILTER_READ_ACCESS_LABEL,
-        SourceType.FREETEXT, Optional.of("ROLES.TARGET.ACL"));
+        // No values list: enumerating all ACL roles includes one ROLE_USER_* role per user, which is far
+        // too slow on installations with many users (see filters.json).
+        SourceType.FREETEXT, Optional.empty());
   }
 
   /**
@@ -405,7 +407,9 @@ public class SeriesListQuery extends DefaultResourceListQuery {
    */
   public static ResourceListFilter<String> createWriteAccessFilter(Optional<String> writeAccess) {
     return FiltersUtils.generateFilter(writeAccess, FILTER_WRITE_ACCESS_NAME, FILTER_WRITE_ACCESS_LABEL,
-        SourceType.FREETEXT, Optional.of("ROLES.TARGET.ACL"));
+        // No values list: enumerating all ACL roles includes one ROLE_USER_* role per user, which is far
+        // too slow on installations with many users (see filters.json).
+        SourceType.FREETEXT, Optional.empty());
   }
 
 }
