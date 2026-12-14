@@ -6,19 +6,18 @@ They run in CI against a freshly built Opencast (see the step "run bruno tests" 
 
 ## Layout
 
-| Path                                | Content                                                                        |
-| ----------------------------------- | ------------------------------------------------------------------------------ |
-| `bruno.json`                        | Collection name and the folders Bruno ignores (`node_modules`, `.git`)         |
-| `collection.bru`                    | Basic auth for all requests with `{{username}}` and `{{password}}`             |
-| `environments/local.bru`            | `baseUrl` and `searchBaseUrl` set to `http://localhost:8080`, user `admin`     |
-| `environments/develop.bru`          | Same as `local.bru` for `https://develop.opencast.org`                         |
-| `tests/**/*.bru`                    | One file per request                                                           |
-| `tests/**/folder.bru`               | Folder name and its position in the run (`seq`)                                |
-| `test.mp4`                          | Video uploaded by `ingest` (track, attachment) and `api_events` (track)        |
-| `catalog.xml`                       | Dublin Core episode catalog uploaded by `ingest`                               |
-| `mediapackage.zip`                  | Zipped media package for `addZippedMediaPackage`, contains only `manifest.xml` |
-| `manifest.xml`                      | Copy of the manifest in `mediapackage.zip`, not used by any request            |
-| `package.json`, `package-lock.json` | Bruno CLI version for `npm ci`, pinned with all its dependencies               |
+| Path                                | Content                                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `bruno.json`                        | Collection name and the folders Bruno ignores (`node_modules`, `.git`)     |
+| `collection.bru`                    | Basic auth for all requests with `{{username}}` and `{{password}}`         |
+| `environments/local.bru`            | `baseUrl` and `searchBaseUrl` set to `http://localhost:8080`, user `admin` |
+| `environments/develop.bru`          | Same as `local.bru` for `https://develop.opencast.org`                     |
+| `tests/**/*.bru`                    | One file per request                                                       |
+| `tests/**/folder.bru`               | Folder name and its position in the run (`seq`)                            |
+| `test.mp4`                          | Video uploaded by `ingest` (track, attachment) and `api_events` (track)    |
+| `catalog.xml`                       | Dublin Core episode catalog uploaded by `ingest`                           |
+| `mediapackage.zip`                  | Zipped media package for `addZippedMediaPackage` (only a `manifest.xml`)   |
+| `package.json`, `package-lock.json` | Bruno CLI version for `npm ci`, pinned with all its dependencies           |
 
 Environment variables:
 
