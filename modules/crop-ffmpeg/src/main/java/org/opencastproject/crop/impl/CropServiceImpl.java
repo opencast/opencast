@@ -56,7 +56,9 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -245,19 +247,30 @@ public class CropServiceImpl extends AbstractJobProducer implements CropService 
     return cropTrack;
   }
 
-  private File cropFFmpeg(File mediaFile) throws CropException {
-    String[] command = new String[] {
-        binary,
-        "-i", mediaFile.getAbsolutePath(),
-        "-vf", "cropdetect=" + greyScaleLimit + ":" + round + ":" + reset,
-        additionalParameters,
-        "-f", "null",
-        "-"
-    };
-    String commandline = StringUtils.join(command, " ");
-    logger.info("Running {}", commandline);
+  /**
+   * Split the configured additional FFmpeg parameters into separate arguments.
+   *
+   * @return the additional parameters, or an empty list if none are configured
+   */
+  private List<String> additionalParameterTokens() {
+    String[] tokens = StringUtils.split(additionalParameters);
+    return tokens == null ? Collections.emptyList() : Arrays.asList(tokens);
+  }
 
-    ProcessBuilder pbuilder = new ProcessBuilder(commandline.split(" "));
+  private File cropFFmpeg(File mediaFile) throws CropException {
+    List<String> command = new ArrayList<>();
+    command.add(binary);
+    command.add("-i");
+    command.add(mediaFile.getAbsolutePath());
+    command.add("-vf");
+    command.add("cropdetect=" + greyScaleLimit + ":" + round + ":" + reset);
+    command.addAll(additionalParameterTokens());
+    command.add("-f");
+    command.add("null");
+    command.add("-");
+    logger.info("Running {}", command);
+
+    ProcessBuilder pbuilder = new ProcessBuilder(command);
     pbuilder.redirectErrorStream(true);
 
     int cropValue = 0;
@@ -309,19 +322,18 @@ public class CropServiceImpl extends AbstractJobProducer implements CropService 
     logger.info("String for startCropping command: {}", crop);
     String croppedOutputPath = FilenameUtils.removeExtension(mediaFile.getAbsolutePath())
         .concat(RandomStringUtils.secure().nextAlphanumeric(8) + targetExtension);
-    String[] cropCommand = new String[] {
-        binary,
-        "-i", mediaFile.getAbsolutePath(),
-        "-vf", crop,
-        additionalParameters,
-        croppedOutputPath
-    };
-    String cropCommandline = StringUtils.join(cropCommand, " ");
-
-    logger.info("Running {}", cropCommandline);
+    List<String> cropCommand = new ArrayList<>();
+    cropCommand.add(binary);
+    cropCommand.add("-i");
+    cropCommand.add(mediaFile.getAbsolutePath());
+    cropCommand.add("-vf");
+    cropCommand.add(crop.trim());
+    cropCommand.addAll(additionalParameterTokens());
+    cropCommand.add(croppedOutputPath);
+    logger.info("Running {}", cropCommand);
 
     try {
-      Process process = new ProcessBuilder(cropCommandline.split(" "))
+      Process process = new ProcessBuilder(cropCommand)
           .redirectError(ProcessBuilder.Redirect.DISCARD)
           .redirectOutput(ProcessBuilder.Redirect.DISCARD)
           .start();

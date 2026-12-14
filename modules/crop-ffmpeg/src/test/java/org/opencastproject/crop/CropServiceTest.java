@@ -175,6 +175,39 @@ public class CropServiceTest {
     Assertions.assertFalse(result.isSuccess());
   }
 
+  @Test
+  public void testEmptyAdditionalParameters() throws Exception {
+    Track track = createTrack(MEDIA_RESOURCE, MEDIA_DURATION);
+    cropService.setWorkspace(createWorkspace(track));
+    Map<String, Object> properties = new HashMap<>();
+    properties.put(CropServiceImpl.CROP_FFMPEG_PARAM, "");
+    cropService.updated(properties);
+    Job receipt = cropService.crop(track);
+    Assertions.assertNotNull(receipt);
+
+    JobBarrier jobBarrier = new JobBarrier(null, serviceRegistry, 1000, receipt);
+    JobBarrier.Result result = jobBarrier.waitForJobs();
+    Assertions.assertTrue(result.isSuccess());
+  }
+
+  @Test
+  public void testPathWithSpaces() throws Exception {
+    File directory = new File(testFolder, "directory with spaces");
+    Assertions.assertTrue(directory.mkdirs());
+    File mediaFile = new File(directory, "video with spaces.mp4");
+    try (InputStream in = CropServiceTest.class.getResourceAsStream(MEDIA_RESOURCE)) {
+      FileUtils.copyInputStreamToFile(in, mediaFile);
+    }
+    Track track = createTrack(mediaFile.toURI(), MEDIA_DURATION);
+    cropService.setWorkspace(createWorkspace(track));
+    Job receipt = cropService.crop(track);
+    Assertions.assertNotNull(receipt);
+
+    JobBarrier jobBarrier = new JobBarrier(null, serviceRegistry, 1000, receipt);
+    JobBarrier.Result result = jobBarrier.waitForJobs();
+    Assertions.assertTrue(result.isSuccess());
+  }
+
 
 
   /**
@@ -184,7 +217,11 @@ public class CropServiceTest {
    *           if setup fails
    */
   protected Track createTrack(String resourceName, long duration) throws Exception {
-    TrackImpl track = TrackImpl.fromURI(CropServiceTest.class.getResource(resourceName).toURI());
+    return createTrack(CropServiceTest.class.getResource(resourceName).toURI(), duration);
+  }
+
+  protected Track createTrack(URI uri, long duration) throws Exception {
+    TrackImpl track = TrackImpl.fromURI(uri);
     track.setFlavor(MediaPackageElements.PRESENTATION_SOURCE);
     track.setMimeType(MimeTypes.MJPEG);
     track.addStream(new VideoStreamImpl());
