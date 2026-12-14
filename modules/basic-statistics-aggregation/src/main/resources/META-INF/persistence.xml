@@ -10,7 +10,6 @@
     <non-jta-data-source>osgi:service/javax.sql.DataSource/(osgi.jndi.service.name=jdbc/opencast)</non-jta-data-source>
     <class>org.opencastproject.basicstatisticsaggregation.AggregatedEvent</class>
     <class>org.opencastproject.basicstatisticsaggregation.AggregatedTotal</class>
-    <class>org.opencastproject.basicstatisticsaggregation.AggregationCursor</class>
     <class>org.opencastproject.basicstatisticsaggregation.persistence.IntArrayConverter</class>
     <class>org.opencastproject.basicstatisticsaggregation.persistence.LongArrayConverter</class>
     <class>org.opencastproject.basicstatistics.persistence.InstantConverter</class>

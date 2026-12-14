@@ -21,8 +21,11 @@
 
 package org.opencastproject.basicstatisticsaggregation;
 
+import org.opencastproject.basicstatistics.BasicStatisticsService;
 import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatistics.RawEvent;
+import org.opencastproject.basicstatistics.RawEventConsumerProgress;
+import org.opencastproject.basicstatistics.RawEventRef;
 import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseException;
 import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseService;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseException;
@@ -51,6 +54,7 @@ import org.quartz.impl.StdSchedulerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -58,8 +62,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
@@ -69,7 +75,8 @@ import java.util.Set;
  * Must only run on a single node in the cluster. Each tick finds which items have new raw activity since the
  * last tick, then fully re-scans and recomputes each affected item's day from the complete raw event log (raw
  * events are immutable, so this is always safe/idempotent) rather than trying to incrementally track partial
- * state across ticks.
+ * state across ticks. How far it has processed raw events is recorded as a {@link RawEventConsumerProgress}, so
+ * that the retention cleanup keeps the ones it still needs.
  */
 @Component(
     property = {
@@ -86,6 +93,18 @@ public class BasicStatisticsAggregationService {
   /** How far beyond a day's boundary to look for raw events, so a session spanning midnight is seen in full. */
   private static final Duration DAY_BOUNDARY_MARGIN = Duration.ofHours(6);
 
+  /** Name under which aggregation records how far it has processed raw events, see {@link RawEventConsumerProgress}. */
+  static final String RAW_EVENT_CONSUMER = "aggregation";
+
+  /** Covers commit latency and the clocks of different nodes not being exactly in sync. */
+  private static final Duration CLOCK_MARGIN = Duration.ofMinutes(1);
+
+  /** How long after its timestamp a raw event may still show up in the database. */
+  private static final Duration REREAD_WINDOW = BasicStatisticsService.MAX_EVENT_DELAY.plus(CLOCK_MARGIN);
+
+  /** How much of a backlog of raw events is read at once, e.g. after aggregation was not running for a while. */
+  private static final Duration CATCH_UP_SLICE = Duration.ofHours(1);
+
   private static final Logger logger = LoggerFactory.getLogger(BasicStatisticsAggregationService.class);
 
   private Scheduler quartz = null;
@@ -98,9 +117,21 @@ public class BasicStatisticsAggregationService {
 
   private DurationLookup durationLookup;
 
+  private Clock clock = Clock.systemUTC();
+
+  /**
+   * Raw events within {@link #REREAD_WINDOW} that have been processed already: id to timestamp. Only used by
+   * {@link #runTick}, which never runs concurrently. Lost on restart, so the window is processed once more then.
+   */
+  private final Map<Long, Instant> processedIds = new HashMap<>();
+
   /** Test seam: {@link #durationLookup} is otherwise only ever built internally, in {@link #activate}. */
   void setDurationLookupForTesting(DurationLookup durationLookup) {
     this.durationLookup = durationLookup;
+  }
+
+  void setClockForTesting(Clock clock) {
+    this.clock = clock;
   }
 
   @Reference
@@ -221,40 +252,71 @@ public class BasicStatisticsAggregationService {
   }
 
   /**
-   * Run one aggregation tick: find items with new raw activity since the last tick, and fully recompute the
-   * affected days.
+   * Run one aggregation tick: find raw events stored since the last tick, and fully recompute the days they affect.
+   *
+   * New raw events are found by their timestamp. As they can be stored up to {@link #REREAD_WINDOW} after it, that
+   * window is read again on every tick, skipping the raw events among them that have already been processed.
    */
   void runTick() {
+    Instant now = clock.instant();
+    // Everything with a timestamp before this has been stored by now.
+    Instant complete = now.minus(REREAD_WINDOW);
     try {
-      long cursor = aggregationDatabase.getCursor();
-      // The cursor is a raw event id, assigned from a single sequence shared by all item types, so one cursor
-      // position is meaningful across all of them; only the lookup itself needs to be repeated per type.
-      List<RawEvent> newEvents = new ArrayList<>();
-      for (ItemType itemType : ItemType.values()) {
-        newEvents.addAll(rawEventDatabase.getRawEventsSince(itemType, cursor));
+      Instant processedUntil = rawEventDatabase.getProcessedUntil(RAW_EVENT_CONSUMER);
+      if (processedUntil == null) {
+        processedUntil = Instant.EPOCH;
       }
-      if (newEvents.isEmpty()) {
-        return;
+      Instant from = processedUntil;
+      // Skip a stretch without any raw events, e.g. everything before the first one ever stored.
+      Instant oldest = rawEventDatabase.getOldestRawEventTimestamp(from);
+      Instant skipTo = oldest == null || oldest.isAfter(complete) ? complete : oldest;
+      if (skipTo.isAfter(from)) {
+        from = skipTo;
       }
 
-      Set<ItemDay> touched = new HashSet<>();
-      long maxId = cursor;
-      for (RawEvent event : newEvents) {
-        touched.add(new ItemDay(event.getOrganization(), event.getItemType(), event.getItemId(),
-            event.getTimestamp().atZone(ZoneOffset.UTC).toLocalDate()));
-        if (event.getId() > maxId) {
-          maxId = event.getId();
+      while (from.isBefore(now)) {
+        Instant to = min(from.plus(CATCH_UP_SLICE), now);
+        processRawEvents(from, to);
+        Instant done = min(to, complete);
+        // Never moves backwards, e.g. if the clock does.
+        if (done.isAfter(processedUntil)) {
+          processedUntil = done;
+          rawEventDatabase.setProcessedUntil(RAW_EVENT_CONSUMER, processedUntil);
+          Instant notReadAgainBefore = processedUntil;
+          processedIds.values().removeIf(timestamp -> timestamp.isBefore(notReadAgainBefore));
         }
+        from = to;
       }
-
-      for (ItemDay itemDay : touched) {
-        reaggregateDay(itemDay);
-      }
-
-      aggregationDatabase.setCursor(maxId);
     } catch (BasicStatisticsDatabaseException | BasicStatisticsAggregationDatabaseException e) {
       logger.warn("Failed to run basic statistics aggregation tick", e);
     }
+  }
+
+  /** Recomputes the days affected by raw events with a timestamp in the given range that are not processed yet. */
+  private void processRawEvents(Instant from, Instant to)
+          throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException {
+    List<RawEventRef> unprocessed = new ArrayList<>();
+    Set<ItemDay> touched = new HashSet<>();
+    for (RawEventRef event : rawEventDatabase.getRawEventRefs(from, to)) {
+      if (!processedIds.containsKey(event.id())) {
+        unprocessed.add(event);
+        touched.add(new ItemDay(event.organization(), event.itemType(), event.itemId(), toDay(event.timestamp())));
+      }
+    }
+    for (ItemDay itemDay : touched) {
+      reaggregateDay(itemDay);
+    }
+    for (RawEventRef event : unprocessed) {
+      processedIds.put(event.id(), event.timestamp());
+    }
+  }
+
+  private static LocalDate toDay(Instant instant) {
+    return instant.atZone(ZoneOffset.UTC).toLocalDate();
+  }
+
+  private static Instant min(Instant a, Instant b) {
+    return a.isBefore(b) ? a : b;
   }
 
   /** Synchronized: {@link #runTick} and {@link #reaggregate} can otherwise call this for the same item/day at once. */
@@ -289,10 +351,7 @@ public class BasicStatisticsAggregationService {
     aggregationDatabase.updateAggregatedEventAndTotal(updated, deltaViews, deltaWatchtime);
   }
 
-  /**
-   * Used only within a single {@link #runTick()} call to collect the distinct set of item-days that need
-   * re-aggregating.
-   */
+  /** One item on one day, the unit that is recomputed. */
   private record ItemDay(String organization, ItemType itemType, String itemId, LocalDate day) {
   }
 

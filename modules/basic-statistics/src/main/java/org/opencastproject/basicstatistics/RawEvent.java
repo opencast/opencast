@@ -59,10 +59,13 @@ import javax.persistence.Transient;
         query = "SELECT p FROM RawEvent p WHERE p.id = :id and p.organization = :organizationId"
     ),
     @NamedQuery(
-        // id, not timestamp: a raw event's own timestamp can be older than ones already scanned (e.g. a buffered
-        // file-fetch flush, or a late clientPush within its allowed delay), but its id, assigned on insert, never is.
-        name = "RawEvent.findSince",
-        query = "SELECT p FROM RawEvent p WHERE p.itemType = :itemType AND p.id > :sinceId ORDER BY p.id ASC"
+        name = "RawEvent.findRefsBetween",
+        query = "SELECT NEW org.opencastproject.basicstatistics.RawEventRef(p.id, p.organization, p.itemType, "
+            + "p.itemId, p.timestamp) FROM RawEvent p WHERE p.timestamp >= :from AND p.timestamp < :to"
+    ),
+    @NamedQuery(
+        name = "RawEvent.findTimestampsFrom",
+        query = "SELECT p.timestamp FROM RawEvent p WHERE p.timestamp >= :from ORDER BY p.timestamp ASC"
     ),
     @NamedQuery(
         name = "RawEvent.findByItemDay",

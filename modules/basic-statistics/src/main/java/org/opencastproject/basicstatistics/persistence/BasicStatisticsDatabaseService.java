@@ -24,6 +24,7 @@ package org.opencastproject.basicstatistics.persistence;
 import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatistics.RawEvent;
 import org.opencastproject.basicstatistics.RawEventConsumerProgress;
+import org.opencastproject.basicstatistics.RawEventRef;
 import org.opencastproject.util.requests.SortCriterion;
 
 import java.time.Instant;
@@ -46,11 +47,15 @@ public interface BasicStatisticsDatabaseService {
           throws BasicStatisticsDatabaseException;
 
   /**
-   * Get all raw events of the given item type inserted after {@code sinceId} (by {@link RawEvent#getId()}, not
-   * timestamp), in that order. Used to discover which items have new activity that needs (re-)aggregating.
+   * Get the raw events with a timestamp in the given (inclusive/exclusive) range, without their payload. Used to
+   * discover which items have new activity that needs (re-)aggregating.
    */
-  List<RawEvent> getRawEventsSince(ItemType itemType, long sinceId)
-          throws BasicStatisticsDatabaseException;
+  List<RawEventRef> getRawEventRefs(Instant from, Instant to) throws BasicStatisticsDatabaseException;
+
+  /**
+   * @return the oldest timestamp of a raw event at or after {@code from}, or {@code null} if there is none
+   */
+  Instant getOldestRawEventTimestamp(Instant from) throws BasicStatisticsDatabaseException;
 
   /**
    * Get all raw events for one item within the given (inclusive/exclusive) time range, in chronological order.

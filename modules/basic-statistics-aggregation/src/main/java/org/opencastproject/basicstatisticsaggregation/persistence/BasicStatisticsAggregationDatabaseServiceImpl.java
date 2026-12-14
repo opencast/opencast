@@ -24,7 +24,6 @@ package org.opencastproject.basicstatisticsaggregation.persistence;
 import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatisticsaggregation.AggregatedEvent;
 import org.opencastproject.basicstatisticsaggregation.AggregatedTotal;
-import org.opencastproject.basicstatisticsaggregation.AggregationCursor;
 import org.opencastproject.db.DBSession;
 import org.opencastproject.db.DBSessionFactory;
 
@@ -154,36 +153,6 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
       });
     } catch (Exception e) {
       throw new BasicStatisticsAggregationDatabaseException("Could not update aggregated total", e);
-    }
-  }
-
-  @Override
-  public long getCursor() throws BasicStatisticsAggregationDatabaseException {
-    try {
-      return db.exec(em -> {
-        AggregationCursor cursor = em.find(AggregationCursor.class, AggregationCursor.SINGLETON_ID);
-        return cursor != null ? cursor.getScannedUntilId() : 0L;
-      });
-    } catch (Exception e) {
-      throw new BasicStatisticsAggregationDatabaseException("Could not fetch aggregation cursor", e);
-    }
-  }
-
-  @Override
-  public void setCursor(long scannedUntilId) throws BasicStatisticsAggregationDatabaseException {
-    try {
-      db.execTx(em -> {
-        AggregationCursor cursor = em.find(AggregationCursor.class, AggregationCursor.SINGLETON_ID);
-        if (cursor == null) {
-          cursor = new AggregationCursor();
-          cursor.setScannedUntilId(scannedUntilId);
-          em.persist(cursor);
-        } else {
-          cursor.setScannedUntilId(scannedUntilId);
-        }
-      });
-    } catch (Exception e) {
-      throw new BasicStatisticsAggregationDatabaseException("Could not update aggregation cursor", e);
     }
   }
 

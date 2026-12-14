@@ -24,6 +24,7 @@ package org.opencastproject.basicstatistics.persistence;
 import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatistics.RawEvent;
 import org.opencastproject.basicstatistics.RawEventConsumerProgress;
+import org.opencastproject.basicstatistics.RawEventRef;
 import org.opencastproject.basicstatistics.StatisticsVersion;
 import org.opencastproject.db.DBSession;
 import org.opencastproject.db.DBSessionFactory;
@@ -112,19 +113,37 @@ public class BasicStatisticsDatabaseServiceImpl implements BasicStatisticsDataba
 
   /**
    * {@inheritDoc}
-   * @see BasicStatisticsDatabaseServiceImpl#getRawEventsSince(ItemType, long)
+   * @see BasicStatisticsDatabaseServiceImpl#getRawEventRefs(Instant, Instant)
    */
   @Override
-  public List<RawEvent> getRawEventsSince(ItemType itemType, long sinceId) throws BasicStatisticsDatabaseException {
+  public List<RawEventRef> getRawEventRefs(Instant from, Instant to) throws BasicStatisticsDatabaseException {
     try {
       return db.exec(em -> {
-        TypedQuery<RawEvent> query = em.createNamedQuery("RawEvent.findSince", RawEvent.class);
-        query.setParameter("itemType", itemType);
-        query.setParameter("sinceId", sinceId);
+        TypedQuery<RawEventRef> query = em.createNamedQuery("RawEvent.findRefsBetween", RawEventRef.class);
+        query.setParameter("from", from);
+        query.setParameter("to", to);
         return query.getResultList();
       });
     } catch (Exception e) {
-      throw new BasicStatisticsDatabaseException("Error fetching raw events since id " + sinceId, e);
+      throw new BasicStatisticsDatabaseException("Error fetching raw events from " + from + " to " + to, e);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   * @see BasicStatisticsDatabaseServiceImpl#getOldestRawEventTimestamp(Instant)
+   */
+  @Override
+  public Instant getOldestRawEventTimestamp(Instant from) throws BasicStatisticsDatabaseException {
+    try {
+      return db.exec(em -> {
+        TypedQuery<Instant> query = em.createNamedQuery("RawEvent.findTimestampsFrom", Instant.class);
+        query.setParameter("from", from);
+        query.setMaxResults(1);
+        return query.getResultList().stream().findFirst().orElse(null);
+      });
+    } catch (Exception e) {
+      throw new BasicStatisticsDatabaseException("Error fetching the oldest raw event from " + from, e);
     }
   }
 

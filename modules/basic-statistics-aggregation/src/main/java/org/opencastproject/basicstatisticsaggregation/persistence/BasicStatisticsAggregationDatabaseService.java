@@ -70,15 +70,4 @@ public interface BasicStatisticsAggregationDatabaseService {
    */
   void addToTotal(String organization, ItemType itemType, String itemId, long viewsDelta, long watchtimeDelta)
           throws BasicStatisticsAggregationDatabaseException;
-
-  /**
-   * Get the raw event id up to which the raw event log has already been scanned for new activity.
-   * Returns {@code 0} if the job has never run before.
-   */
-  long getCursor() throws BasicStatisticsAggregationDatabaseException;
-
-  /**
-   * Advance the cursor to the given raw event id.
-   */
-  void setCursor(long scannedUntilId) throws BasicStatisticsAggregationDatabaseException;
 }

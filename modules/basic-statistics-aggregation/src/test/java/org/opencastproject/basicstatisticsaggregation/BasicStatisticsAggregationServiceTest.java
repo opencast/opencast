@@ -38,6 +38,7 @@ import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -45,7 +46,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Covers reaggregate function and getters.
+ * Covers reaggregate function, the aggregation tick and getters.
  */
 public class BasicStatisticsAggregationServiceTest {
 
@@ -151,15 +152,11 @@ public class BasicStatisticsAggregationServiceTest {
   }
 
   @Test
-  public void runTickAggregatesNewRawEventsAndAdvancesCursor() throws Exception {
-    Instant play = DAY.atStartOfDay(ZoneOffset.UTC).plusSeconds(10 * 3600).toInstant();
-    rawEventDatabase.createRawEvents(List.of(
-        rawEvent(EventType.VIDEO_PLAY, play, null),
-        rawEvent(EventType.FETCH_FILE, play.plusSeconds(5), null),
-        rawEvent(EventType.VIDEO_WATCHED, play.plusSeconds(15), "{\"from\":0,\"to\":35000}")));
-    assertEquals(0, aggregationDatabase.getCursor());
+  public void runTickAggregatesNewRawEventsAndRecordsProgress() throws Exception {
+    Instant play = at(DAY, 10, 0);
+    rawEventDatabase.createRawEvents(view(1L, play));
 
-    service.runTick();
+    tickAt(at(DAY, 10, 20));
 
     AggregatedEvent event = aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY);
     assertEquals(1, event.getViews()[10]);
@@ -167,20 +164,71 @@ public class BasicStatisticsAggregationServiceTest {
     AggregatedTotal total = aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID);
     assertEquals(1, total.getTotalViews());
     assertEquals(35, total.getTotalWatchtime());
-
-    long maxRawEventId = rawEventDatabase.getRawEventsSince(ItemType.VIDEO, 0).stream()
-        .mapToLong(RawEvent::getId)
-        .max()
-        .orElseThrow();
-    assertEquals(maxRawEventId, aggregationDatabase.getCursor());
+    // raw events may still be stored up to 15 minutes after their timestamp, plus a minute of margin
+    assertEquals(at(DAY, 10, 4), processedUntil());
   }
 
-  /** No new raw activity since the last tick: nothing to do, and the cursor is left exactly where it was. */
+  /** Raw events stored late, with a timestamp before ones already processed, must still be found. */
   @Test
-  public void runTickDoesNothingWhenThereIsNoNewRawActivity() throws Exception {
-    service.runTick();
+  public void runTickFindsRawEventsStoredLate() throws Exception {
+    rawEventDatabase.createRawEvents(view(1L, at(DAY, 10, 15)));
+    tickAt(at(DAY, 10, 20));
 
-    assertEquals(0, aggregationDatabase.getCursor());
+    rawEventDatabase.createRawEvents(view(2L, at(DAY, 10, 8)));
+    tickAt(at(DAY, 10, 22));
+
+    assertEquals(2, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
+  }
+
+  /** E.g. after aggregation was not running for a while, or raw events were stored before it was installed. */
+  @Test
+  public void runTickCatchesUpOnABacklog() throws Exception {
+    rawEventDatabase.createRawEvents(view(1L, at(DAY, 10, 0)));
+    rawEventDatabase.createRawEvents(view(2L, at(DAY.plusDays(3), 10, 0)));
+
+    tickAt(at(DAY.plusDays(5), 0, 0));
+
+    assertEquals(2, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
+    assertEquals(1, aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY.plusDays(3))
+        .getViews()[10]);
+    assertEquals(at(DAY.plusDays(4), 23, 44), processedUntil());
+  }
+
+  @Test
+  public void runTickRecordsProgressWithoutAnyRawEvents() throws Exception {
+    tickAt(at(DAY, 10, 20));
+
+    assertEquals(at(DAY, 10, 4), processedUntil());
+    assertEquals(0, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
+  }
+
+  @Test
+  public void runTickNeverMovesProgressBackwards() throws Exception {
+    tickAt(at(DAY, 10, 20));
+    tickAt(at(DAY, 10, 0));
+
+    assertEquals(at(DAY, 10, 4), processedUntil());
+  }
+
+  private void tickAt(Instant now) {
+    service.setClockForTesting(Clock.fixed(now, ZoneOffset.UTC));
+    service.runTick();
+  }
+
+  private Instant processedUntil() throws Exception {
+    return rawEventDatabase.getProcessedUntil(BasicStatisticsAggregationService.RAW_EVENT_CONSUMER);
+  }
+
+  private static Instant at(LocalDate day, int hour, int minute) {
+    return day.atTime(hour, minute).toInstant(ZoneOffset.UTC);
+  }
+
+  /** Raw events of a session that make up one view, with 35 seconds of watchtime */
+  private static List<RawEvent> view(long session, Instant play) {
+    return List.of(
+        rawEvent(session, EventType.VIDEO_PLAY, play, null),
+        rawEvent(session, EventType.FETCH_FILE, play.plusSeconds(5), null),
+        rawEvent(session, EventType.VIDEO_WATCHED, play.plusSeconds(15), "{\"from\":0,\"to\":35000}"));
   }
 
   private static RawEvent rawEvent(EventType eventType, Instant timestamp, String payload) {

@@ -41,8 +41,7 @@ import javax.persistence.EntityManagerFactory;
 /**
  * Covers:
  * - a day's hourly buckets can be upserted and read back
- * - all-time total accumulates across multiple calls rather than being overwritten by them
- * - the scan cursor round-trips.
+ * - all-time total accumulates across multiple calls rather than being overwritten by them.
  */
 public class BasicStatisticsAggregationDatabaseServiceImplTest {
 
@@ -61,13 +60,6 @@ public class BasicStatisticsAggregationDatabaseServiceImplTest {
     persistence.setEntityManagerFactory(emf);
     persistence.setDBSessionFactory(getDbSessionFactory());
     persistence.activate(null);
-  }
-
-  @Test
-  public void scanCursorRoundTrips() throws Exception {
-    persistence.setCursor(42L);
-
-    assertEquals(42L, persistence.getCursor());
   }
 
   @Test

@@ -31,6 +31,7 @@ import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
 import org.opencastproject.basicstatistics.EventType;
 import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatistics.RawEvent;
+import org.opencastproject.basicstatistics.RawEventRef;
 import org.opencastproject.basicstatistics.StatisticsVersion;
 import org.opencastproject.util.requests.SortCriterion;
 
@@ -179,25 +180,31 @@ public class BasicStatisticsDatabaseServiceTest {
     assertEquals(timestamps, read);
   }
 
-  /**
-   * A buffered/delayed insert (e.g. a merged file-fetch flush, or a late clientPush within its allowed delay) can
-   * have an earlier timestamp than an event already scanned. Since the cursor advances by id, not timestamp, it
-   * must still be found.
-   */
   @Test
-  public void testGetRawEventsSinceFollowsInsertionOrderNotTimestamp() throws Exception {
-    Instant later = Instant.parse("2026-01-15T10:05:00Z");
-    Instant earlier = Instant.parse("2026-01-15T10:00:00Z");
+  public void testGetRawEventRefsSelectsByTimestamp() throws Exception {
+    Instant from = Instant.parse("2026-01-15T10:00:00Z");
+    Instant to = Instant.parse("2026-01-15T11:00:00Z");
+    service.createRawEvents(List.of(event(from.minusMillis(1)), event(from), event(to.minusMillis(1)), event(to)));
 
-    service.createRawEvents(List.of(event(later)));
-    long cursor = service.getRawEventsSince(ItemType.VIDEO, 0).get(0).getId();
+    List<RawEventRef> refs = service.getRawEventRefs(from, to);
 
-    service.createRawEvents(List.of(event(earlier)));
+    assertEquals(List.of(from, to.minusMillis(1)), refs.stream().map(RawEventRef::timestamp).sorted()
+        .collect(Collectors.toList()));
+    RawEventRef ref = refs.get(0);
+    assertEquals("org", ref.organization());
+    assertEquals(ItemType.VIDEO, ref.itemType());
+    assertEquals("item", ref.itemId());
+  }
 
-    List<RawEvent> sinceCursor = service.getRawEventsSince(ItemType.VIDEO, cursor);
+  @Test
+  public void testGetOldestRawEventTimestamp() throws Exception {
+    Instant first = Instant.parse("2026-01-15T10:00:00Z");
+    Instant second = Instant.parse("2026-01-16T10:00:00Z");
+    service.createRawEvents(List.of(event(second), event(first)));
 
-    assertEquals(1, sinceCursor.size());
-    assertEquals(earlier, sinceCursor.get(0).getTimestamp());
+    assertEquals(first, service.getOldestRawEventTimestamp(Instant.EPOCH));
+    assertEquals(second, service.getOldestRawEventTimestamp(first.plusMillis(1)));
+    assertNull(service.getOldestRawEventTimestamp(second.plusMillis(1)));
   }
 
   @Test
