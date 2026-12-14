@@ -53,6 +53,12 @@ public interface BasicStatisticsDatabaseService {
   List<RawEventRef> getRawEventRefs(Instant from, Instant to) throws BasicStatisticsDatabaseException;
 
   /**
+   * Get the raw events of all organizations with a timestamp in the given (inclusive/exclusive) range, in
+   * chronological order.
+   */
+  List<RawEvent> getRawEvents(Instant from, Instant to) throws BasicStatisticsDatabaseException;
+
+  /**
    * @return the oldest timestamp of a raw event at or after {@code from}, or {@code null} if there is none
    */
   Instant getOldestRawEventTimestamp(Instant from) throws BasicStatisticsDatabaseException;
@@ -104,4 +110,9 @@ public interface BasicStatisticsDatabaseService {
    * Record that the given consumer has processed all raw events with a timestamp before {@code processedUntil}.
    */
   void setProcessedUntil(String consumer, Instant processedUntil) throws BasicStatisticsDatabaseException;
+
+  /**
+   * Forget the progress of the given consumer, so that raw events are no longer kept for it.
+   */
+  void deleteConsumerProgress(String consumer) throws BasicStatisticsDatabaseException;
 }

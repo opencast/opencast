@@ -46,10 +46,33 @@ re-aggregation. A limit of 0 means events are kept forever. The default is 7 day
 
     raw.events.retention.days=7
 
-Raw events that have not been aggregated yet are kept regardless of this setting, e.g. while aggregation is not
-running. This is logged as a warning. Aggregation records its progress in the database table
-`oc_basic_statistics_consumer_progress`. If you uninstall aggregation for good, delete its row from that table, or
+Raw events that have not been aggregated or archived yet are kept regardless of this setting, e.g. while aggregation
+is not running. This is logged as a warning. Aggregation and the archive record their progress in the database table
+`oc_basic_statistics_consumer_progress`. If you uninstall aggregation for good, delete their rows from that table, or
 raw events will never be deleted again.
+
+### Raw event archive
+
+Raw events are archived to disk once their day is complete, shortly after midnight (UTC), so that they can be kept for
+much longer than in the database. They take up roughly 15 bytes per raw event, or about 0.6 GB per year at 3,000 views
+per day. The archive is written by the node running aggregation, by default to `basic-statistics-archive` in the
+storage directory. To put it somewhere else, set this in `etc/custom.properties`:
+
+    org.opencastproject.basicstatistics.archive.dir=/srv/opencast/basic-statistics-archive
+
+There is one file per organization and day, `<organization>/<year>/<yyyy-mm-dd>.jsonl.gz`. Each line is one raw event
+as JSON, e.g.:
+
+    {"timestamp":"2026-12-14T10:00:15Z","session":-4632173409841203211,"itemType":"video","itemId":"…","eventType":"video:watched","eventPayload":{"from":0,"to":35000}}
+
+The archive is configured in `etc/org.opencastproject.basicstatisticsaggregation.RawEventArchiver.cfg`. It is on by
+default and keeps archived raw events forever. Like the database, it contains no IP addresses or user agents, and
+sessions cannot be linked across days. To have archived days deleted after a while, set e.g.:
+
+    retention.days=730
+
+If the archive is turned off, raw events are deleted from the database after their retention even if they were never
+archived. Turning it back on later does not archive what was deleted in the meantime.
 
 Requirements
 ------------

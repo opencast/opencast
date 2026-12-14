@@ -197,6 +197,19 @@ public class BasicStatisticsDatabaseServiceTest {
   }
 
   @Test
+  public void testGetRawEventsBetweenCoversAllOrganizations() throws Exception {
+    Instant from = Instant.parse("2026-01-15T10:00:00Z");
+    Instant to = Instant.parse("2026-01-15T11:00:00Z");
+    service.createRawEvents(List.of(
+        event("org", to.minusMillis(1), 1L, ItemType.VIDEO, EventType.VIDEO_PLAY, null),
+        event("other", from, 1L, ItemType.VIDEO, EventType.VIDEO_PLAY, null),
+        event("org", to, 1L, ItemType.VIDEO, EventType.VIDEO_PLAY, null)));
+
+    assertEquals(List.of("other", "org"), service.getRawEvents(from, to).stream().map(RawEvent::getOrganization)
+        .collect(Collectors.toList()));
+  }
+
+  @Test
   public void testGetOldestRawEventTimestamp() throws Exception {
     Instant first = Instant.parse("2026-01-15T10:00:00Z");
     Instant second = Instant.parse("2026-01-16T10:00:00Z");
@@ -276,6 +289,16 @@ public class BasicStatisticsDatabaseServiceTest {
     // and nothing changes if the same version is started again
     service.ensureVersionRecorded();
     assertEquals(List.of("1:v1", "2:v2", "3:v1"), versions());
+  }
+
+  @Test
+  public void testConsumerProgressCanBeDeleted() throws Exception {
+    service.setProcessedUntil("archive", Instant.parse("2026-06-01T00:00:00Z"));
+
+    service.deleteConsumerProgress("archive");
+    service.deleteConsumerProgress("never-recorded");
+
+    assertNull(service.getProcessedUntil("archive"));
   }
 
   @Test

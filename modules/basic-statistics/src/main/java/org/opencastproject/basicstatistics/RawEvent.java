@@ -64,6 +64,10 @@ import javax.persistence.Transient;
             + "p.itemId, p.timestamp) FROM RawEvent p WHERE p.timestamp >= :from AND p.timestamp < :to"
     ),
     @NamedQuery(
+        name = "RawEvent.findBetween",
+        query = "SELECT p FROM RawEvent p WHERE p.timestamp >= :from AND p.timestamp < :to ORDER BY p.timestamp ASC"
+    ),
+    @NamedQuery(
         name = "RawEvent.findTimestampsFrom",
         query = "SELECT p.timestamp FROM RawEvent p WHERE p.timestamp >= :from ORDER BY p.timestamp ASC"
     ),

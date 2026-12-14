@@ -131,6 +131,24 @@ public class BasicStatisticsDatabaseServiceImpl implements BasicStatisticsDataba
 
   /**
    * {@inheritDoc}
+   * @see BasicStatisticsDatabaseServiceImpl#getRawEvents(Instant, Instant)
+   */
+  @Override
+  public List<RawEvent> getRawEvents(Instant from, Instant to) throws BasicStatisticsDatabaseException {
+    try {
+      return db.exec(em -> {
+        TypedQuery<RawEvent> query = em.createNamedQuery("RawEvent.findBetween", RawEvent.class);
+        query.setParameter("from", from);
+        query.setParameter("to", to);
+        return query.getResultList();
+      });
+    } catch (Exception e) {
+      throw new BasicStatisticsDatabaseException("Error fetching raw events from " + from + " to " + to, e);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
    * @see BasicStatisticsDatabaseServiceImpl#getOldestRawEventTimestamp(Instant)
    */
   @Override
@@ -312,6 +330,24 @@ public class BasicStatisticsDatabaseServiceImpl implements BasicStatisticsDataba
       });
     } catch (Exception e) {
       throw new BasicStatisticsDatabaseException("Could not record the progress of raw event consumer " + consumer, e);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   * @see BasicStatisticsDatabaseServiceImpl#deleteConsumerProgress(String)
+   */
+  @Override
+  public void deleteConsumerProgress(String consumer) throws BasicStatisticsDatabaseException {
+    try {
+      db.execTx(em -> {
+        RawEventConsumerProgress progress = em.find(RawEventConsumerProgress.class, consumer);
+        if (progress != null) {
+          em.remove(progress);
+        }
+      });
+    } catch (Exception e) {
+      throw new BasicStatisticsDatabaseException("Could not delete the progress of raw event consumer " + consumer, e);
     }
   }
 }

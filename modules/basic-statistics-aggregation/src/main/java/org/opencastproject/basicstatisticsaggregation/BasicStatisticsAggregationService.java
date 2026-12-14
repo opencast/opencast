@@ -100,7 +100,7 @@ public class BasicStatisticsAggregationService {
   private static final Duration CLOCK_MARGIN = Duration.ofMinutes(1);
 
   /** How long after its timestamp a raw event may still show up in the database. */
-  private static final Duration REREAD_WINDOW = BasicStatisticsService.MAX_EVENT_DELAY.plus(CLOCK_MARGIN);
+  static final Duration MAX_STORAGE_DELAY = BasicStatisticsService.MAX_EVENT_DELAY.plus(CLOCK_MARGIN);
 
   /** How much of a backlog of raw events is read at once, e.g. after aggregation was not running for a while. */
   private static final Duration CATCH_UP_SLICE = Duration.ofHours(1);
@@ -120,7 +120,7 @@ public class BasicStatisticsAggregationService {
   private Clock clock = Clock.systemUTC();
 
   /**
-   * Raw events within {@link #REREAD_WINDOW} that have been processed already: id to timestamp. Only used by
+   * Raw events within {@link #MAX_STORAGE_DELAY} that have been processed already: id to timestamp. Only used by
    * {@link #runTick}, which never runs concurrently. Lost on restart, so the window is processed once more then.
    */
   private final Map<Long, Instant> processedIds = new HashMap<>();
@@ -254,13 +254,13 @@ public class BasicStatisticsAggregationService {
   /**
    * Run one aggregation tick: find raw events stored since the last tick, and fully recompute the days they affect.
    *
-   * New raw events are found by their timestamp. As they can be stored up to {@link #REREAD_WINDOW} after it, that
+   * New raw events are found by their timestamp. As they can be stored up to {@link #MAX_STORAGE_DELAY} after it, that
    * window is read again on every tick, skipping the raw events among them that have already been processed.
    */
   void runTick() {
     Instant now = clock.instant();
     // Everything with a timestamp before this has been stored by now.
-    Instant complete = now.minus(REREAD_WINDOW);
+    Instant complete = now.minus(MAX_STORAGE_DELAY);
     try {
       Instant processedUntil = rawEventDatabase.getProcessedUntil(RAW_EVENT_CONSUMER);
       if (processedUntil == null) {
