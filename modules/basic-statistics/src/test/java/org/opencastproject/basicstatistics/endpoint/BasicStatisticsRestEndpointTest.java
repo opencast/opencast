@@ -70,10 +70,6 @@ public class BasicStatisticsRestEndpointTest {
   }
 
   private BasicStatisticsRestEndpoint endpoint(String requestBody) {
-    return endpoint(requestBody, 90);
-  }
-
-  private BasicStatisticsRestEndpoint endpoint(String requestBody, long retentionDays) {
     BasicStatisticsService service = new BasicStatisticsService() {
       @Override
       public void create(List<RawEvent> events) {
@@ -85,11 +81,6 @@ public class BasicStatisticsRestEndpointTest {
         hashedIps.add(ip);
         hashedUserAgents.add(userAgent);
         return SESSION;
-      }
-
-      @Override
-      public long getRawEventRetentionDays() {
-        return retentionDays;
       }
     };
     BasicStatisticsRestEndpoint endpoint = new BasicStatisticsRestEndpoint() {
@@ -163,10 +154,6 @@ public class BasicStatisticsRestEndpointTest {
 
   private Response trustedPush(JsonObject... events) {
     return endpoint(body(events)).trustedPush(request(null, null, null));
-  }
-
-  private Response trustedPush(long retentionDays, JsonObject... events) {
-    return endpoint(body(events), retentionDays).trustedPush(request(null, null, null));
   }
 
   private Response rawClientPush(String requestBody) {
@@ -406,41 +393,30 @@ public class BasicStatisticsRestEndpointTest {
   @Test
   public void testTrustedPushAcceptsWhatClientsAreNotAllowedToSend() throws Exception {
     JsonObject fetch = withPayload(trustedEvent(), "fetch-file", "{\"elem\": \"video.mp4\", \"from\": 0}");
-    JsonObject old = trustedEvent();
-    old.addProperty("timestamp", Instant.now().minus(Duration.ofHours(5)).toString());
 
-    JsonObject response = responseBody(trustedPush(fetch, old));
+    JsonObject response = responseBody(trustedPush(fetch));
 
-    assertEquals(2, response.get("accepted").getAsInt());
+    assertEquals(1, response.get("accepted").getAsInt());
     assertEquals(EventType.FETCH_FILE, stored.get(0).getEventType());
     assertEquals("{\"elem\":\"video.mp4\",\"from\":0}", stored.get(0).getEventPayload());
     // the address and user agent are those of the user, as reported by the trusted server
-    assertEquals(List.of(InetAddress.getByName("9.8.7.6"), InetAddress.getByName("9.8.7.6")), hashedIps);
-    assertEquals(List.of("trusted-ua", "trusted-ua"), hashedUserAgents);
+    assertEquals(List.of(InetAddress.getByName("9.8.7.6")), hashedIps);
+    assertEquals(List.of("trusted-ua"), hashedUserAgents);
   }
 
+  /** Trusted servers may buffer events for a while, but not for longer than MAX_EVENT_DELAY, just like clients */
   @Test
-  public void testTrustedPushRejectsEventsOlderThanRetention() {
-    JsonObject fresh = trustedEvent();
-    fresh.addProperty("timestamp", Instant.now().minus(Duration.ofDays(1)).toString());
+  public void testTrustedPushRejectsEventsOlderThanMaxEventDelay() {
+    JsonObject buffered = trustedEvent();
+    buffered.addProperty("timestamp", Instant.now().minus(Duration.ofMinutes(5)).toString());
     JsonObject stale = trustedEvent();
-    stale.addProperty("timestamp", Instant.now().minus(Duration.ofDays(3)).toString());
+    stale.addProperty("timestamp", Instant.now().minus(Duration.ofMinutes(30)).toString());
 
-    JsonObject response = responseBody(trustedPush(2, fresh, stale));
+    JsonObject response = responseBody(trustedPush(buffered, stale));
 
     assertEquals(1, response.get("accepted").getAsInt());
     assertEquals(1, stored.size());
     assertRejected(rejected(response), 1, "too old");
-  }
-
-  @Test
-  public void testTrustedPushAcceptsAnyAgeWhenRetentionDisabled() {
-    JsonObject veryOld = trustedEvent();
-    veryOld.addProperty("timestamp", Instant.now().minus(Duration.ofDays(400)).toString());
-
-    JsonObject response = responseBody(trustedPush(0, veryOld));
-
-    assertEquals(1, response.get("accepted").getAsInt());
   }
 
   @Test

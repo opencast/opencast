@@ -109,8 +109,6 @@ public class BasicStatisticsRestEndpoint {
   /** The logger */
   private static final Logger logger = LoggerFactory.getLogger(BasicStatisticsRestEndpoint.class);
 
-  /** (duration): specifies how far in the past raw events are allowed to be when added by a non-trusted source. */
-  private static final Duration MAX_CLIENT_PUSH_DELAY = Duration.ofMinutes(15);
   /** duration): specifies the maximum allowed/expected clock skew between different devices
    * (user client, file server, Opencast). */
   private static final Duration ALLOWED_CLOCK_SKEW = Duration.ofSeconds(30);
@@ -295,10 +293,6 @@ public class BasicStatisticsRestEndpoint {
               "EventType '" + EventType.FETCH_FILE.getApiName() + "' is disallowed on clientPush"));
           continue;
         }
-        if (event.getTimestamp().isBefore(now.minus(MAX_CLIENT_PUSH_DELAY))) {
-          rejected.add(new RejectedEvent(index, "Timestamp is too old."));
-          continue;
-        }
 
         // Calculate/Add session hash
         long sessionHash = basicStatisticsService.generateSessionHash(dailySecret, dto.getItemId(), ip, userAgent);
@@ -417,13 +411,6 @@ public class BasicStatisticsRestEndpoint {
           rejected.add((new RejectedEvent(index, "ua (user agent) field must be set on trusted push")));
           continue;
         }
-        // Nothing older than retention could ever be aggregated before it gets deleted. 0 means retention is
-        // disabled, i.e. events are kept forever, so there is no bound to check.
-        long retentionDays = basicStatisticsService.getRawEventRetentionDays();
-        if (retentionDays > 0 && event.getTimestamp().isBefore(now.minus(Duration.ofDays(retentionDays)))) {
-          rejected.add(new RejectedEvent(index, "Timestamp is too old."));
-          continue;
-        }
 
         // Calculate/Add session hash
         long sessionHash = basicStatisticsService.generateSessionHash(
@@ -519,6 +506,9 @@ public class BasicStatisticsRestEndpoint {
     }
     if (event.getTimestamp().isAfter(now.plus(ALLOWED_CLOCK_SKEW))) {
       return new RejectedEvent(index, "Timestamp is too far in the future.");
+    }
+    if (event.getTimestamp().isBefore(now.minus(BasicStatisticsService.MAX_EVENT_DELAY))) {
+      return new RejectedEvent(index, "Timestamp is too old.");
     }
 
     return null;

@@ -28,6 +28,7 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.RemovalCause;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -42,8 +43,10 @@ import java.util.concurrent.TimeUnit;
  * segment) from reporting one fetch per segment: segments of the same rendition are consecutive, non-overlapping
  * byte ranges of one underlying file, so a run of them collapses into one report.
  *
- * A run is reported to the {@link FlushListener} once a gap appears in it (e.g. from a seek) or it has gone idle
- * for {@code idleSeconds}.
+ * A run is reported to the {@link FlushListener} once a gap appears in it (e.g. from a seek), it has gone idle
+ * for {@code idleSeconds}, or a fetch arrives more than {@code maxRunSeconds} after the first one of the run. The
+ * latter keeps a continuous playback from being held back indefinitely: the run would otherwise only be reported
+ * once the playback ends, long after the timestamp of its first fetch.
  *
  * {@link #record} and the periodic idle check both run on the single {@code executor} passed to the constructor.
  * That is not for data-structure safety (the underlying cache is itself safe for concurrent access) but to
@@ -74,12 +77,14 @@ public class FetchRangeMerger {
 
   private final Executor executor;
   private final FlushListener listener;
+  private final Duration maxRun;
   private final Cache<Key, Range> pending;
   private final ScheduledExecutorService sweeper;
 
-  public FetchRangeMerger(Executor executor, FlushListener listener, long idleSeconds) {
+  public FetchRangeMerger(Executor executor, FlushListener listener, long idleSeconds, long maxRunSeconds) {
     this.executor = executor;
     this.listener = listener;
+    this.maxRun = Duration.ofSeconds(maxRunSeconds);
     this.pending = CacheBuilder.newBuilder()
         .maximumSize(MAX_PENDING)
         .expireAfterWrite(idleSeconds, TimeUnit.SECONDS)
@@ -111,12 +116,13 @@ public class FetchRangeMerger {
   public void record(Key key, Instant timestamp, long from, Long to, Organization organization, User user) {
     Range incoming = new Range(timestamp, from, to, organization, user);
     pending.asMap().merge(key, incoming, (held, newRange) -> {
-      if (connects(held.from, held.to, newRange.from, newRange.to)) {
+      boolean tooLong = Duration.between(held.timestamp, newRange.timestamp).compareTo(maxRun) > 0;
+      if (!tooLong && connects(held.from, held.to, newRange.from, newRange.to)) {
         held.from = Math.min(held.from, newRange.from);
         held.to = (held.to == null || newRange.to == null) ? null : Math.max(held.to, newRange.to);
         return held;
       }
-      // A real gap, e.g. from a seek: the run that was held so far is done.
+      // A real gap, e.g. from a seek, or a run that has lasted long enough: the run that was held so far is done.
       flush(key, held);
       return newRange;
     });

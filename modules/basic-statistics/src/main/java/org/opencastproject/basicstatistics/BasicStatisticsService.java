@@ -50,6 +50,7 @@ import java.io.ByteArrayOutputStream;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -84,6 +85,13 @@ public class BasicStatisticsService implements FileFetchListener {
   /** Config key for an administrator-set override of the data-completeness threshold date (an ISO date). */
   private static final String COMPLETENESS_THRESHOLD_DATE_KEY = "completeness.threshold.date";
 
+  /**
+   * How long after its timestamp a raw event may still be stored. Pushed events older than this are rejected, and
+   * file fetches recorded here are stored within it. Consumers of raw events, like aggregation, rely on this to find
+   * new events by their timestamp.
+   */
+  public static final Duration MAX_EVENT_DELAY = Duration.ofMinutes(15);
+
   /** Config key for how many days of raw events to keep. 0 disables retention, keeping events forever. */
   private static final String RAW_EVENT_RETENTION_DAYS_KEY = "raw.events.retention.days";
 
@@ -101,10 +109,7 @@ public class BasicStatisticsService implements FileFetchListener {
   /** Limits what clients can send to the client push endpoint. Until it is configured, the defaults are used. */
   private volatile ClientPushRateLimiter clientPushRateLimiter = createClientPushRateLimiter(Map.of());
 
-  /**
-   * How many days of raw events to keep. Also used by the REST endpoint's {@code trustedPush} to bound how old a
-   * trusted push may be, since nothing older than retention could ever be aggregated before deletion.
-   */
+  /** How many days of raw events to keep. */
   private volatile long rawEventRetentionDays = parseLimit(Map.of(), RAW_EVENT_RETENTION_DAYS_KEY, 90);
 
   /** Persistent storage */
@@ -134,6 +139,13 @@ public class BasicStatisticsService implements FileFetchListener {
    * second magic number.
    */
   private static final long FETCH_MERGE_IDLE_SECONDS = 30;
+
+  /**
+   * How long a run of connecting fetches may last before it is persisted, even if it keeps going. A run is stored
+   * with the timestamp of its first fetch, so this, plus the idle time, must stay well below
+   * {@link #MAX_EVENT_DELAY}.
+   */
+  private static final long FETCH_MERGE_MAX_SECONDS = 10 * 60;
 
   /**
    * Combines fetches of the same file element, by the same session, into a single raw event as long as their byte
@@ -189,7 +201,8 @@ public class BasicStatisticsService implements FileFetchListener {
           }
         });
 
-    fetchRangeMerger = new FetchRangeMerger(fileFetchExecutor, this::flushMergedFetch, FETCH_MERGE_IDLE_SECONDS);
+    fetchRangeMerger = new FetchRangeMerger(fileFetchExecutor, this::flushMergedFetch, FETCH_MERGE_IDLE_SECONDS,
+        FETCH_MERGE_MAX_SECONDS);
 
     retentionSweeper = Executors.newSingleThreadScheduledExecutor(runnable -> {
       Thread thread = new Thread(runnable, "basic-statistics-retention-sweep");
@@ -226,10 +239,6 @@ public class BasicStatisticsService implements FileFetchListener {
 
   public ClientPushRateLimiter getClientPushRateLimiter() {
     return clientPushRateLimiter;
-  }
-
-  public long getRawEventRetentionDays() {
-    return rawEventRetentionDays;
   }
 
   /** Deletes raw events older than {@link #rawEventRetentionDays}, if retention is enabled. Runs periodically. */

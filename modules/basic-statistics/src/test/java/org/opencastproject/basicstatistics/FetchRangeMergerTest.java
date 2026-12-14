@@ -46,7 +46,7 @@ public class FetchRangeMergerTest {
   private static FetchRangeMerger newMerger(List<Flushed> flushed) {
     return new FetchRangeMerger(Runnable::run,
         (key, timestamp, from, to, organization, user) -> flushed.add(new Flushed(key, timestamp, from, to)),
-        30);
+        30, 600);
   }
 
   /**
@@ -124,5 +124,28 @@ public class FetchRangeMergerTest {
     assertEquals(1, flushed.size());
     assertEquals(0L, flushed.get(0).from());
     assertNull(flushed.get(0).to());
+  }
+
+  /**
+   * A continuous playback keeps its run going for as long as it lasts. As a run is stored with the timestamp of its
+   * first fetch, it is split once it gets too long, so that it is not stored long after that timestamp.
+   */
+  @Test
+  public void testLongRunIsSplit() {
+    List<Flushed> flushed = new ArrayList<>();
+    FetchRangeMerger merger = newMerger(flushed);
+    Instant first = Instant.parse("2026-10-20T10:00:00Z");
+    Instant withinRun = Instant.parse("2026-10-20T10:10:00Z");
+    Instant afterRun = Instant.parse("2026-10-20T10:10:01Z");
+
+    merger.record(KEY, first, 0, 99L, null, null);
+    merger.record(KEY, withinRun, 100, 199L, null, null);
+    // connects to the previous range, but comes more than 10 minutes after the first fetch of the run
+    merger.record(KEY, afterRun, 200, 299L, null, null);
+    // the run is reported as soon as it is split, not only once the playback ends
+    assertEquals(List.of(new Flushed(KEY, first, 0, 199L)), flushed);
+    merger.stop();
+
+    assertEquals(List.of(new Flushed(KEY, first, 0, 199L), new Flushed(KEY, afterRun, 200, 299L)), flushed);
   }
 }

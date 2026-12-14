@@ -10,6 +10,10 @@ To that end external applications can send *raw events* to Opencast.
 
 Opencast offers two endpoints for adding events, `/basic-statistics/clientPush` and `/basic-statistics/trustedPush`.
 
+Both reject events with a timestamp more than 15 minutes in the past (`MAX_EVENT_DELAY`) or more than 30 seconds in the
+future. Events must therefore be sent within 15 minutes. Opencast relies on this: aggregation finds new events by their
+timestamp, and does not see events that are stored later than that.
+
 `POST /basic-statistics/clientPush`
 ----------------------------
 
@@ -98,9 +102,6 @@ Apart from authentication and API path, there are the following differences:
     - `ua`: user agent string
 - During input verification:
     - All event types are allowed (including `fetch-file`)
-    - The `timestamp` may be far in the past (i.e. `MAX_CLIENT_PUSH_DELAY` is not used), but not older than the
-      configured raw event retention (see the admin documentation), since it could then never be aggregated
-      before being deleted
 
 **Example**
 
@@ -166,7 +167,7 @@ Events with a missing or invalid payload are rejected.
 Sending video events to the backend should be buffered.
 [`sendBeacon`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon) should be used to send all remaining buffered events when the user closes the page.
 Note however, that `sendBeacon` is not fully reliable, so the buffer duration should be kept reasonably short, to avoid losing too many reports.
-Events must not be buffered for longer than `MAX_CLIENT_PUSH_DELAY`.
+Events must not be buffered for longer than `MAX_EVENT_DELAY`.
 
 None of the statistic requests should influence the main functionality, i.e. even if requests are super slow, or fail, main functionality must remain.
 
@@ -184,5 +185,7 @@ This matters most for adaptive streaming, which fetches one file in many small b
 Opencast's own static file server does this merging automatically before reporting fetch-file events to itself; a
 trusted server reporting its own deliveries via `trustedPush` (e.g. octoka) has to do this merging itself, since
 `trustedPush` does not merge on its behalf.
+A merged run still has to be reported within `MAX_EVENT_DELAY` of its first request, so long runs, e.g. of a continuous
+playback, have to be split. Opencast's own file server reports a run after at most 10 minutes.
 Ideally, file servers should report byte ranges of data actually sent to the client instead of the request `Range` parameters.
 For example, clients just sending requests and immediately closing the connection wouldn't count, or at least only for one packet worth of bytes.
