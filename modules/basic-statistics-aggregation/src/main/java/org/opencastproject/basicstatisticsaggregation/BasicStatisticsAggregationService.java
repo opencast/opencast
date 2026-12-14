@@ -139,6 +139,8 @@ public class BasicStatisticsAggregationService {
       // across the whole JVM; naming this one keeps its start()/shutdown() from affecting unrelated schedulers.
       Properties quartzProperties = new Properties();
       quartzProperties.setProperty("org.quartz.scheduler.instanceName", "BasicStatisticsAggregationScheduler");
+      // Explicit properties replace Quartz's defaults, which include the thread pool size.
+      quartzProperties.setProperty("org.quartz.threadPool.threadCount", "1");
       quartz = new StdSchedulerFactory(quartzProperties).getScheduler();
       quartz.start();
 
