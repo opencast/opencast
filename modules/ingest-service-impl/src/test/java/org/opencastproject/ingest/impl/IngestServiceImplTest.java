@@ -83,7 +83,6 @@ import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
@@ -330,8 +329,8 @@ public class IngestServiceImplTest {
         protected CloseableHttpClient getAuthedHttpClient(DnsResolver dnsResolver) {
           CloseableHttpClient client = EasyMock.createMock(CloseableHttpClient.class);
           try {
-            EasyMock.expect(client.execute((HttpGet) EasyMock.anyObject()))
-                .andReturn(CloseableHttpResponse.adapt(httpResponse)).anyTimes();
+            EasyMock.expect(client.executeOpen(EasyMock.isNull(), EasyMock.anyObject(HttpGet.class), EasyMock.isNull()))
+                .andReturn(httpResponse).anyTimes();
             client.close();
             EasyMock.expectLastCall().once();
           } catch (Exception e) { }
@@ -1030,8 +1029,9 @@ public class IngestServiceImplTest {
     //There's one case (accessing the filesystem) where we *don't* expect the mocks to be used
     if (shouldTouchMocks) {
       if (shouldSendAuth) {
-        EasyMock.expect(customClient.execute(EasyMock.anyObject()))
-            .andReturn(CloseableHttpResponse.adapt(httpResponse)).once();
+        EasyMock.expect(
+            customClient.executeOpen(EasyMock.isNull(), EasyMock.anyObject(HttpGet.class), EasyMock.isNull()))
+            .andReturn(httpResponse).once();
         customClient.close();
         EasyMock.expectLastCall().once();
       } else {

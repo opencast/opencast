@@ -2018,7 +2018,7 @@ public class IngestServiceImpl extends AbstractJobProducer implements IngestServ
             String authHeader = "Basic " + new String(encodedAuth);
             get.setHeader(HttpHeaders.AUTHORIZATION, authHeader);
           }
-          response = externalHttpClient.execute(get);
+          response = externalHttpClient.executeOpen(null, get, null);
         } else {
           // The URL has been supplied by a user, so the request must not authenticate as Opencast. Otherwise, a URL
           // pointing at one of Opencast's own hosts would be requested with the permissions of the system account.
