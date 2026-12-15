@@ -142,8 +142,8 @@ public class BasicStatisticsAggregationRestEndpoint {
   @Produces(MediaType.APPLICATION_JSON)
   @RestQuery(
       name = "getDailyStats",
-      description = "Get the hourly view/watchtime buckets for an item over a range of days. Only days with at "
-          + "least one recorded view are included.",
+      description = "Get the hourly view/watchtime buckets for an item over a range of days. Only days with views "
+          + "or watchtime are included.",
       returnDescription = "A JSON array of per-day objects, each with 24 hourly view counts and 24 hourly "
           + "watchtime values (in seconds).",
       pathParameters = {

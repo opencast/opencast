@@ -40,7 +40,8 @@ import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 
 /**
- * A single day's worth of hourly view/watchtime buckets for one item. Only days with at least one view are stored.
+ * A single day's worth of hourly view/watchtime buckets for one item. Only days with views or watchtime are stored:
+ * a view watched past midnight adds watchtime to the next day, which may have no views of its own.
  *
  * {@link #day} and the hour buckets in {@link #views}/{@link #watchtime} are all in UTC (see
  * {@code ViewCorrelator.relativeHour}). A caller that wants stats for a non-UTC calendar day will generally need to

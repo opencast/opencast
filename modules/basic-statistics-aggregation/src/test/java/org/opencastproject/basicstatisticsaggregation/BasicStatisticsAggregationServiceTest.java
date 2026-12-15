@@ -118,6 +118,27 @@ public class BasicStatisticsAggregationServiceTest {
     assertEquals(0, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
   }
 
+  /** The next day has no views of its own, only the watchtime of the view across midnight. */
+  @Test
+  public void reaggregateKeepsWatchtimeAfterMidnight() throws Exception {
+    Instant play = DAY.atStartOfDay(ZoneOffset.UTC).plusSeconds(24 * 3600 - 30).toInstant();
+    rawEventDatabase.createRawEvents(List.of(
+        rawEvent(EventType.VIDEO_PLAY, play, null),
+        rawEvent(EventType.FETCH_FILE, play.plusSeconds(5), null),
+        rawEvent(EventType.VIDEO_WATCHED, play.plusSeconds(50), "{\"from\":0,\"to\":35000}")));
+
+    service.reaggregate(ItemType.VIDEO, ITEM_ID, DAY, DAY.plusDays(1));
+
+    assertEquals(1, aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY).getViews()[23]);
+    AggregatedEvent nextDay = aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID,
+        DAY.plusDays(1));
+    assertEquals(0, Arrays.stream(nextDay.getViews()).sum());
+    assertEquals(35, nextDay.getWatchtime()[0]);
+    AggregatedTotal total = aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID);
+    assertEquals(1, total.getTotalViews());
+    assertEquals(35, total.getTotalWatchtime());
+  }
+
   /** Re-running reaggregate after more activity was recorded must add the difference, not just overwrite it. */
   @Test
   public void reaggregateAppliesDeltaWhenCalledAgainWithMoreActivity() throws Exception {

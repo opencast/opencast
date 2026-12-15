@@ -215,7 +215,7 @@ public class BasicStatisticsAggregationService {
 
   /**
    * Get the hourly view/watchtime buckets for an item over the given (inclusive) day range, scoped to the current
-   * request's organization. Only days with at least one recorded view are included.
+   * request's organization. Only days with views or watchtime are included.
    */
   public List<AggregatedEvent> getAggregatedEvents(ItemType itemType, String itemId, LocalDate from, LocalDate to)
           throws BasicStatisticsAggregationDatabaseException {
@@ -353,8 +353,9 @@ public class BasicStatisticsAggregationService {
 
     AggregatedEvent existing = aggregationDatabase.getAggregatedEvent(itemDay.organization(), itemDay.itemType(),
         itemDay.itemId(), itemDay.day());
-    if (existing == null && Arrays.stream(recomputed.getViews()).sum() == 0) {
-      // Only days with at least one view are stored; nothing to create, and nothing to change on the total.
+    if (existing == null && Arrays.stream(recomputed.getViews()).sum() == 0
+        && Arrays.stream(recomputed.getWatchtime()).sum() == 0) {
+      // Only days with views or watchtime are stored; nothing to create, and nothing to change on the total.
       return;
     }
     long previousViews = existing != null ? Arrays.stream(existing.getViews()).sum() : 0;
