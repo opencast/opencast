@@ -1,0 +1,6 @@
+The `subtitle-timeshift` workflow operation has been removed. It was added to shift captions by the length of a bumper
+video added by a series theme. The new `apply-theme` operation now shifts captions and chapters itself, so the default
+workflows no longer use `subtitle-timeshift`. Workflows still using it fail with an error. See the upgrade guide for
+details.
+
+There are no database schema or search index changes.

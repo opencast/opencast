@@ -37,6 +37,8 @@ them fail with an error. If you use your own workflows, update them:
   `chapters/shifted`.
 - The files of the theme are no longer added to the media package as `branding/*` elements, and are therefore no
   longer archived with the event.
+- The `subtitle-timeshift` operation has been removed. `apply-theme` shifts captions and chapters itself, so remove
+  `subtitle-timeshift` from your workflows when switching to `apply-theme`.
 
 ## Configuration Changes
 
