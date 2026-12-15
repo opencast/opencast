@@ -22,6 +22,7 @@
 package org.opencastproject.basicstatisticsaggregation.endpoint;
 
 import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
+import static javax.servlet.http.HttpServletResponse.SC_CONFLICT;
 import static javax.servlet.http.HttpServletResponse.SC_FORBIDDEN;
 import static javax.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
 import static javax.servlet.http.HttpServletResponse.SC_OK;
@@ -32,6 +33,7 @@ import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseEx
 import org.opencastproject.basicstatisticsaggregation.AggregatedEvent;
 import org.opencastproject.basicstatisticsaggregation.AggregatedTotal;
 import org.opencastproject.basicstatisticsaggregation.BasicStatisticsAggregationService;
+import org.opencastproject.basicstatisticsaggregation.BasicStatisticsAggregationService.ReaggregationRunningException;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseException;
 import org.opencastproject.security.api.SecurityConstants;
 import org.opencastproject.security.api.SecurityService;
@@ -234,6 +236,7 @@ public class BasicStatisticsAggregationRestEndpoint {
               responseCode = SC_BAD_REQUEST),
           @RestResponse(description = "The current user is not an organization or system administrator.",
               responseCode = SC_FORBIDDEN),
+          @RestResponse(description = "Another re-aggregation is running.", responseCode = SC_CONFLICT),
           @RestResponse(description = "Re-aggregation failed.", responseCode = SC_INTERNAL_SERVER_ERROR),
       })
   public Response reaggregate(@PathParam("itemType") String itemTypeParam, @QueryParam("itemId") String itemId,
@@ -267,6 +270,8 @@ public class BasicStatisticsAggregationRestEndpoint {
       int itemDaysReaggregated = basicStatisticsAggregationService.reaggregate(itemType, itemId, from, to);
       return Response.ok(GSON.toJson(new ReaggregationResultDto(itemDaysReaggregated)), MediaType.APPLICATION_JSON)
           .build();
+    } catch (ReaggregationRunningException e) {
+      return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
     } catch (BasicStatisticsDatabaseException | BasicStatisticsAggregationDatabaseException | IOException e) {
       logger.warn("Could not re-aggregate itemId={}", itemId, e);
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();

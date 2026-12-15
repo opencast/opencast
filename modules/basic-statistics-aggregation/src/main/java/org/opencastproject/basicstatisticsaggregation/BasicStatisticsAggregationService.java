@@ -66,9 +66,11 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Continuously (re-)aggregates raw basic-statistics events into hourly view/watchtime buckets.
@@ -127,6 +129,9 @@ public class BasicStatisticsAggregationService {
    * {@link #runTick}, which never runs concurrently. Lost on restart, so the window is processed once more then.
    */
   private final Map<Long, Instant> processedIds = new HashMap<>();
+
+  /** Only one re-aggregation runs at a time, as it can hold many raw events in memory. */
+  private final AtomicBoolean reaggregating = new AtomicBoolean();
 
   /** Test seam: {@link #durationLookup} is otherwise only ever built internally, in {@link #activate}. */
   void setDurationLookupForTesting(DurationLookup durationLookup) {
@@ -239,8 +244,26 @@ public class BasicStatisticsAggregationService {
    * reset their views.
    *
    * @return the number of days recomputed
+   * @throws ReaggregationRunningException if another re-aggregation is running
    */
   public int reaggregate(ItemType itemType, String itemId, LocalDate from, LocalDate to)
+          throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException, IOException,
+          ReaggregationRunningException {
+    if (!reaggregating.compareAndSet(false, true)) {
+      throw new ReaggregationRunningException();
+    }
+    try {
+      long start = System.nanoTime();
+      int recomputed = reaggregateItem(itemType, itemId, from, to);
+      logger.info("Re-aggregated {} days of {} {} in {} s", recomputed, itemType.getApiName(), itemId,
+          String.format(Locale.ROOT, "%.1f", (System.nanoTime() - start) / 1e9));
+      return recomputed;
+    } finally {
+      reaggregating.set(false);
+    }
+  }
+
+  private int reaggregateItem(ItemType itemType, String itemId, LocalDate from, LocalDate to)
           throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException, IOException {
     String organization = securityService.getOrganization().getId();
     ArchivedRawEventSource source = new ArchivedRawEventSource(rawEventArchiver.getArchive(), organization, itemType,
@@ -398,6 +421,15 @@ public class BasicStatisticsAggregationService {
     long deltaWatchtime = Arrays.stream(recomputed.getWatchtime()).sum() - previousWatchtime;
     // Both in one transaction, so a crash between them can never leave the total out of sync with the buckets.
     aggregationDatabase.updateAggregatedEventAndTotal(updated, deltaViews, deltaWatchtime);
+  }
+
+  /** Thrown if a re-aggregation is requested while another one is running. */
+  public static class ReaggregationRunningException extends Exception {
+    private static final long serialVersionUID = 1L;
+
+    ReaggregationRunningException() {
+      super("Another re-aggregation is running");
+    }
   }
 
   /** One item on one day, the unit that is recomputed. */

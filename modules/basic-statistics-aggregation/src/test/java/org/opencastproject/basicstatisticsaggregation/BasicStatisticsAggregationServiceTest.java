@@ -23,6 +23,8 @@ package org.opencastproject.basicstatisticsaggregation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.opencastproject.db.DBTestEnv.getDbSessionFactory;
 import static org.opencastproject.db.DBTestEnv.newEntityManagerFactory;
 
@@ -30,6 +32,7 @@ import org.opencastproject.basicstatistics.EventType;
 import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatistics.RawEvent;
 import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseServiceImpl;
+import org.opencastproject.basicstatisticsaggregation.BasicStatisticsAggregationService.ReaggregationRunningException;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseServiceImpl;
 import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.SecurityService;
@@ -39,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -46,6 +50,12 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.NavigableSet;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -231,6 +241,45 @@ public class BasicStatisticsAggregationServiceTest {
     assertEquals(3, aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY.minusDays(1))
         .getViews()[10]);
     assertEquals(4, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
+  }
+
+  @Test
+  public void reaggregateRunsOnlyOnceAtATime() throws Exception {
+    CountDownLatch reading = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    RawEventArchiver archiver = new RawEventArchiver();
+    archiver.setArchiveForTesting(new RawEventArchive(archive.getRoot()) {
+      @Override
+      NavigableSet<LocalDate> days(String organization) throws IOException {
+        // Only the first re-aggregation is held up
+        if (reading.getCount() > 0) {
+          reading.countDown();
+          try {
+            release.await(10, TimeUnit.SECONDS);
+          } catch (InterruptedException e) {
+            throw new IOException(e);
+          }
+        }
+        return super.days(organization);
+      }
+    });
+    service.setRawEventArchiver(archiver);
+    archive(view(1L, at(DAY, 10, 0)));
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try {
+      Future<Integer> first = executor.submit(() -> service.reaggregate(ItemType.VIDEO, ITEM_ID, null, null));
+      assertTrue(reading.await(10, TimeUnit.SECONDS));
+
+      assertThrows(ReaggregationRunningException.class,
+          () -> service.reaggregate(ItemType.VIDEO, ITEM_ID, null, null));
+
+      release.countDown();
+      assertEquals(1, first.get(10, TimeUnit.SECONDS));
+      assertEquals(1, service.reaggregate(ItemType.VIDEO, ITEM_ID, null, null));
+    } finally {
+      release.countDown();
+      executor.shutdownNow();
+    }
   }
 
   /** Archives the given raw events */
