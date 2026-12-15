@@ -235,10 +235,15 @@ class RawEventArchive {
     return days;
   }
 
-  /** Deletes the archived days before the given one, of all organizations. */
-  void deleteDaysBefore(LocalDate day) throws IOException {
+  /**
+   * Deletes the archived days before the given one, of all organizations.
+   *
+   * @return the number of files deleted
+   */
+  int deleteDaysBefore(LocalDate day) throws IOException {
+    int deleted = 0;
     if (!Files.isDirectory(root)) {
-      return;
+      return deleted;
     }
     try (DirectoryStream<Path> organizations = Files.newDirectoryStream(root, Files::isDirectory)) {
       for (Path organization : organizations) {
@@ -249,6 +254,7 @@ class RawEventArchive {
                 LocalDate fileDay = parseDay(file);
                 if (fileDay != null && fileDay.isBefore(day)) {
                   Files.delete(file);
+                  deleted++;
                 }
               }
             }
@@ -256,6 +262,7 @@ class RawEventArchive {
         }
       }
     }
+    return deleted;
   }
 
   /** Writes a directory's entries to disk, i.e. a file moved into it. */

@@ -161,12 +161,16 @@ public class RawEventArchiver {
       if (retentionDays > 0) {
         LocalDate before = LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusDays(retentionDays);
         if (!before.equals(deletedBefore)) {
-          archive.deleteDaysBefore(before);
+          int deleted = archive.deleteDaysBefore(before);
+          if (deleted > 0) {
+            logger.info("Deleted {} basic statistics archive files from before {}", deleted, before);
+          }
           deletedBefore = before;
         }
       }
     } catch (BasicStatisticsDatabaseException | IOException | RuntimeException e) {
-      logger.warn("Failed to archive basic statistics raw events", e);
+      logger.warn("Failed to archive basic statistics raw events, trying again in an hour. Until then, they are kept "
+          + "in the database.", e);
     }
   }
 
@@ -212,7 +216,7 @@ public class RawEventArchiver {
       }
       writer.commit();
     }
-    logger.debug("Archived {} raw events of {}", count, day);
+    logger.info("Archived {} basic statistics raw events of {}", count, day);
   }
 
   private static LocalDate toDay(Instant instant) {

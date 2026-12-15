@@ -40,9 +40,8 @@ Everybody can send statistics to Opencast, as they come from the browsers of the
     ratelimit.minute.bytes=524288
     ratelimit.hour.bytes=8388608
 
-Raw events are only kept for a limited time, after which they are deleted, so the underlying database table does
-not grow forever. Once an event is deleted, the day it belongs to can only be covered by manual re-aggregation if it
-is archived (see below). A limit of 0 means events are kept forever. The default is 7 days:
+Raw events are only kept in the database for a limited time, after which they are deleted, so the underlying table
+does not grow forever. A limit of 0 means events are kept forever. The default is 7 days:
 
     raw.events.retention.days=7
 
@@ -54,13 +53,12 @@ raw events will never be deleted again.
 ### Raw event archive
 
 Raw events are archived to disk once their day is complete, shortly after midnight (UTC), so that they can be kept for
-much longer than in the database. They take up roughly 15 bytes per raw event, or about 0.6 GB per year at 3,000
-views per day. Manual re-aggregation reads the days the archive holds from the archive, and all other days from the
-database. As each archived day has to be read in full, re-aggregating an item over a long time takes a while, roughly
-15 seconds per year archived at 3,000 views per day, more on slow storage.
+much longer than in the database, e.g. for re-aggregation (see below). They take up roughly 15 bytes per raw event, or
+about 0.6 GB per year at 3,000 views per day. Once raw events are deleted from the database, the archive holds the
+only copy of them, so include it in your backups.
 
-The archive is written by the node running aggregation, by default to `basic-statistics-archive` in the storage
-directory. To put it somewhere else, set this in `etc/custom.properties`:
+The archive is written by the admin node, by default to `basic-statistics-archive` in the storage directory. To put it
+somewhere else, set this in `etc/custom.properties`:
 
     org.opencastproject.basicstatistics.archive.dir=/srv/opencast/basic-statistics-archive
 
@@ -79,7 +77,20 @@ This should be much longer than the retention of raw events in the database, as 
 
 If the archive is turned off, raw events are deleted from the database after their retention even if they were never
 archived. Turning it back on later does not archive what was deleted in the meantime. Days archived before are kept
-for their retention, and still used by manual re-aggregation.
+for their retention, and still used by re-aggregation.
+
+### Re-aggregation
+
+View counts and watch time are calculated from raw events continuously. To calculate them again for one item, e.g.
+after a fix to how views are counted, an administrator can re-aggregate it:
+
+    POST /basic-statistics-aggregation/video/reaggregate?itemId=<id>&from=2026-01-01&to=2026-01-31
+
+Without `from` and `to`, all days are re-aggregated. Raw events are read from the archive for the days it holds, and
+from the database for all others. Days for which neither has raw events keep their numbers. Re-aggregating a long
+time takes a while, roughly 15 seconds per year archived at 3,000 views per day. This can be longer than the timeout
+of a reverse proxy. The re-aggregation continues anyway, and is logged once it is done. Only one re-aggregation runs
+at a time.
 
 Requirements
 ------------
