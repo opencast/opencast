@@ -217,6 +217,21 @@ public class RawEventArchiverTest {
   }
 
   @Test
+  public void deletesArchivedDaysPastRetentionOnceADay() throws Exception {
+    registerArchive();
+    archiver.modified(Map.of("retention.days", "30"));
+    runAt(at(DAY, 10, 0));
+    rawEventDatabase.createRawEvents(List.of(event("org", at(DAY.minusDays(31), 10, 0))));
+    rawEventDatabase.setProcessedUntil(RawEventArchiver.RAW_EVENT_CONSUMER, startOf(DAY.minusDays(31)));
+
+    runAt(at(DAY, 11, 0));
+    assertEquals(List.of(DAY.minusDays(31) + ".jsonl.gz"), archivedFiles("org"));
+
+    runAt(at(DAY.plusDays(1), 10, 0));
+    assertEquals(List.of(), archivedFiles("org"));
+  }
+
+  @Test
   public void deletesArchivedDaysPastRetentionWhileTurnedOff() throws Exception {
     registerArchive();
     rawEventDatabase.createRawEvents(List.of(event("org", at(DAY.minusDays(31), 10, 0))));

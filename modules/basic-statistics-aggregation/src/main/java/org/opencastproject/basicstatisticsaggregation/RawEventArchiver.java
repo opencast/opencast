@@ -91,6 +91,9 @@ public class RawEventArchiver {
 
   private ScheduledExecutorService executor;
 
+  /** The day before which archived days were deleted last, so that this is only done once a day. */
+  private LocalDate deletedBefore;
+
   @Reference
   public void setBasicStatisticsDatabaseService(BasicStatisticsDatabaseService rawEventDatabase) {
     this.rawEventDatabase = rawEventDatabase;
@@ -156,7 +159,11 @@ public class RawEventArchiver {
         rawEventDatabase.deleteConsumerProgress(RAW_EVENT_CONSUMER);
       }
       if (retentionDays > 0) {
-        archive.deleteDaysBefore(LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusDays(retentionDays));
+        LocalDate before = LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusDays(retentionDays);
+        if (!before.equals(deletedBefore)) {
+          archive.deleteDaysBefore(before);
+          deletedBefore = before;
+        }
       }
     } catch (BasicStatisticsDatabaseException | IOException | RuntimeException e) {
       logger.warn("Failed to archive basic statistics raw events", e);
