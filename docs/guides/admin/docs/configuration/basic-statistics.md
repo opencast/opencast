@@ -54,8 +54,9 @@ raw events will never be deleted again.
 ### Raw event archive
 
 Raw events are archived to disk once their day is complete, shortly after midnight (UTC), so that they can be kept for
-much longer than in the database. Manual re-aggregation reads the days already archived from the archive. They take up roughly 15 bytes per raw event, or about 0.6 GB per year at 3,000 views
-per day. The archive is written by the node running aggregation, by default to `basic-statistics-archive` in the
+much longer than in the database. Manual re-aggregation reads the days it holds from the archive, and all other days
+from the database. They take up roughly 15 bytes per raw event, or about 0.6 GB per year at 3,000 views per day. The
+archive is written by the node running aggregation, by default to `basic-statistics-archive` in the
 storage directory. To put it somewhere else, set this in `etc/custom.properties`:
 
     org.opencastproject.basicstatistics.archive.dir=/srv/opencast/basic-statistics-archive
@@ -70,6 +71,8 @@ default and keeps archived raw events forever. Like the database, it contains no
 sessions cannot be linked across days. To have archived days deleted after a while, set e.g.:
 
     retention.days=730
+
+This should be much longer than the retention of raw events in the database, as the archive is useless otherwise.
 
 If the archive is turned off, raw events are deleted from the database after their retention even if they were never
 archived. Turning it back on later does not archive what was deleted in the meantime.

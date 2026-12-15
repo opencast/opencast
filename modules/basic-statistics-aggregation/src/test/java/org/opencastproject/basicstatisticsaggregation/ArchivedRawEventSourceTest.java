@@ -110,6 +110,26 @@ public class ArchivedRawEventSourceTest {
     assertEquals(List.of("00:00 archived", "01:00 archived"), describe(events));
   }
 
+  /** E.g. when the archive keeps raw events for a shorter time than the database */
+  @Test
+  public void readsDaysTheArchiveHasDeletedFromTheDatabase() throws Exception {
+    archive.deleteDaysBefore(DAY.plusDays(1));
+
+    List<RawEvent> events = source(at(DAY.plusDays(2), 0)).get(at(DAY, 22), at(DAY.plusDays(1), 2));
+
+    assertEquals(List.of("22:00 stored", "23:00 stored", "00:00 archived", "01:00 archived"), describe(events));
+    assertEquals(List.of(at(DAY, 22) + "/" + at(DAY.plusDays(1), 0)), storedReads);
+  }
+
+  @Test
+  public void readsOnlyTheDatabaseIfTheArchiveIsEmpty() throws Exception {
+    archive.deleteDaysBefore(DAY.plusDays(3));
+
+    List<RawEvent> events = source(at(DAY.plusDays(2), 0)).get(at(DAY, 22), at(DAY.plusDays(1), 2));
+
+    assertEquals(List.of("22:00 stored", "23:00 stored", "00:00 stored", "01:00 stored"), describe(events));
+  }
+
   private static List<String> describe(List<RawEvent> events) {
     return events.stream()
         .map(event -> event.getTimestamp().toString().substring(11, 16) + " "

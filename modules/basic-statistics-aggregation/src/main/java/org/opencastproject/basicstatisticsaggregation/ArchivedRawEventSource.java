@@ -35,8 +35,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The raw events of one item, read from the archive for the days archived already, and from the database for the
- * later ones. Each day is read from exactly one of them, as archived days can still be in the database, too.
+ * The raw events of one item, read from the archive for the days it holds, and from the database for the others: the
+ * later days not archived yet, and the earlier ones the archive has deleted already but the database may still hold.
+ * Each day is read from exactly one of them, as archived days can still be in the database, too.
  *
  * Archived days are only read once: recomputing a day also reads its neighbors, so consecutive days are read more
  * than once.
@@ -67,22 +68,29 @@ class ArchivedRawEventSource implements RawEventSource {
 
   @Override
   public List<RawEvent> get(Instant from, Instant to) throws BasicStatisticsDatabaseException, IOException {
-    // Archived before this, stored from this on
-    Instant split = from.isAfter(archivedUntil) ? from : to.isBefore(archivedUntil) ? to : archivedUntil;
-    List<RawEvent> events = new ArrayList<>();
     LocalDate firstDay = firstArchivedDay();
-    if (split.isAfter(from) && firstDay != null) {
-      LocalDate day = toDay(from).isBefore(firstDay) ? firstDay : toDay(from);
-      for (; startOf(day).isBefore(split); day = day.plusDays(1)) {
-        for (RawEvent event : archivedDay(day)) {
-          if (!event.getTimestamp().isBefore(from) && event.getTimestamp().isBefore(split)) {
-            events.add(event);
-          }
+    if (firstDay == null) {
+      return stored.get(from, to);
+    }
+    // The archive holds [archiveStart, archiveEnd) of the requested range
+    Instant archiveStart = latest(from, startOf(firstDay));
+    Instant archiveEnd = earliest(to, archivedUntil);
+    if (!archiveStart.isBefore(archiveEnd)) {
+      return stored.get(from, to);
+    }
+    List<RawEvent> events = new ArrayList<>();
+    if (from.isBefore(archiveStart)) {
+      events.addAll(stored.get(from, archiveStart));
+    }
+    for (LocalDate day = toDay(archiveStart); startOf(day).isBefore(archiveEnd); day = day.plusDays(1)) {
+      for (RawEvent event : archivedDay(day)) {
+        if (!event.getTimestamp().isBefore(archiveStart) && event.getTimestamp().isBefore(archiveEnd)) {
+          events.add(event);
         }
       }
     }
-    if (to.isAfter(split)) {
-      events.addAll(stored.get(split, to));
+    if (archiveEnd.isBefore(to)) {
+      events.addAll(stored.get(archiveEnd, to));
     }
     return events;
   }
@@ -102,6 +110,14 @@ class ArchivedRawEventSource implements RawEventSource {
       firstArchivedDayKnown = true;
     }
     return firstArchivedDay;
+  }
+
+  private static Instant latest(Instant a, Instant b) {
+    return a.isAfter(b) ? a : b;
+  }
+
+  private static Instant earliest(Instant a, Instant b) {
+    return a.isBefore(b) ? a : b;
   }
 
   private static LocalDate toDay(Instant instant) {
