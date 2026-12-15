@@ -174,23 +174,63 @@ class RawEventArchive {
 
   /** Reads the raw events archived for the given organization and day, or none if nothing is archived for it. */
   List<RawEvent> readDay(String organization, LocalDate day) throws IOException {
+    return readDay(organization, day, null, null);
+  }
+
+  /**
+   * Reads the raw events of one item archived for the given organization and day, or none if nothing is archived for
+   * it. With {@code itemType} and {@code itemId} being {@code null}, reads the raw events of all items.
+   */
+  List<RawEvent> readDay(String organization, LocalDate day, ItemType itemType, String itemId)
+          throws IOException {
     Path file = dayFile(organization, day);
     List<RawEvent> events = new ArrayList<>();
     if (!Files.exists(file)) {
       return events;
     }
+    // Cheaper than parsing every line, as a day holds the raw events of all items
+    String itemIdJson = itemId == null ? null : "\"itemId\":" + gson.toJson(itemId);
     try (BufferedReader reader = new BufferedReader(new InputStreamReader(
         new GZIPInputStream(Files.newInputStream(file)), StandardCharsets.UTF_8))) {
       String line;
       for (int number = 1; (line = reader.readLine()) != null; number++) {
+        if (itemIdJson != null && !line.contains(itemIdJson)) {
+          continue;
+        }
+        RawEvent event;
         try {
-          events.add(fromJson(organization, line));
+          event = fromJson(organization, line);
         } catch (RuntimeException e) {
           throw new IOException("Cannot read raw event in line " + number + " of " + file, e);
+        }
+        if (itemId == null || (event.getItemType() == itemType && event.getItemId().equals(itemId))) {
+          events.add(event);
         }
       }
     }
     return events;
+  }
+
+  /** The first day archived for the given organization, or {@code null} if nothing is archived for it. */
+  LocalDate firstDay(String organization) throws IOException {
+    Path directory = dayFile(organization, LocalDate.EPOCH).getParent().getParent();
+    if (!Files.isDirectory(directory)) {
+      return null;
+    }
+    LocalDate first = null;
+    try (DirectoryStream<Path> years = Files.newDirectoryStream(directory, Files::isDirectory)) {
+      for (Path year : years) {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(year, "*" + SUFFIX)) {
+          for (Path file : files) {
+            LocalDate day = parseDay(file);
+            if (day != null && (first == null || day.isBefore(first))) {
+              first = day;
+            }
+          }
+        }
+      }
+    }
+    return first;
   }
 
   /** Deletes the archived days before the given one, of all organizations. */

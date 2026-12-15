@@ -96,6 +96,10 @@ public class RawEventArchiver {
     this.rawEventDatabase = rawEventDatabase;
   }
 
+  RawEventArchive getArchive() {
+    return archive;
+  }
+
   void setArchiveForTesting(RawEventArchive archive) {
     this.archive = archive;
   }

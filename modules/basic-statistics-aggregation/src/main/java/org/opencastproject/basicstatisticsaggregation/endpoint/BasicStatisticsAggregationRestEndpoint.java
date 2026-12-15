@@ -49,6 +49,7 @@ import org.osgi.service.jaxrs.whiteboard.propertytypes.JaxrsResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -266,7 +267,7 @@ public class BasicStatisticsAggregationRestEndpoint {
       int itemDaysReaggregated = basicStatisticsAggregationService.reaggregate(itemType, itemId, from, to);
       return Response.ok(GSON.toJson(new ReaggregationResultDto(itemDaysReaggregated)), MediaType.APPLICATION_JSON)
           .build();
-    } catch (BasicStatisticsDatabaseException | BasicStatisticsAggregationDatabaseException e) {
+    } catch (BasicStatisticsDatabaseException | BasicStatisticsAggregationDatabaseException | IOException e) {
       logger.warn("Could not re-aggregate itemId={}", itemId, e);
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
     }

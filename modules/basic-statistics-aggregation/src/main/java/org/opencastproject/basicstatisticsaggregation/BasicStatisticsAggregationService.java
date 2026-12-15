@@ -54,6 +54,7 @@ import org.quartz.impl.StdSchedulerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -115,6 +116,8 @@ public class BasicStatisticsAggregationService {
   private OrganizationDirectoryService organizationDirectoryService;
   private SecurityService securityService;
 
+  private RawEventArchiver rawEventArchiver;
+
   private DurationLookup durationLookup;
 
   private Clock clock = Clock.systemUTC();
@@ -137,6 +140,11 @@ public class BasicStatisticsAggregationService {
   @Reference
   public void setBasicStatisticsDatabaseService(BasicStatisticsDatabaseService rawEventDatabase) {
     this.rawEventDatabase = rawEventDatabase;
+  }
+
+  @Reference
+  public void setRawEventArchiver(RawEventArchiver rawEventArchiver) {
+    this.rawEventArchiver = rawEventArchiver;
   }
 
   @Reference
@@ -225,18 +233,23 @@ public class BasicStatisticsAggregationService {
 
   /**
    * Re-aggregate one item over the given day range (or, if {@code from}/{@code to} are null, all recorded
-   * history), scoped to the current request's organization.
+   * history), scoped to the current request's organization. Days already archived are read from the archive.
    *
    * @return the number of days recomputed
    */
   public int reaggregate(ItemType itemType, String itemId, LocalDate from, LocalDate to)
-          throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException {
+          throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException, IOException {
     String organization = securityService.getOrganization().getId();
     Instant rangeStart = from != null ? from.atStartOfDay(ZoneOffset.UTC).toInstant() : Instant.EPOCH;
     Instant rangeEnd = to != null ? to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant() : Instant.now();
 
-    List<RawEvent> events = rawEventDatabase.getRawEvents(organization, itemType, itemId, rangeStart,
-        rangeEnd);
+    RawEventSource source = storedRawEvents(organization, itemType, itemId);
+    Instant archivedUntil = rawEventDatabase.getProcessedUntil(RawEventArchiver.RAW_EVENT_CONSUMER);
+    if (archivedUntil != null) {
+      source = new ArchivedRawEventSource(rawEventArchiver.getArchive(), organization, itemType, itemId,
+          archivedUntil, source);
+    }
+    List<RawEvent> events = source.get(rangeStart, rangeEnd);
 
     Set<ItemDay> touched = new HashSet<>();
     for (RawEvent event : events) {
@@ -245,7 +258,7 @@ public class BasicStatisticsAggregationService {
     }
 
     for (ItemDay day : touched) {
-      reaggregateDay(day);
+      reaggregateDay(day, source);
     }
 
     return touched.size();
@@ -287,14 +300,14 @@ public class BasicStatisticsAggregationService {
         }
         from = to;
       }
-    } catch (BasicStatisticsDatabaseException | BasicStatisticsAggregationDatabaseException e) {
+    } catch (BasicStatisticsDatabaseException | BasicStatisticsAggregationDatabaseException | IOException e) {
       logger.warn("Failed to run basic statistics aggregation tick", e);
     }
   }
 
   /** Recomputes the days affected by raw events with a timestamp in the given range that are not processed yet. */
   private void processRawEvents(Instant from, Instant to, Instant now)
-          throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException {
+          throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException, IOException {
     List<RawEventRef> unprocessed = new ArrayList<>();
     Set<ItemDay> touched = new HashSet<>();
     for (RawEventRef event : rawEventDatabase.getRawEventRefs(from, to)) {
@@ -304,7 +317,7 @@ public class BasicStatisticsAggregationService {
       }
     }
     for (ItemDay itemDay : touched) {
-      reaggregateDay(itemDay);
+      reaggregateDay(itemDay, storedRawEvents(itemDay.organization(), itemDay.itemType(), itemDay.itemId()));
     }
     for (RawEventRef event : unprocessed) {
       processedIds.put(event.id(), event.timestamp());
@@ -340,14 +353,18 @@ public class BasicStatisticsAggregationService {
     return a.isBefore(b) ? a : b;
   }
 
+  /** The raw events of one item in the database. */
+  private RawEventSource storedRawEvents(String organization, ItemType itemType, String itemId) {
+    return (from, to) -> rawEventDatabase.getRawEvents(organization, itemType, itemId, from, to);
+  }
+
   /** Synchronized: {@link #runTick} and {@link #reaggregate} can otherwise call this for the same item/day at once. */
-  private synchronized void reaggregateDay(ItemDay itemDay)
-          throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException {
+  private synchronized void reaggregateDay(ItemDay itemDay, RawEventSource source)
+          throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException, IOException {
     Instant dayStart = itemDay.day().atStartOfDay(ZoneOffset.UTC).toInstant();
     Instant dayEnd = dayStart.plusSeconds(24 * 60 * 60);
 
-    List<RawEvent> marginEvents = rawEventDatabase.getRawEvents(itemDay.organization(), itemDay.itemType(),
-        itemDay.itemId(), dayStart.minus(DAY_BOUNDARY_MARGIN), dayEnd.plus(DAY_BOUNDARY_MARGIN));
+    List<RawEvent> marginEvents = source.get(dayStart.minus(DAY_BOUNDARY_MARGIN), dayEnd.plus(DAY_BOUNDARY_MARGIN));
     HourlyBuckets recomputed = ViewCorrelator.correlate(marginEvents, dayStart, itemDay.organization(),
         itemDay.itemId(), durationLookup);
 

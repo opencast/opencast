@@ -267,6 +267,24 @@ public class RawEventArchiverTest {
     assertTrue(e.getMessage().contains("line 1 of " + file), e.getMessage());
   }
 
+  /** Reading one item relies on its ID being escaped the same way when writing as when looking for it. */
+  @Test
+  public void readsItemsWithCharactersEscapedInJson() throws Exception {
+    List<String> itemIds = List.of("quote\"backslash\\", "<html>&'=", "<html>&'", "umlaut-\u00e4-\u2603");
+    try (RawEventArchive.DayWriter writer = archive.writeDay(DAY)) {
+      for (String itemId : itemIds) {
+        writer.write(new RawEvent("org", at(DAY, 10, 0), 1L, ItemType.VIDEO, itemId, EventType.VIDEO_PLAY, null));
+      }
+      writer.commit();
+    }
+
+    for (String itemId : itemIds) {
+      List<RawEvent> read = archive.readDay("org", DAY, ItemType.VIDEO, itemId);
+      assertEquals(1, read.size(), itemId);
+      assertEquals(itemId, read.get(0).getItemId());
+    }
+  }
+
   /** Otherwise, one such organization would keep all of them from being archived. */
   @Test
   public void archivesOrganizationsWhoseIdsAreNoPlainDirectoryNames() throws Exception {

@@ -41,8 +41,8 @@ Everybody can send statistics to Opencast, as they come from the browsers of the
     ratelimit.hour.bytes=8388608
 
 Raw events are only kept for a limited time, after which they are deleted, so the underlying database table does
-not grow forever. Once an event is deleted, the day it belongs to can no longer be covered by manual
-re-aggregation. A limit of 0 means events are kept forever. The default is 7 days:
+not grow forever. Once an event is deleted, the day it belongs to can only be covered by manual re-aggregation if it
+is archived (see below). A limit of 0 means events are kept forever. The default is 7 days:
 
     raw.events.retention.days=7
 
@@ -54,7 +54,7 @@ raw events will never be deleted again.
 ### Raw event archive
 
 Raw events are archived to disk once their day is complete, shortly after midnight (UTC), so that they can be kept for
-much longer than in the database. They take up roughly 15 bytes per raw event, or about 0.6 GB per year at 3,000 views
+much longer than in the database. Manual re-aggregation reads the days already archived from the archive. They take up roughly 15 bytes per raw event, or about 0.6 GB per year at 3,000 views
 per day. The archive is written by the node running aggregation, by default to `basic-statistics-archive` in the
 storage directory. To put it somewhere else, set this in `etc/custom.properties`:
 

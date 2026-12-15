@@ -5,10 +5,10 @@ Opencast ships with its own mechanism for gathering and reporting basic statisti
 To that end external applications can send *raw events* to Opencast.
 
 - Raw events: low level user actions, with timestamp, pseudonomized for current day, fully anonymized for past days.
-  Only kept in the database for a limited time (see the admin documentation), after which manual re-aggregation of a
-  day is no longer possible, since raw events are the only source it recomputes from.
-  Once a day is complete, its raw events are also archived to disk (`RawEventArchive`), one gzipped JSON lines file
-  per organization and day, so that they can be kept for much longer.
+  Only kept in the database for a limited time (see the admin documentation). Once a day is complete, its raw events
+  are also archived to disk (`RawEventArchive`), one gzipped JSON lines file per organization and day, so that they
+  can be kept for much longer. Manual re-aggregation reads archived days from there. A day neither in the database nor
+  in the archive can no longer be re-aggregated, since raw events are the only source it recomputes from.
 
 Opencast offers two endpoints for adding events, `/basic-statistics/clientPush` and `/basic-statistics/trustedPush`.
 

@@ -37,13 +37,16 @@ import org.opencastproject.security.api.SecurityService;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Covers reaggregate function, the aggregation tick and getters.
@@ -57,9 +60,10 @@ public class BasicStatisticsAggregationServiceTest {
   private BasicStatisticsDatabaseServiceImpl rawEventDatabase;
   private BasicStatisticsAggregationDatabaseServiceImpl aggregationDatabase;
   private BasicStatisticsAggregationService service;
+  private RawEventArchive archive;
 
   @BeforeEach
-  public void setUp() {
+  public void setUp(@TempDir Path archiveDirectory) {
     SecurityService securityService = EasyMock.createNiceMock(SecurityService.class);
     EasyMock.expect(securityService.getOrganization()).andReturn(new DefaultOrganization()).anyTimes();
     EasyMock.replay(securityService);
@@ -81,6 +85,11 @@ public class BasicStatisticsAggregationServiceTest {
     service.setBasicStatisticsAggregationDatabaseService(aggregationDatabase);
     service.setSecurityService(securityService);
     service.setDurationLookupForTesting(new DurationLookup(null, null, null));
+
+    archive = new RawEventArchive(archiveDirectory);
+    RawEventArchiver archiver = new RawEventArchiver();
+    archiver.setArchiveForTesting(archive);
+    service.setRawEventArchiver(archiver);
   }
 
   @Test
@@ -170,6 +179,60 @@ public class BasicStatisticsAggregationServiceTest {
     AggregatedTotal total = aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID);
     assertEquals(2, total.getTotalViews());
     assertEquals(70, total.getTotalWatchtime());
+  }
+
+  /** Days no longer in the database can be re-aggregated from the archive. */
+  @Test
+  public void reaggregateReadsArchivedDays() throws Exception {
+    archive(view(1L, at(DAY, 10, 0)), startOf(DAY.plusDays(1)));
+
+    assertEquals(1, service.reaggregate(ItemType.VIDEO, ITEM_ID, DAY, DAY));
+
+    assertEquals(1, aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY).getViews()[10]);
+  }
+
+  @Test
+  public void reaggregateFindsArchivedDaysWithoutARange() throws Exception {
+    archive(view(1L, at(DAY, 10, 0)), startOf(DAY.plusDays(1)));
+
+    assertEquals(1, service.reaggregate(ItemType.VIDEO, ITEM_ID, null, null));
+
+    assertEquals(1, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
+  }
+
+  /** A view across midnight, with the day before it archived, and the day after it only in the database. */
+  @Test
+  public void reaggregateCombinesArchiveAndDatabaseAcrossMidnight() throws Exception {
+    Instant play = at(DAY, 23, 59).plusSeconds(30);
+    archive(List.of(
+        rawEvent(EventType.VIDEO_PLAY, play, null),
+        rawEvent(EventType.FETCH_FILE, play.plusSeconds(5), null)), startOf(DAY.plusDays(1)));
+    rawEventDatabase.createRawEvents(List.of(
+        rawEvent(EventType.VIDEO_WATCHED, play.plusSeconds(50), "{\"from\":0,\"to\":35000}")));
+
+    service.reaggregate(ItemType.VIDEO, ITEM_ID, DAY, DAY.plusDays(1));
+
+    assertEquals(1, aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY).getViews()[23]);
+  }
+
+  /** Archives the given raw events and records the archive's progress */
+  private void archive(List<RawEvent> events, Instant archivedUntil) throws Exception {
+    for (LocalDate day : events.stream().map(event -> event.getTimestamp().atZone(ZoneOffset.UTC).toLocalDate())
+        .distinct().collect(Collectors.toList())) {
+      try (RawEventArchive.DayWriter writer = archive.writeDay(day)) {
+        for (RawEvent event : events) {
+          if (event.getTimestamp().atZone(ZoneOffset.UTC).toLocalDate().equals(day)) {
+            writer.write(event);
+          }
+        }
+        writer.commit();
+      }
+    }
+    rawEventDatabase.setProcessedUntil(RawEventArchiver.RAW_EVENT_CONSUMER, archivedUntil);
+  }
+
+  private static Instant startOf(LocalDate day) {
+    return day.atStartOfDay(ZoneOffset.UTC).toInstant();
   }
 
   @Test
