@@ -31,12 +31,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 public class ArchivedRawEventSourceTest {
@@ -46,29 +49,45 @@ public class ArchivedRawEventSourceTest {
   private static final long STORED = 2L;
 
   private RawEventArchive archive;
+  /** How often each archived day was read */
+  private final Map<LocalDate, Integer> archiveReads = new HashMap<>();
   /** The ranges read from the database */
   private final List<String> storedReads = new ArrayList<>();
-  /** The raw events in the database, one per hour of the three days */
+  /** The raw events in the database, one per hour of three days */
   private final List<RawEvent> stored = new ArrayList<>();
 
   @BeforeEach
-  public void setUp(@TempDir Path directory) throws Exception {
-    archive = new RawEventArchive(directory);
-    // The archive holds the same days as the database, but only the first one counts as archived
+  public void setUp(@TempDir Path directory) {
+    archive = new RawEventArchive(directory) {
+      @Override
+      public List<RawEvent> readDay(String organization, LocalDate day, ItemType itemType, String itemId)
+              throws IOException {
+        archiveReads.merge(day, 1, Integer::sum);
+        return super.readDay(organization, day, itemType, itemId);
+      }
+    };
     for (LocalDate day : List.of(DAY, DAY.plusDays(1), DAY.plusDays(2))) {
+      for (int hour = 0; hour < 24; hour++) {
+        stored.add(event("item", STORED, at(day, hour)));
+      }
+    }
+  }
+
+  /** Archives the given days, with the same raw events as in the database, but distinguishable from them */
+  private void archive(LocalDate... days) throws Exception {
+    for (LocalDate day : days) {
       try (RawEventArchive.DayWriter writer = archive.writeDay(day)) {
         for (int hour = 0; hour < 24; hour++) {
           writer.write(event("item", ARCHIVED, at(day, hour)));
           writer.write(event("other-item", ARCHIVED, at(day, hour)));
-          stored.add(event("item", STORED, at(day, hour)));
         }
         writer.commit();
       }
     }
   }
 
-  private ArchivedRawEventSource source(Instant archivedUntil) {
-    return new ArchivedRawEventSource(archive, "org", ItemType.VIDEO, "item", archivedUntil, (from, to) -> {
+  private ArchivedRawEventSource source() {
+    return new ArchivedRawEventSource(archive, "org", ItemType.VIDEO, "item", (from, to) -> {
       storedReads.add(from + "/" + to);
       return stored.stream().filter(event -> !event.getTimestamp().isBefore(from) && event.getTimestamp().isBefore(to))
           .collect(Collectors.toList());
@@ -78,7 +97,9 @@ public class ArchivedRawEventSourceTest {
   /** Each day is read from exactly one place, with the switch at midnight, even if it is in both. */
   @Test
   public void readsArchivedDaysFromTheArchiveAndLaterOnesFromTheDatabase() throws Exception {
-    List<RawEvent> events = source(at(DAY.plusDays(1), 0)).get(at(DAY, 18), at(DAY.plusDays(1), 6));
+    archive(DAY);
+
+    List<RawEvent> events = source().get(at(DAY, 18), at(DAY.plusDays(1), 6));
 
     assertEquals(List.of(
         "18:00 archived", "19:00 archived", "20:00 archived", "21:00 archived", "22:00 archived", "23:00 archived",
@@ -89,7 +110,9 @@ public class ArchivedRawEventSourceTest {
 
   @Test
   public void readsOnlyTheArchiveForArchivedDays() throws Exception {
-    List<RawEvent> events = source(at(DAY.plusDays(2), 0)).get(at(DAY, 22), at(DAY.plusDays(1), 2));
+    archive(DAY, DAY.plusDays(1));
+
+    List<RawEvent> events = source().get(at(DAY, 22), at(DAY.plusDays(1), 2));
 
     assertEquals(List.of("22:00 archived", "23:00 archived", "00:00 archived", "01:00 archived"), describe(events));
     assertEquals(List.of(), storedReads);
@@ -97,25 +120,30 @@ public class ArchivedRawEventSourceTest {
 
   @Test
   public void readsOnlyTheDatabaseAfterTheArchive() throws Exception {
-    List<RawEvent> events = source(at(DAY, 0)).get(at(DAY.plusDays(1), 22), at(DAY.plusDays(2), 1));
+    archive(DAY);
+
+    List<RawEvent> events = source().get(at(DAY.plusDays(1), 22), at(DAY.plusDays(2), 1));
 
     assertEquals(List.of("22:00 stored", "23:00 stored", "00:00 stored"), describe(events));
   }
 
   /** E.g. when re-aggregating all of an item's history */
   @Test
-  public void startsReadingTheArchiveAtItsFirstDay() throws Exception {
-    List<RawEvent> events = source(at(DAY.plusDays(1), 0)).get(Instant.EPOCH, at(DAY, 2));
+  public void readsTheArchiveFromItsFirstDayOn() throws Exception {
+    archive(DAY);
+
+    List<RawEvent> events = source().get(Instant.EPOCH, at(DAY, 2));
 
     assertEquals(List.of("00:00 archived", "01:00 archived"), describe(events));
+    assertEquals(List.of(Instant.EPOCH + "/" + at(DAY, 0)), storedReads);
   }
 
   /** E.g. when the archive keeps raw events for a shorter time than the database */
   @Test
   public void readsDaysTheArchiveHasDeletedFromTheDatabase() throws Exception {
-    archive.deleteDaysBefore(DAY.plusDays(1));
+    archive(DAY.plusDays(1), DAY.plusDays(2));
 
-    List<RawEvent> events = source(at(DAY.plusDays(2), 0)).get(at(DAY, 22), at(DAY.plusDays(1), 2));
+    List<RawEvent> events = source().get(at(DAY, 22), at(DAY.plusDays(1), 2));
 
     assertEquals(List.of("22:00 stored", "23:00 stored", "00:00 archived", "01:00 archived"), describe(events));
     assertEquals(List.of(at(DAY, 22) + "/" + at(DAY.plusDays(1), 0)), storedReads);
@@ -123,11 +151,36 @@ public class ArchivedRawEventSourceTest {
 
   @Test
   public void readsOnlyTheDatabaseIfTheArchiveIsEmpty() throws Exception {
-    archive.deleteDaysBefore(DAY.plusDays(3));
-
-    List<RawEvent> events = source(at(DAY.plusDays(2), 0)).get(at(DAY, 22), at(DAY.plusDays(1), 2));
+    List<RawEvent> events = source().get(at(DAY, 22), at(DAY.plusDays(1), 2));
 
     assertEquals(List.of("22:00 stored", "23:00 stored", "00:00 stored", "01:00 stored"), describe(events));
+  }
+
+  /** The organization had no raw events on a day without a file, so the database has none to add either. */
+  @Test
+  public void readsNothingForADayBetweenArchivedDaysWithoutAFile() throws Exception {
+    archive(DAY, DAY.plusDays(2));
+
+    assertEquals(List.of(), source().get(at(DAY.plusDays(1), 0), at(DAY.plusDays(1), 2)));
+    assertEquals(List.of(), storedReads);
+  }
+
+  /** Like re-aggregation: each day, then the day with its neighbors */
+  @Test
+  public void readsArchivedDaysOnceWhenGoingThroughThemInOrder() throws Exception {
+    archive(DAY, DAY.plusDays(1), DAY.plusDays(2));
+    ArchivedRawEventSource source = source();
+
+    for (LocalDate day : List.of(DAY, DAY.plusDays(1), DAY.plusDays(2))) {
+      source.get(at(day, 0), at(day.plusDays(1), 0));
+      source.get(at(day.minusDays(1), 18), at(day.plusDays(1), 6));
+    }
+
+    assertEquals(Map.of(DAY, 1, DAY.plusDays(1), 1, DAY.plusDays(2), 1), archiveReads);
+
+    // Days left behind are no longer kept in memory
+    source.get(at(DAY, 0), at(DAY, 1));
+    assertEquals(2, archiveReads.get(DAY));
   }
 
   private static List<String> describe(List<RawEvent> events) {

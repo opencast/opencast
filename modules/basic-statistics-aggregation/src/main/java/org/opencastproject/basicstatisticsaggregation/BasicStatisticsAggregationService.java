@@ -233,35 +233,41 @@ public class BasicStatisticsAggregationService {
 
   /**
    * Re-aggregate one item over the given day range (or, if {@code from}/{@code to} are null, all recorded
-   * history), scoped to the current request's organization. Days already archived are read from the archive.
+   * history), scoped to the current request's organization. Days archived are read from the archive.
+   *
+   * Only days with raw events of the item are recomputed. The raw events of other days may be gone, which must not
+   * reset their views.
    *
    * @return the number of days recomputed
    */
   public int reaggregate(ItemType itemType, String itemId, LocalDate from, LocalDate to)
           throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException, IOException {
     String organization = securityService.getOrganization().getId();
-    Instant rangeStart = from != null ? from.atStartOfDay(ZoneOffset.UTC).toInstant() : Instant.EPOCH;
-    Instant rangeEnd = to != null ? to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant() : Instant.now();
+    ArchivedRawEventSource source = new ArchivedRawEventSource(rawEventArchiver.getArchive(), organization, itemType,
+        itemId, storedRawEvents(organization, itemType, itemId));
 
-    RawEventSource source = storedRawEvents(organization, itemType, itemId);
-    Instant archivedUntil = rawEventDatabase.getProcessedUntil(RawEventArchiver.RAW_EVENT_CONSUMER);
-    if (archivedUntil != null) {
-      source = new ArchivedRawEventSource(rawEventArchiver.getArchive(), organization, itemType, itemId,
-          archivedUntil, source);
+    // There are no raw events at all before this
+    LocalDate first = source.firstArchivedDay();
+    Instant oldestStored = rawEventDatabase.getOldestRawEventTimestamp(Instant.EPOCH);
+    if (oldestStored != null && (first == null || toDay(oldestStored).isBefore(first))) {
+      first = toDay(oldestStored);
     }
-    List<RawEvent> events = source.get(rangeStart, rangeEnd);
-
-    Set<ItemDay> touched = new HashSet<>();
-    for (RawEvent event : events) {
-      touched.add(new ItemDay(organization, itemType, itemId,
-          event.getTimestamp().atZone(ZoneOffset.UTC).toLocalDate()));
+    if (first == null) {
+      return 0;
     }
+    LocalDate today = toDay(clock.instant());
+    LocalDate start = from == null || from.isBefore(first) ? first : from;
+    LocalDate end = to == null || to.isAfter(today) ? today : to;
 
-    for (ItemDay day : touched) {
-      reaggregateDay(day, source);
+    // A day at a time, so that only a few days of raw events are in memory at once
+    int recomputed = 0;
+    for (LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
+      if (!source.get(startOf(day), startOf(day.plusDays(1))).isEmpty()) {
+        reaggregateDay(new ItemDay(organization, itemType, itemId, day), source);
+        recomputed++;
+      }
     }
-
-    return touched.size();
+    return recomputed;
   }
 
   /**
@@ -349,6 +355,10 @@ public class BasicStatisticsAggregationService {
     return instant.atZone(ZoneOffset.UTC).toLocalDate();
   }
 
+  private static Instant startOf(LocalDate day) {
+    return day.atStartOfDay(ZoneOffset.UTC).toInstant();
+  }
+
   private static Instant min(Instant a, Instant b) {
     return a.isBefore(b) ? a : b;
   }
@@ -361,8 +371,8 @@ public class BasicStatisticsAggregationService {
   /** Synchronized: {@link #runTick} and {@link #reaggregate} can otherwise call this for the same item/day at once. */
   private synchronized void reaggregateDay(ItemDay itemDay, RawEventSource source)
           throws BasicStatisticsDatabaseException, BasicStatisticsAggregationDatabaseException, IOException {
-    Instant dayStart = itemDay.day().atStartOfDay(ZoneOffset.UTC).toInstant();
-    Instant dayEnd = dayStart.plusSeconds(24 * 60 * 60);
+    Instant dayStart = startOf(itemDay.day());
+    Instant dayEnd = startOf(itemDay.day().plusDays(1));
 
     List<RawEvent> marginEvents = source.get(dayStart.minus(DAY_BOUNDARY_MARGIN), dayEnd.plus(DAY_BOUNDARY_MARGIN));
     HourlyBuckets recomputed = ViewCorrelator.correlate(marginEvents, dayStart, itemDay.organization(),

@@ -184,7 +184,7 @@ public class BasicStatisticsAggregationServiceTest {
   /** Days no longer in the database can be re-aggregated from the archive. */
   @Test
   public void reaggregateReadsArchivedDays() throws Exception {
-    archive(view(1L, at(DAY, 10, 0)), startOf(DAY.plusDays(1)));
+    archive(view(1L, at(DAY, 10, 0)));
 
     assertEquals(1, service.reaggregate(ItemType.VIDEO, ITEM_ID, DAY, DAY));
 
@@ -193,7 +193,7 @@ public class BasicStatisticsAggregationServiceTest {
 
   @Test
   public void reaggregateFindsArchivedDaysWithoutARange() throws Exception {
-    archive(view(1L, at(DAY, 10, 0)), startOf(DAY.plusDays(1)));
+    archive(view(1L, at(DAY, 10, 0)));
 
     assertEquals(1, service.reaggregate(ItemType.VIDEO, ITEM_ID, null, null));
 
@@ -206,7 +206,7 @@ public class BasicStatisticsAggregationServiceTest {
     Instant play = at(DAY, 23, 59).plusSeconds(30);
     archive(List.of(
         rawEvent(EventType.VIDEO_PLAY, play, null),
-        rawEvent(EventType.FETCH_FILE, play.plusSeconds(5), null)), startOf(DAY.plusDays(1)));
+        rawEvent(EventType.FETCH_FILE, play.plusSeconds(5), null)));
     rawEventDatabase.createRawEvents(List.of(
         rawEvent(EventType.VIDEO_WATCHED, play.plusSeconds(50), "{\"from\":0,\"to\":35000}")));
 
@@ -215,8 +215,26 @@ public class BasicStatisticsAggregationServiceTest {
     assertEquals(1, aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY).getViews()[23]);
   }
 
-  /** Archives the given raw events and records the archive's progress */
-  private void archive(List<RawEvent> events, Instant archivedUntil) throws Exception {
+  /** The raw events of other days may be gone, e.g. deleted from the database without being archived. */
+  @Test
+  public void reaggregateLeavesDaysWithoutRawEventsUnchanged() throws Exception {
+    AggregatedEvent earlier = new AggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY.minusDays(1));
+    int[] views = new int[24];
+    views[10] = 3;
+    earlier.setViews(views);
+    earlier.setWatchtime(new long[24]);
+    aggregationDatabase.updateAggregatedEventAndTotal(earlier, 3, 0);
+    archive(view(1L, at(DAY, 10, 0)));
+
+    assertEquals(1, service.reaggregate(ItemType.VIDEO, ITEM_ID, null, null));
+
+    assertEquals(3, aggregationDatabase.getAggregatedEvent(ORGANIZATION, ItemType.VIDEO, ITEM_ID, DAY.minusDays(1))
+        .getViews()[10]);
+    assertEquals(4, aggregationDatabase.getTotal(ORGANIZATION, ItemType.VIDEO, ITEM_ID).getTotalViews());
+  }
+
+  /** Archives the given raw events */
+  private void archive(List<RawEvent> events) throws Exception {
     for (LocalDate day : events.stream().map(event -> event.getTimestamp().atZone(ZoneOffset.UTC).toLocalDate())
         .distinct().collect(Collectors.toList())) {
       try (RawEventArchive.DayWriter writer = archive.writeDay(day)) {
@@ -228,11 +246,6 @@ public class BasicStatisticsAggregationServiceTest {
         writer.commit();
       }
     }
-    rawEventDatabase.setProcessedUntil(RawEventArchiver.RAW_EVENT_CONSUMER, archivedUntil);
-  }
-
-  private static Instant startOf(LocalDate day) {
-    return day.atStartOfDay(ZoneOffset.UTC).toInstant();
   }
 
   @Test

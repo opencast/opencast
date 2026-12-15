@@ -51,6 +51,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
+import java.util.TreeSet;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -211,26 +213,26 @@ class RawEventArchive {
     return events;
   }
 
-  /** The first day archived for the given organization, or {@code null} if nothing is archived for it. */
-  LocalDate firstDay(String organization) throws IOException {
+  /** The days archived for the given organization. */
+  NavigableSet<LocalDate> days(String organization) throws IOException {
     Path directory = dayFile(organization, LocalDate.EPOCH).getParent().getParent();
+    NavigableSet<LocalDate> days = new TreeSet<>();
     if (!Files.isDirectory(directory)) {
-      return null;
+      return days;
     }
-    LocalDate first = null;
     try (DirectoryStream<Path> years = Files.newDirectoryStream(directory, Files::isDirectory)) {
       for (Path year : years) {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(year, "*" + SUFFIX)) {
           for (Path file : files) {
             LocalDate day = parseDay(file);
-            if (day != null && (first == null || day.isBefore(first))) {
-              first = day;
+            if (day != null) {
+              days.add(day);
             }
           }
         }
       }
     }
-    return first;
+    return days;
   }
 
   /** Deletes the archived days before the given one, of all organizations. */

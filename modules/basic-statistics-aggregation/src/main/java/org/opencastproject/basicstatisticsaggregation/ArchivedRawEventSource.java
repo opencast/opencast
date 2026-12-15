@@ -33,14 +33,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 
 /**
- * The raw events of one item, read from the archive for the days it holds, and from the database for the others: the
- * later days not archived yet, and the earlier ones the archive has deleted already but the database may still hold.
- * Each day is read from exactly one of them, as archived days can still be in the database, too.
+ * The raw events of one item: from the archive for the days from its first to its last archived day, and from the
+ * database for all others. Each day is read from only one of them, as archived days can still be in the database. A
+ * day in between without a file had no raw events of the organization.
  *
- * Archived days are only read once: recomputing a day also reads its neighbors, so consecutive days are read more
- * than once.
+ * Archived days are kept in memory while they can still be needed by a caller going through the days in order:
+ * recomputing a day also reads its neighbors.
  */
 class ArchivedRawEventSource implements RawEventSource {
 
@@ -48,33 +49,30 @@ class ArchivedRawEventSource implements RawEventSource {
   private final String organization;
   private final ItemType itemType;
   private final String itemId;
-  /** The start of the first day that is not archived */
-  private final Instant archivedUntil;
   private final RawEventSource stored;
 
-  private final Map<LocalDate, List<RawEvent>> archivedDays = new HashMap<>();
-  private LocalDate firstArchivedDay;
-  private boolean firstArchivedDayKnown = false;
+  private final Map<LocalDate, List<RawEvent>> readDays = new HashMap<>();
+  private NavigableSet<LocalDate> archivedDays;
 
   ArchivedRawEventSource(RawEventArchive archive, String organization, ItemType itemType, String itemId,
-      Instant archivedUntil, RawEventSource stored) {
+      RawEventSource stored) {
     this.archive = archive;
     this.organization = organization;
     this.itemType = itemType;
     this.itemId = itemId;
-    this.archivedUntil = archivedUntil;
     this.stored = stored;
   }
 
   @Override
   public List<RawEvent> get(Instant from, Instant to) throws BasicStatisticsDatabaseException, IOException {
-    LocalDate firstDay = firstArchivedDay();
-    if (firstDay == null) {
+    readDays.keySet().removeIf(day -> day.isBefore(toDay(from).minusDays(1)));
+    NavigableSet<LocalDate> days = archivedDays();
+    if (days.isEmpty()) {
       return stored.get(from, to);
     }
     // The archive holds [archiveStart, archiveEnd) of the requested range
-    Instant archiveStart = latest(from, startOf(firstDay));
-    Instant archiveEnd = earliest(to, archivedUntil);
+    Instant archiveStart = latest(from, startOf(days.first()));
+    Instant archiveEnd = earliest(to, startOf(days.last().plusDays(1)));
     if (!archiveStart.isBefore(archiveEnd)) {
       return stored.get(from, to);
     }
@@ -83,6 +81,9 @@ class ArchivedRawEventSource implements RawEventSource {
       events.addAll(stored.get(from, archiveStart));
     }
     for (LocalDate day = toDay(archiveStart); startOf(day).isBefore(archiveEnd); day = day.plusDays(1)) {
+      if (!days.contains(day)) {
+        continue;
+      }
       for (RawEvent event : archivedDay(day)) {
         if (!event.getTimestamp().isBefore(archiveStart) && event.getTimestamp().isBefore(archiveEnd)) {
           events.add(event);
@@ -95,21 +96,26 @@ class ArchivedRawEventSource implements RawEventSource {
     return events;
   }
 
+  /** The first day archived for the organization, or {@code null} if nothing is archived for it. */
+  LocalDate firstArchivedDay() throws IOException {
+    NavigableSet<LocalDate> days = archivedDays();
+    return days.isEmpty() ? null : days.first();
+  }
+
   private List<RawEvent> archivedDay(LocalDate day) throws IOException {
-    List<RawEvent> events = archivedDays.get(day);
+    List<RawEvent> events = readDays.get(day);
     if (events == null) {
       events = archive.readDay(organization, day, itemType, itemId);
-      archivedDays.put(day, events);
+      readDays.put(day, events);
     }
     return events;
   }
 
-  private LocalDate firstArchivedDay() throws IOException {
-    if (!firstArchivedDayKnown) {
-      firstArchivedDay = archive.firstDay(organization);
-      firstArchivedDayKnown = true;
+  private NavigableSet<LocalDate> archivedDays() throws IOException {
+    if (archivedDays == null) {
+      archivedDays = archive.days(organization);
     }
-    return firstArchivedDay;
+    return archivedDays;
   }
 
   private static Instant latest(Instant a, Instant b) {
