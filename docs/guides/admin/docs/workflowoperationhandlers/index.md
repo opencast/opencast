@@ -23,6 +23,7 @@ The following table contains the workflow operations that are available in an ou
 | analyze-mediapackage                 | Analyze media package                                                                     | [Documentation](analyze-mediapackage-woh.md)                 |
 | amberscript-start-transcription      | Start AmberScript Transcription                                                           | [Documentation](amberscript-start-transcription-woh.md)      |
 | amberscript-attach-transcription     | Attach AmberScript Transcription                                                          | [Documentation](amberscript-attach-transcription-woh.md)     |
+| apply-theme                          | Apply the theme of the series to the tracks of an event                                   | [Documentation](apply-theme-woh.md)                          |
 | assert                               | Verify preconditions with assertion                                                       | [Documentation](assert-woh.md)                               |
 | asset-delete                         | Deletes the current mediapackage from the Archive                                         | [Documentation](asset-delete-woh.md)                         |
 | attach-watson-transcription          | Attaches automated transcripts to mediapackage                                            | [Documentation](attach-watson-transcription-woh.md)          |
@@ -108,7 +109,6 @@ The following table contains the workflow operations that are available in an ou
 | tag                                  | Modify the tag sets of media package elements                                             | [Documentation](tag-woh.md)                                  |
 | tag-by-dcterm                        | Modify the tags if dublincore term matches value                                          | [Documentation](tag-by-dcterm-woh.md)                        |
 | tag-engage                           | Modify the tag sets of media package elements in the engage publication                   | [Documentation](tag-engage-woh.md)                           |
-| theme                                | Make settings of themes available to processing                                           | [Documentation](theme-woh.md)                                |
 | timelinepreviews                     | Create a preview image stream from a given video track                                    | [Documentation](timelinepreviews-woh.md)                     |
 | transfer-metadata                    | Transfer metadata fields between catalogs                                                 | [Documentation](transfer-metadata-woh.md)                    |
 | video-grid                           | Put parallel video streams on a single video canvas                                       | [Documentation](video-grid-woh.md)                           |
