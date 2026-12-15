@@ -30,7 +30,6 @@ import org.opencastproject.mediapackage.Track;
 import org.opencastproject.mediapackage.selector.TrackSelector;
 import org.opencastproject.subtitleparser.webvttparser.WebVTTParser;
 import org.opencastproject.subtitleparser.webvttparser.WebVTTSubtitle;
-import org.opencastproject.subtitleparser.webvttparser.WebVTTSubtitleCue;
 import org.opencastproject.subtitleparser.webvttparser.WebVTTWriter;
 import org.opencastproject.util.Checksum;
 import org.opencastproject.util.ChecksumType;
@@ -179,7 +178,7 @@ public class SubtitleTimeshiftWorkflowOperationHandler extends AbstractWorkflowO
         WebVTTSubtitle newSubtitleFile = loadAndParseSubtitleFile(originalSubtitleTrack);
 
         // shift the timestamps of the parsed webvtt object
-        shiftTime(newSubtitleFile, totalVideoDuration);
+        newSubtitleFile.shift(totalVideoDuration);
 
         // save the new subtitle file in the workspace to get a URI
         String originalFileName = FilenameUtils.getBaseName(originalSubtitleTrack.getLogicalName());
@@ -273,20 +272,6 @@ public class SubtitleTimeshiftWorkflowOperationHandler extends AbstractWorkflowO
     }
 
     return subtitle;
-  }
-
-  /**
-   * Shifts all timestamps of a subtitle file by a given time.
-   *
-   * @param time Time in milliseconds by which all timestamps shall be shifted.
-   */
-  public void shiftTime(WebVTTSubtitle subtitleFile, long time) {
-    for (WebVTTSubtitleCue cue : subtitleFile.getCues()) {
-      long start = cue.getStartTime();
-      long end = cue.getEndTime();
-      cue.setStartTime(start + time);
-      cue.setEndTime(end + time);
-    }
   }
 
 }

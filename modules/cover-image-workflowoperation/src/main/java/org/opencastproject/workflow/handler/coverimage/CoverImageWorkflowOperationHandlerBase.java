@@ -22,12 +22,12 @@
 package org.opencastproject.workflow.handler.coverimage;
 
 import org.opencastproject.coverimage.CoverImageException;
+import org.opencastproject.coverimage.CoverImageMetadata;
 import org.opencastproject.coverimage.CoverImageService;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.job.api.JobContext;
 import org.opencastproject.mediapackage.Attachment;
 import org.opencastproject.mediapackage.Catalog;
-import org.opencastproject.mediapackage.EName;
 import org.opencastproject.mediapackage.MediaPackage;
 import org.opencastproject.mediapackage.MediaPackageElementFlavor;
 import org.opencastproject.mediapackage.MediaPackageElementParser;
@@ -36,7 +36,6 @@ import org.opencastproject.metadata.api.StaticMetadataService;
 import org.opencastproject.metadata.dublincore.DublinCoreCatalog;
 import org.opencastproject.metadata.dublincore.DublinCoreCatalogService;
 import org.opencastproject.metadata.dublincore.DublinCoreUtil;
-import org.opencastproject.metadata.dublincore.DublinCoreValue;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.util.MimeTypes;
 import org.opencastproject.util.NotFoundException;
@@ -51,7 +50,6 @@ import org.opencastproject.workspace.api.Workspace;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.text.StringEscapeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,8 +60,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -306,107 +302,18 @@ public abstract class CoverImageWorkflowOperationHandlerBase extends AbstractWor
     MediaPackageElementFlavor episodeFlavor = MediaPackageElementFlavor.parseFlavor(configuredEpisodeFlavor);
     MediaPackageElementFlavor seriesFlavor = MediaPackageElementFlavor.parseFlavor(configuredSeriesFlavor);
 
-    //Get episode metadata-catalog
     Catalog[] catalogs =
             mp.getCatalogs(new MediaPackageElementFlavor(episodeFlavor.getType(),
                     StringUtils.lowerCase(episodeFlavor.getSubtype())));
+    DublinCoreCatalog episode = DublinCoreUtil.loadDublinCore(getWorkspace(), catalogs[0]);
 
-    //load metadata-catalog
-    DublinCoreCatalog dc = DublinCoreUtil.loadDublinCore(getWorkspace(), catalogs[0]);
-    Map<EName, List<DublinCoreValue>> data = dc.getValues();
+    Catalog[] seriesCatalogs =
+            mp.getCatalogs(new MediaPackageElementFlavor(seriesFlavor.getType(), seriesFlavor.getSubtype()));
+    DublinCoreCatalog series = seriesCatalogs.length == 0
+            ? null
+            : DublinCoreUtil.loadDublinCore(getWorkspace(), seriesCatalogs[0]);
 
-    //build xml from metadata
-    StringBuilder xml = new StringBuilder();
-    xml.append("<metadata xmlns:dcterms=\"http://purl.org/dc/terms/\">");
-
-    for (Map.Entry<EName, List<DublinCoreValue>> entry : data.entrySet()) {
-      String currentKey = entry.getKey().getLocalName();
-      switch(currentKey) {
-        case "creator":
-          appendXml(xml, "creators", getValuesAsString(entry));
-          break;
-        case "isPartOf":
-          //get series catalog
-          Catalog[] seriesCatalogs =
-                  mp.getCatalogs(new MediaPackageElementFlavor(seriesFlavor.getType(), seriesFlavor.getSubtype()));
-          if (seriesCatalogs.length == 0) {
-            continue;
-          }
-          xml.append("<series>");
-          //get Series metadata
-          DublinCoreCatalog dcSeries = DublinCoreUtil.loadDublinCore(getWorkspace(), seriesCatalogs[0]);
-          Map<EName, List<DublinCoreValue>> seriesMetadata = dcSeries.getValues();
-          //append series metadata
-          for (Map.Entry<EName, List<DublinCoreValue>> seriesEntry : seriesMetadata.entrySet()) {
-            String currentSeriesKey = seriesEntry.getKey().getLocalName();
-            switch(currentSeriesKey) {
-              case "created":
-                String[] date = seriesEntry.getValue().get(0).getValue().split("\\.");
-                appendXml(xml, "date", date[0]);
-                break;
-              case "contributor":
-                appendXml(xml, "contributors", getValuesAsString(seriesEntry));
-                break;
-              default: String key = seriesEntry.getKey().getLocalName();
-                appendXml(xml, key, getValuesAsString(seriesEntry));
-            }
-          }
-          xml.append("</series>");
-          break;
-        case "temporal":
-          String[] entries = entry.getValue().get(0).getValue().split(";");
-          entries[0] = entries[0].trim().substring(6);
-          entries[1] = entries[1].trim().substring(4);
-          if (entries[0] != null) {
-            appendXml(xml, "start", entries[0]);
-          }
-          if (entries[1] != null) {
-            appendXml(xml, "end", entries[1]);
-          }
-          break;
-        case "created":
-          String[] date = entry.getValue().get(0).getValue().split("\\.");
-          appendXml(xml, "date", date[0]);
-          break;
-        case "contributor":
-          appendXml(xml, "contributors", getValuesAsString(entry));
-          break;
-        default: appendXml(xml, entry.getKey().getLocalName(), getValuesAsString(entry));
-      }
-    }
-
-    xml.append("</metadata>");
-    return xml.toString();
-  }
-
-  protected String getValuesAsString(Map.Entry<EName, List<DublinCoreValue>> entry) {
-    List<DublinCoreValue> values = entry.getValue();
-    String stringValues = "";
-    try {
-      stringValues += values.get(0).getValue();
-      for (int i = 1; i < values.size(); i++) {
-        stringValues += ", " + values.get(i).getValue();
-      }
-    } catch (IndexOutOfBoundsException e) {
-      logger.warn("Given Key '{}' has no Entries : {}", entry.getKey(), e.getMessage());
-    }
-    return stringValues;
-  }
-
-  protected void appendXml(StringBuilder xml, String name, String body) {
-    if (StringUtils.isBlank(body) || StringUtils.isBlank(name)) {
-      return;
-    }
-
-    xml.append("<");
-    xml.append(name);
-    xml.append(">");
-
-    xml.append(StringEscapeUtils.escapeXml10(body));
-
-    xml.append("</");
-    xml.append(name);
-    xml.append(">");
+    return CoverImageMetadata.toXml(episode, series);
   }
 
 }
