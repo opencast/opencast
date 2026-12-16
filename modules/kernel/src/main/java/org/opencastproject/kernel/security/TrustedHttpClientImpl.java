@@ -547,10 +547,7 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
    */
   private ClassicHttpResponse execute(ClassicHttpRequest request, int connectionTimeout, int socketTimeout,
           DnsResolver dnsResolver, boolean authenticate) throws TrustedHttpClientException {
-    if (authenticate && serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
-      request.setHeader(CURRENT_JOB_HEADER, Long.toString(serviceRegistry.getCurrentJob().getId()));
-    }
-
+    // Credentials and internal headers are only meant for other Opencast nodes
     final URIAuthority authority = request.getAuthority();
     final boolean enableDigest = authenticate && authority != null
         && getHostCache().contains(authority.getHostName());
@@ -558,16 +555,20 @@ public class TrustedHttpClientImpl implements TrustedHttpClient {
     if (enableDigest) {
       // Add the request header to elicit a digest auth response
       request.setHeader(REQUESTED_AUTH_HEADER, DIGEST_AUTH);
-    }
 
-    // If a security service has been set, use it to pass the current security context on
-    logger.debug("Adding security context to request");
-    final Organization organization = authenticate ? securityService.getOrganization() : null;
-    if (organization != null) {
-      request.setHeader(SecurityConstants.ORGANIZATION_HEADER, organization.getId());
-      final User currentUser = securityService.getUser();
-      if (enableDigest && currentUser != null) {
-        request.setHeader(SecurityConstants.USER_HEADER, currentUser.getUsername());
+      if (serviceRegistry != null && serviceRegistry.getCurrentJob() != null) {
+        request.setHeader(CURRENT_JOB_HEADER, Long.toString(serviceRegistry.getCurrentJob().getId()));
+      }
+
+      // Pass the current security context on
+      logger.debug("Adding security context to request");
+      final Organization organization = securityService.getOrganization();
+      if (organization != null) {
+        request.setHeader(SecurityConstants.ORGANIZATION_HEADER, organization.getId());
+        final User currentUser = securityService.getUser();
+        if (currentUser != null) {
+          request.setHeader(SecurityConstants.USER_HEADER, currentUser.getUsername());
+        }
       }
     }
 

@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.kernel.rest.CurrentJobFilter;
 import org.opencastproject.security.api.DefaultOrganization;
+import org.opencastproject.security.api.JaxbOrganization;
 import org.opencastproject.security.api.JaxbUser;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
@@ -749,5 +750,41 @@ public class TrustedHttpClientImplTest {
   private static boolean requestsDigest(ClassicHttpRequest request) {
     return Arrays.stream(request.getHeaders(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER))
         .anyMatch(header -> DelegatingAuthenticationEntryPoint.DIGEST_AUTH.equals(header.getValue()));
+  }
+
+  @Test
+  public void testInternalHeadersOnlySentToClusterNodes() throws IOException {
+    DefaultOrganization organization = new DefaultOrganization();
+    SecurityService secSvc = createNiceMock(SecurityService.class);
+    expect(secSvc.getOrganization()).andReturn(organization).anyTimes();
+    expect(secSvc.getUser()).andReturn(new JaxbUser("alice", "test", JaxbOrganization.fromOrganization(organization)))
+        .anyTimes();
+    replay(secSvc);
+
+    UrlSigningService urlSigningService = EasyMock.createNiceMock(UrlSigningService.class);
+    EasyMock.expect(urlSigningService.accepts(EasyMock.anyString())).andReturn(false).anyTimes();
+    EasyMock.replay(urlSigningService);
+
+    final CannedResponseClient canned = cannedClient(0, okResponse(), okResponse());
+    canned.setSecurityService(secSvc);
+    canned.setUrlSigningService(urlSigningService);
+
+    // Registered node
+    canned.execute(new HttpGet("http://admin.example.org/info/me.json"));
+    // External host
+    canned.execute(new HttpGet("http://www.example.org/video.mp4"));
+
+    ClassicHttpRequest internal = canned.getRequests().get(0);
+    assertEquals("20", internal.getFirstHeader(CurrentJobFilter.CURRENT_JOB_HEADER).getValue());
+    assertEquals(organization.getId(), internal.getFirstHeader(SecurityConstants.ORGANIZATION_HEADER).getValue());
+    assertEquals("alice", internal.getFirstHeader(SecurityConstants.USER_HEADER).getValue());
+    assertEquals(DelegatingAuthenticationEntryPoint.DIGEST_AUTH,
+        internal.getFirstHeader(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER).getValue());
+
+    ClassicHttpRequest external = canned.getRequests().get(1);
+    assertFalse(external.containsHeader(CurrentJobFilter.CURRENT_JOB_HEADER));
+    assertFalse(external.containsHeader(SecurityConstants.ORGANIZATION_HEADER));
+    assertFalse(external.containsHeader(SecurityConstants.USER_HEADER));
+    assertFalse(external.containsHeader(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER));
   }
 }
