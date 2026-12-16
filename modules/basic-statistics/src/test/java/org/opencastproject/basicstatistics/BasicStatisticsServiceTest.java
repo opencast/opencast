@@ -22,7 +22,9 @@
 package org.opencastproject.basicstatistics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseException;
 import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseService;
@@ -142,6 +144,7 @@ public class BasicStatisticsServiceTest {
     };
     recording.setSecurityService(security);
     recording.setBasicStatisticsSecretService(secrets);
+    recording.setPersistence(EasyMock.createNiceMock(BasicStatisticsDatabaseService.class));
     recording.activate(Map.of());
     Instant timestamp = Instant.parse("2026-10-20T10:00:00Z");
 
@@ -155,6 +158,33 @@ public class BasicStatisticsServiceTest {
     recording.deactivate();
     assertEquals(2, stored.size());
     EasyMock.verify(security);
+  }
+
+  @Test
+  public void testFileFetchedRecordsNothingWhenDisabled() throws Exception {
+    service.setPersistence(EasyMock.createNiceMock(BasicStatisticsDatabaseService.class));
+    service.modified(Map.of("enabled", "false"));
+    // Any call on the request would fail, as nothing is expected
+    HttpServletRequest request = EasyMock.createStrictMock(HttpServletRequest.class);
+    EasyMock.replay(request);
+
+    service.fileFetched(PATH, "video/mp4", Instant.now(), 0, null, request);
+    EasyMock.verify(request);
+  }
+
+  @Test
+  public void testVersionIsOnlyRecordedWhenEnabled() throws Exception {
+    BasicStatisticsDatabaseService persistence = EasyMock.createStrictMock(BasicStatisticsDatabaseService.class);
+    persistence.ensureVersionRecorded();
+    EasyMock.expectLastCall().once();
+    EasyMock.replay(persistence);
+    service.setPersistence(persistence);
+
+    service.modified(Map.of("enabled", "false"));
+    assertFalse(service.isEnabled());
+    service.modified(Map.of());
+    assertTrue(service.isEnabled());
+    EasyMock.verify(persistence);
   }
 
   private static Instant startOfDaysAgo(long days) {

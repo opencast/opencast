@@ -82,6 +82,9 @@ public class BasicStatisticsService implements FileFetchListener {
   /** The module specific logger */
   private static final Logger logger = LoggerFactory.getLogger(BasicStatisticsService.class);
 
+  /** Config key for whether anything is recorded at all. */
+  private static final String ENABLED_KEY = "enabled";
+
   /** Config key for an administrator-set override of the data-completeness threshold date (an ISO date). */
   private static final String COMPLETENESS_THRESHOLD_DATE_KEY = "completeness.threshold.date";
 
@@ -99,6 +102,9 @@ public class BasicStatisticsService implements FileFetchListener {
 
   /** How often the raw event retention sweep runs. Cheap once the table is actually bounded by retention. */
   private static final long RETENTION_SWEEP_INTERVAL_HOURS = 1;
+
+  /** If false, nothing is recorded: pushed events and file fetches are ignored. */
+  private volatile boolean enabled = true;
 
   private volatile LocalDate configuredCompletenessThreshold;
 
@@ -212,6 +218,18 @@ public class BasicStatisticsService implements FileFetchListener {
 
   @Modified
   void modified(Map<String, Object> properties) {
+    enabled = parseEnabled(properties);
+    if (enabled) {
+      // The first recorded version is the default completeness threshold, so it must not be recorded before
+      // statistics are actually recorded
+      try {
+        persistence.ensureVersionRecorded();
+      } catch (BasicStatisticsDatabaseException e) {
+        logger.warn("Could not record statistics version", e);
+      }
+    } else {
+      logger.info("Basic statistics are disabled, nothing is recorded");
+    }
     configuredCompletenessThreshold = parseCompletenessThreshold(properties);
     clientPushRateLimiter = createClientPushRateLimiter(properties);
     rawEventRetentionDays = parseLimit(properties, RAW_EVENT_RETENTION_DAYS_KEY, DEFAULT_RAW_EVENT_RETENTION_DAYS);
@@ -233,6 +251,13 @@ public class BasicStatisticsService implements FileFetchListener {
       fileFetchExecutor.shutdownNow();
       Thread.currentThread().interrupt();
     }
+  }
+
+  /**
+   * @return whether statistics are recorded. If not, pushed events must be ignored.
+   */
+  public boolean isEnabled() {
+    return enabled;
   }
 
   public ClientPushRateLimiter getClientPushRateLimiter() {
@@ -299,6 +324,19 @@ public class BasicStatisticsService implements FileFetchListener {
     }
     logger.warn("Invalid {} '{}', using {}", key, value, defaultValue);
     return defaultValue;
+  }
+
+  private boolean parseEnabled(Map<String, Object> properties) {
+    Object value = properties.get(ENABLED_KEY);
+    if (value == null) {
+      return true;
+    }
+    String text = value.toString().trim();
+    if ("true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text)) {
+      return Boolean.parseBoolean(text);
+    }
+    logger.warn("Invalid {} '{}', using true", ENABLED_KEY, value);
+    return true;
   }
 
   private LocalDate parseCompletenessThreshold(Map<String, Object> properties) {
@@ -393,6 +431,9 @@ public class BasicStatisticsService implements FileFetchListener {
   @Override
   public void fileFetched(String path, String contentType, Instant timestamp, long from, Long to,
           HttpServletRequest request) {
+    if (!enabled) {
+      return;
+    }
     // We only care about request that fetch "video" files for now
     // Media types are case-insensitive (RFC 2045/7231), and MimeTypes.xml declares HLS as "application/x-mpegURL"
     // while the MimeTypes.HLS constant uses "application/X-mpegURL", so a case-sensitive comparison here would miss

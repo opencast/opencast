@@ -75,11 +75,6 @@ public class BasicStatisticsDatabaseServiceImpl implements BasicStatisticsDataba
   public void activate(ComponentContext cc) {
     logger.info("Activating persistence manager for basic statistics");
     db = dbSessionFactory.createSession(emf);
-    try {
-      ensureVersionRecorded();
-    } catch (BasicStatisticsDatabaseException e) {
-      logger.warn("Could not record statistics version", e);
-    }
   }
 
   /**

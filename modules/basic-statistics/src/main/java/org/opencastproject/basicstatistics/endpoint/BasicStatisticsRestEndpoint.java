@@ -190,7 +190,8 @@ public class BasicStatisticsRestEndpoint {
   @Produces(MediaType.APPLICATION_JSON)
   @RestQuery(
       name = "clientPush",
-      description = "Unauthenticated request for clients, i.e. user browers",
+      description = "Unauthenticated request for clients, i.e. user browers. If basic statistics are disabled, "
+          + "nothing is stored.",
       responses = {
           @RestResponse(
               responseCode = HttpServletResponse.SC_OK,
@@ -211,6 +212,9 @@ public class BasicStatisticsRestEndpoint {
           + "error: string with short, developer focussed error message }"
   )
   public Response clientPush(@Context HttpServletRequest request) {
+    if (!basicStatisticsService.isEnabled()) {
+      return nothingStored();
+    }
     // Behind a trusted reverse proxy, Opencast's own request filter already validates X-Forwarded-For and
     // rewrites getRemoteAddr() to the real client IP; the header itself is left untouched, so reading it here
     // directly would use an unvalidated, client-controlled value instead.
@@ -240,7 +244,7 @@ public class BasicStatisticsRestEndpoint {
       byte[] body = readInputStream(request, rateLimiter.getMaxRequestBytes());
       if (body != null && !rateLimiter.allow(ip, body.length)) {
         logger.debug("Ignoring a client push of at least {} bytes, as a rate limit was reached", body.length);
-        return Response.ok(GSON.toJson(new PushResponse(0, List.of())), MediaType.APPLICATION_JSON).build();
+        return nothingStored();
       }
       String json = body == null ? null : new String(body, StandardCharsets.UTF_8);
 
@@ -326,7 +330,7 @@ public class BasicStatisticsRestEndpoint {
           + "Unlike file fetches that this server records itself, this endpoint does not merge connecting byte "
           + "ranges of fetch-file events (e.g. adaptive streaming segments of the same file) into one. Trusted "
           + "pushers are responsible for merging those themselves before pushing, to avoid storing one event per "
-          + "segment.",
+          + "segment. If basic statistics are disabled, nothing is stored.",
       responses = {
           @RestResponse(
               responseCode = HttpServletResponse.SC_OK,
@@ -347,6 +351,9 @@ public class BasicStatisticsRestEndpoint {
           + "error: string with short, developer focussed error message }"
   )
   public Response trustedPush(@Context HttpServletRequest request) {
+    if (!basicStatisticsService.isEnabled()) {
+      return nothingStored();
+    }
     try {
       byte[] body = readInputStream(request, Long.MAX_VALUE);
       String json = body == null ? null : new String(body, StandardCharsets.UTF_8);
@@ -512,6 +519,11 @@ public class BasicStatisticsRestEndpoint {
     }
 
     return null;
+  }
+
+  /** The answer to a push of which nothing is stored, without telling the client why */
+  private static Response nothingStored() {
+    return Response.ok(GSON.toJson(new PushResponse(0, List.of())), MediaType.APPLICATION_JSON).build();
   }
 
   @GET

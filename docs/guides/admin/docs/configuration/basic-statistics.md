@@ -14,11 +14,21 @@ Configuration
 
 The configuration file is `etc/org.opencastproject.basicstatistics.BasicStatisticsService.cfg`.
 
+Basic statistics are recorded by default. To stop recording them, set:
+
+    enabled=false
+
+Opencast then ignores the statistics that players and file servers send, and its own file server does not record file
+fetches. Statistics recorded before stay available. Set this on all nodes: most statistics arrive at the presentation
+nodes, as players send them there and the video files are served from there.
+
 Statistical data may be incomplete or missing from before Opencast started collecting it. Users are told about this
-using a threshold date. By default, this is the date statistics were first started on the server. To use a specific date
+using a threshold date. By default, this is the date statistics were first enabled on the server. To use a specific date
 instead, set it in ISO format:
 
     completeness.threshold.date=2026-08-28
+
+The threshold does not cover times in which statistics were disabled later on.
 
 Everybody can send statistics to Opencast, as they come from the browsers of the viewers. To keep anyone from filling up the database, there are limits for what one client can send, in bytes: for a single request, and for all the requests of one IP address within a minute and within an hour. Anything above a limit is ignored. A limit of 0 means there is no limit. These are the defaults:
 

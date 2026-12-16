@@ -62,8 +62,11 @@ public class BasicStatisticsRestEndpointTest {
   private final List<InetAddress> hashedIps = new ArrayList<>();
   private final List<String> hashedUserAgents = new ArrayList<>();
 
+  private boolean enabled;
+
   @BeforeEach
   public void setUp() {
+    enabled = true;
     stored.clear();
     hashedIps.clear();
     hashedUserAgents.clear();
@@ -71,6 +74,11 @@ public class BasicStatisticsRestEndpointTest {
 
   private BasicStatisticsRestEndpoint endpoint(String requestBody) {
     BasicStatisticsService service = new BasicStatisticsService() {
+      @Override
+      public boolean isEnabled() {
+        return enabled;
+      }
+
       @Override
       public void create(List<RawEvent> events) {
         stored.addAll(events);
@@ -199,6 +207,20 @@ public class BasicStatisticsRestEndpointTest {
     assertEquals(EventType.VIDEO_PLAY, event.getEventType());
     assertNull(event.getEventPayload());
     assertEquals(Long.valueOf(SESSION), event.getSession());
+  }
+
+  @Test
+  public void testPushStoresNothingWhenDisabled() {
+    enabled = false;
+
+    JsonObject clientResponse = responseBody(clientPush(null, event()));
+    JsonObject trustedResponse = responseBody(trustedPush(trustedEvent()));
+
+    assertEquals(0, clientResponse.get("accepted").getAsInt());
+    assertEquals(0, clientResponse.getAsJsonArray("rejected").size());
+    assertEquals(0, trustedResponse.get("accepted").getAsInt());
+    assertEquals(0, trustedResponse.getAsJsonArray("rejected").size());
+    assertEquals(0, stored.size());
   }
 
   @Test

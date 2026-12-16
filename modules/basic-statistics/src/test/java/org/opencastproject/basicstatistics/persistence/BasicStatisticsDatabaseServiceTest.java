@@ -181,7 +181,7 @@ public class BasicStatisticsDatabaseServiceTest {
 
   @Test
   public void testVersionIsRecordedOnce() throws Exception {
-    assertEquals(List.of("1:v1"), versions());
+    assertEquals(List.of(), versions());
 
     service.ensureVersionRecorded();
     service.ensureVersionRecorded();
