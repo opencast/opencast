@@ -1,0 +1,26 @@
+The `acl` field of `/ingest/addMediaPackage` and `/ingest/addMediaPackage/{workflowDefinitionId}` is now
+validated. An ACL Opencast cannot fully understand is rejected with HTTP 400 and a message describing the
+problem. Before, such an ACL was stored as the episode ACL as-is. Opencast then could not read it and
+silently fell back to the series ACL, so the ACL sent with the ingest was lost.
+
+The field accepts these formats:
+
+- Opencast JSON, e.g. `{"acl":{"ace":[{"role":"ROLE_USER","action":"read","allow":true}]}}`. `allow` is
+  optional and defaults to `true`. Unknown or repeated keys, missing or empty `role` and `action` values and
+  non-boolean `allow` values are rejected. The bare JSON array used by the External API is not accepted.
+- Opencast ACL XML with the root element `acl` in the namespace `http://org.opencastproject.security`.
+  Every `ace` element needs exactly one `role`, `action` and `allow` element, and `allow` must be exactly
+  `true` or `false`. Unknown elements and attributes are rejected.
+
+In both formats, `role` and `action` values that start or end with whitespace are rejected.
+
+XACML is no longer accepted in this field, although the endpoint documentation used to mention it. It never
+worked: Opencast turned any XACML policy sent here into an empty ACL, which made the event accessible to
+administrators only.
+
+An empty ACL has to be stated explicitly, e.g. as `{"acl":{"ace":[]}}`. `{}` or `{"acl":null}` are
+rejected. An empty `acl` field is ignored, like any other empty field. Only one `acl` field per request is
+allowed. 400 Bad Request responses of the ingest REST service are now sent as `text/plain` instead of
+`text/xml`.
+
+There are no database schema or search index changes. ACLs Opencast has already stored are not affected.
