@@ -30,9 +30,14 @@ import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseEx
 import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseService;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseException;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseService;
+import org.opencastproject.opensearch.api.SearchIndexException;
 import org.opencastproject.opensearch.index.OpenSearchIndex;
+import org.opencastproject.opensearch.index.objects.event.EventSearchQuery;
+import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
+import org.opencastproject.security.api.Permissions;
 import org.opencastproject.security.api.SecurityService;
+import org.opencastproject.security.api.User;
 import org.opencastproject.security.util.SecurityUtil;
 
 import org.osgi.service.component.ComponentContext;
@@ -216,6 +221,26 @@ public class BasicStatisticsAggregationService {
         logger.warn("Unable to shut down Quartz scheduler", e);
       }
     }
+  }
+
+  /**
+   * Whether the current user may read the statistics of an item: administrators may read all of them, everyone else
+   * only those of items they have write access to. Statistics of items that no longer exist are kept, so only
+   * administrators can still read them.
+   */
+  public boolean mayReadStatistics(ItemType itemType, String itemId) throws SearchIndexException {
+    User user = securityService.getUser();
+    Organization organization = securityService.getOrganization();
+    if (SecurityUtil.isAdmin(user, organization)) {
+      return true;
+    }
+    return switch (itemType) {
+      case VIDEO -> openSearchIndex.getByQuery(new EventSearchQuery(organization.getId(), user)
+          .withoutActions()
+          .withAction(Permissions.Action.WRITE)
+          .withIdentifier(itemId))
+          .getDocumentCount() > 0;
+    };
   }
 
   /**

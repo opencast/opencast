@@ -35,6 +35,7 @@ import org.opencastproject.basicstatisticsaggregation.AggregatedTotal;
 import org.opencastproject.basicstatisticsaggregation.BasicStatisticsAggregationService;
 import org.opencastproject.basicstatisticsaggregation.BasicStatisticsAggregationService.ReaggregationRunningException;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseException;
+import org.opencastproject.opensearch.api.SearchIndexException;
 import org.opencastproject.security.api.SecurityConstants;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.User;
@@ -101,7 +102,8 @@ public class BasicStatisticsAggregationRestEndpoint {
   @Produces(MediaType.APPLICATION_JSON)
   @RestQuery(
       name = "getTotal",
-      description = "Get the all-time view/watchtime total for an item.",
+      description = "Get the all-time view/watchtime total for an item. Administrators can read the statistics of "
+          + "all items, other users only those of items they have write access to.",
       returnDescription = "A JSON object with the item's all-time views and watchtime (in seconds).",
       pathParameters = {
           @RestParameter(name = "itemType", isRequired = true, type = STRING, defaultValue = "video",
@@ -114,6 +116,8 @@ public class BasicStatisticsAggregationRestEndpoint {
       responses = {
           @RestResponse(description = "Returns the total.", responseCode = SC_OK),
           @RestResponse(description = "itemType is unknown or itemId is missing.", responseCode = SC_BAD_REQUEST),
+          @RestResponse(description = "The current user may not read the statistics of this item, or it does not "
+              + "exist.", responseCode = SC_FORBIDDEN),
           @RestResponse(description = "Could not fetch the total.", responseCode = SC_INTERNAL_SERVER_ERROR),
       })
   public Response getTotal(@PathParam("itemType") String itemTypeParam, @QueryParam("itemId") String itemId) {
@@ -125,6 +129,9 @@ public class BasicStatisticsAggregationRestEndpoint {
     }
 
     try {
+      if (!basicStatisticsAggregationService.mayReadStatistics(itemType, itemId)) {
+        return Response.status(Response.Status.FORBIDDEN).build();
+      }
       AggregatedTotal total = basicStatisticsAggregationService.getTotal(itemType, itemId);
 
       TotalDto dto = new TotalDto();
@@ -134,7 +141,7 @@ public class BasicStatisticsAggregationRestEndpoint {
       dto.setWatchtime(total.getTotalWatchtime());
 
       return Response.ok(GSON.toJson(dto), MediaType.APPLICATION_JSON).build();
-    } catch (BasicStatisticsAggregationDatabaseException e) {
+    } catch (BasicStatisticsAggregationDatabaseException | SearchIndexException e) {
       logger.warn("Could not fetch total for item {}", itemId, e);
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
     }
@@ -146,7 +153,8 @@ public class BasicStatisticsAggregationRestEndpoint {
   @RestQuery(
       name = "getDailyStats",
       description = "Get the hourly view/watchtime buckets for an item over a range of days. Only days with views "
-          + "or watchtime are included.",
+          + "or watchtime are included. Administrators can read the statistics of all items, other users only those "
+          + "of items they have write access to.",
       returnDescription = "A JSON array of per-day objects, each with 24 hourly view counts and 24 hourly "
           + "watchtime values (in seconds).",
       pathParameters = {
@@ -164,6 +172,8 @@ public class BasicStatisticsAggregationRestEndpoint {
       responses = {
           @RestResponse(description = "Returns the daily stats.", responseCode = SC_OK),
           @RestResponse(description = "A parameter is missing or malformed.", responseCode = SC_BAD_REQUEST),
+          @RestResponse(description = "The current user may not read the statistics of this item, or it does not "
+              + "exist.", responseCode = SC_FORBIDDEN),
           @RestResponse(description = "Could not fetch the daily stats.", responseCode = SC_INTERNAL_SERVER_ERROR),
       })
   public Response getDailyStats(@PathParam("itemType") String itemTypeParam, @QueryParam("itemId") String itemId,
@@ -193,6 +203,9 @@ public class BasicStatisticsAggregationRestEndpoint {
     }
 
     try {
+      if (!basicStatisticsAggregationService.mayReadStatistics(itemType, itemId)) {
+        return Response.status(Response.Status.FORBIDDEN).build();
+      }
       List<AggregatedEvent> events = basicStatisticsAggregationService.getAggregatedEvents(itemType, itemId, from,
           to);
 
@@ -202,7 +215,7 @@ public class BasicStatisticsAggregationRestEndpoint {
       }
 
       return Response.ok(GSON.toJson(dtos), MediaType.APPLICATION_JSON).build();
-    } catch (BasicStatisticsAggregationDatabaseException e) {
+    } catch (BasicStatisticsAggregationDatabaseException | SearchIndexException e) {
       logger.warn("Could not fetch daily stats for item {}", itemId, e);
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
     }
