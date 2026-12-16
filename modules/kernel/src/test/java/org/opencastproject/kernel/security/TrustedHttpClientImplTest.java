@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.opencastproject.job.api.Job;
 import org.opencastproject.kernel.rest.CurrentJobFilter;
 import org.opencastproject.security.api.DefaultOrganization;
+import org.opencastproject.security.api.JaxbOrganization;
 import org.opencastproject.security.api.JaxbUser;
 import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
@@ -888,5 +889,55 @@ public class TrustedHttpClientImplTest {
     assertTrue(
         Arrays.stream(request.getValues().get(5).getHeaders(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER))
         .anyMatch(header -> DelegatingAuthenticationEntryPoint.DIGEST_AUTH.equals(header.getValue())));
+  }
+
+  @Test
+  public void testInternalHeadersOnlySentToClusterNodes() throws IOException {
+    DefaultOrganization organization = new DefaultOrganization();
+    SecurityService secSvc = createNiceMock(SecurityService.class);
+    expect(secSvc.getOrganization()).andReturn(organization).anyTimes();
+    expect(secSvc.getUser()).andReturn(new JaxbUser("alice", "test", JaxbOrganization.fromOrganization(organization)))
+        .anyTimes();
+    replay(secSvc);
+
+    UrlSigningService urlSigningService = EasyMock.createNiceMock(UrlSigningService.class);
+    EasyMock.expect(urlSigningService.accepts(EasyMock.anyString())).andReturn(false).anyTimes();
+    EasyMock.replay(urlSigningService);
+
+    Capture<HttpUriRequest> request = EasyMock.newCapture(CaptureType.ALL);
+    CloseableHttpClient httpClient = createNiceMock(CloseableHttpClient.class);
+    expect(httpClient.execute(EasyMock.capture(request))).andReturn(okResponse).anyTimes();
+    HttpClientBuilder httpClientBuilder = createNiceMock(HttpClientBuilder.class);
+    expect(httpClientBuilder.build()).andReturn(httpClient).anyTimes();
+    replay(httpClientBuilder, httpClient);
+
+    client = new TrustedHttpClientImpl("u", "p") {
+      @Override
+      public HttpClientBuilder makeHttpClientBuilder(int connectionTimeout, int socketTimeout) {
+        return httpClientBuilder;
+      }
+    };
+    client.setSecurityService(secSvc);
+    client.setServiceRegistry(serviceRegistry);
+    client.setOrganizationDirectoryService(organizationDirectoryService);
+    client.setUrlSigningService(urlSigningService);
+
+    // Registered node
+    client.execute(new HttpGet("http://admin.example.org/info/me.json"));
+    // External host
+    client.execute(new HttpGet("http://www.example.org/video.mp4"));
+
+    HttpUriRequest internal = request.getValues().get(0);
+    assertEquals("20", internal.getFirstHeader(CurrentJobFilter.CURRENT_JOB_HEADER).getValue());
+    assertEquals(organization.getId(), internal.getFirstHeader(SecurityConstants.ORGANIZATION_HEADER).getValue());
+    assertEquals("alice", internal.getFirstHeader(SecurityConstants.USER_HEADER).getValue());
+    assertEquals(DelegatingAuthenticationEntryPoint.DIGEST_AUTH,
+        internal.getFirstHeader(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER).getValue());
+
+    HttpUriRequest external = request.getValues().get(1);
+    assertFalse(external.containsHeader(CurrentJobFilter.CURRENT_JOB_HEADER));
+    assertFalse(external.containsHeader(SecurityConstants.ORGANIZATION_HEADER));
+    assertFalse(external.containsHeader(SecurityConstants.USER_HEADER));
+    assertFalse(external.containsHeader(DelegatingAuthenticationEntryPoint.REQUESTED_AUTH_HEADER));
   }
 }
