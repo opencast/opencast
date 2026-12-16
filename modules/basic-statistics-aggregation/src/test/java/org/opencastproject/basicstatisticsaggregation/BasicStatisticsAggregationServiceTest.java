@@ -233,7 +233,7 @@ public class BasicStatisticsAggregationServiceTest {
     views[10] = 3;
     earlier.setViews(views);
     earlier.setWatchtime(new long[24]);
-    aggregationDatabase.updateAggregatedEventAndTotal(earlier, 3, 0);
+    aggregationDatabase.updateAggregatedEventAndTotal(earlier, 3, 0, Instant.now());
     archive(view(1L, at(DAY, 10, 0)));
 
     assertEquals(1, service.reaggregate(ItemType.VIDEO, ITEM_ID, null, null));

@@ -24,12 +24,16 @@ package org.opencastproject.basicstatisticsaggregation;
 import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatistics.persistence.ItemTypeConverter;
 
+import java.time.Instant;
+
 import javax.persistence.Column;
 import javax.persistence.Convert;
 import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
+import javax.persistence.Index;
+import javax.persistence.NamedQueries;
 import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
@@ -42,12 +46,24 @@ import javax.persistence.UniqueConstraint;
 @Entity(name = "AggregatedTotal")
 @Table(name = "oc_basic_statistics_aggregation_total", uniqueConstraints = {
     @UniqueConstraint(columnNames = { "organization", "item_type", "item_id" })
+}, indexes = {
+    @Index(name = "IX_oc_basic_statistics_aggregation_total_changed",
+        columnList = "organization, item_type, last_changed")
 })
-@NamedQuery(
-    name = "AggregatedTotal.find",
-    query = "SELECT t FROM AggregatedTotal t WHERE t.organization = :organization AND t.itemType = :itemType "
-        + "AND t.itemId = :itemId"
-)
+@NamedQueries({
+    @NamedQuery(
+        name = "AggregatedTotal.find",
+        query = "SELECT t FROM AggregatedTotal t WHERE t.organization = :organization AND t.itemType = :itemType "
+            + "AND t.itemId = :itemId"
+    ),
+    @NamedQuery(
+        name = "AggregatedTotal.findChanged",
+        query = "SELECT t FROM AggregatedTotal t WHERE t.organization = :organization AND t.itemType = :itemType "
+            + "AND t.lastChanged < :until "
+            + "AND (t.lastChanged > :since OR (t.lastChanged = :since AND t.itemId > :after)) "
+            + "ORDER BY t.lastChanged, t.itemId"
+    ),
+})
 public class AggregatedTotal {
 
   @Id
@@ -70,6 +86,10 @@ public class AggregatedTotal {
 
   @Column(name = "total_watchtime", nullable = false)
   private long totalWatchtime;
+
+  /** When the views or watchtime of the item last changed, on any day. */
+  @Column(name = "last_changed", nullable = false)
+  private Instant lastChanged;
 
   public AggregatedTotal() {
   }
@@ -128,5 +148,13 @@ public class AggregatedTotal {
       throw new IllegalArgumentException("totalWatchtime must not be negative");
     }
     this.totalWatchtime = totalWatchtime;
+  }
+
+  public Instant getLastChanged() {
+    return lastChanged;
+  }
+
+  public void setLastChanged(Instant lastChanged) {
+    this.lastChanged = lastChanged;
   }
 }

@@ -34,7 +34,9 @@ import org.osgi.service.component.annotations.Reference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 
 import javax.persistence.EntityManager;
@@ -107,24 +109,13 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
   }
 
   @Override
-  public void updateAggregatedEvent(AggregatedEvent event) throws BasicStatisticsAggregationDatabaseException {
+  public void updateAggregatedEventAndTotal(AggregatedEvent event, long viewsDelta, long watchtimeDelta,
+      Instant changedAt) throws BasicStatisticsAggregationDatabaseException {
     try {
       db.execTx(em -> {
-        persistEvent(em, event);
-      });
-    } catch (Exception e) {
-      throw new BasicStatisticsAggregationDatabaseException("Could not persist aggregated event", e);
-    }
-  }
-
-  @Override
-  public void updateAggregatedEventAndTotal(AggregatedEvent event, long viewsDelta, long watchtimeDelta)
-          throws BasicStatisticsAggregationDatabaseException {
-    try {
-      db.execTx(em -> {
-        persistEvent(em, event);
+        boolean changed = persistEvent(em, event);
         applyTotalDelta(em, event.getOrganization(), event.getItemType(), event.getItemId(), viewsDelta,
-            watchtimeDelta);
+            watchtimeDelta, changed, changedAt);
       });
     } catch (Exception e) {
       throw new BasicStatisticsAggregationDatabaseException("Could not persist aggregated event and total", e);
@@ -145,41 +136,63 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
   }
 
   @Override
-  public void addToTotal(String organization, ItemType itemType, String itemId, long viewsDelta,
-      long watchtimeDelta) throws BasicStatisticsAggregationDatabaseException {
+  public List<AggregatedTotal> getChangedTotals(String organization, ItemType itemType, Instant since, String after,
+      Instant until, int limit) throws BasicStatisticsAggregationDatabaseException {
     try {
-      db.execTx(em -> {
-        applyTotalDelta(em, organization, itemType, itemId, viewsDelta, watchtimeDelta);
+      return db.exec(em -> {
+        TypedQuery<AggregatedTotal> query = em.createNamedQuery("AggregatedTotal.findChanged",
+            AggregatedTotal.class);
+        query.setParameter("organization", organization);
+        query.setParameter("itemType", itemType);
+        query.setParameter("since", since);
+        query.setParameter("after", after);
+        query.setParameter("until", until);
+        query.setMaxResults(limit);
+        return query.getResultList();
       });
     } catch (Exception e) {
-      throw new BasicStatisticsAggregationDatabaseException("Could not update aggregated total", e);
+      throw new BasicStatisticsAggregationDatabaseException("Could not fetch changed totals", e);
     }
   }
 
-  /** Finds the existing day, if any, and makes {@code event}'s values its new values. */
-  private void persistEvent(EntityManager em, AggregatedEvent event) {
+  /**
+   * Finds the existing day, if any, and makes {@code event}'s values its new values.
+   *
+   * @return whether the day's values changed
+   */
+  private boolean persistEvent(EntityManager em, AggregatedEvent event) {
     AggregatedEvent existing = findByDay(em, event.getOrganization(), event.getItemType(), event.getItemId(),
         event.getDay());
     if (existing == null) {
       em.persist(event);
-    } else {
-      existing.setViews(event.getViews());
-      existing.setWatchtime(event.getWatchtime());
+      return true;
     }
+    boolean changed = !Arrays.equals(existing.getViews(), event.getViews())
+        || !Arrays.equals(existing.getWatchtime(), event.getWatchtime());
+    existing.setViews(event.getViews());
+    existing.setWatchtime(event.getWatchtime());
+    return changed;
   }
 
-  /** Finds the existing total, if any, and adds the given deltas to it, creating it first if necessary. */
+  /**
+   * Finds the existing total, if any, and adds the given deltas to it, creating it first if necessary. A new total
+   * always counts as changed.
+   */
   private void applyTotalDelta(EntityManager em, String organization, ItemType itemType, String itemId,
-      long viewsDelta, long watchtimeDelta) {
+      long viewsDelta, long watchtimeDelta, boolean changed, Instant changedAt) {
     AggregatedTotal total = findTotal(em, organization, itemType, itemId);
     if (total == null) {
       total = new AggregatedTotal(organization, itemType, itemId);
       total.setTotalViews(viewsDelta);
       total.setTotalWatchtime(watchtimeDelta);
+      total.setLastChanged(changedAt);
       em.persist(total);
     } else {
       total.setTotalViews(total.getTotalViews() + viewsDelta);
       total.setTotalWatchtime(total.getTotalWatchtime() + watchtimeDelta);
+      if (changed) {
+        total.setLastChanged(changedAt);
+      }
     }
   }
 

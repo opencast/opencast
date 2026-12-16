@@ -33,7 +33,6 @@ import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatistic
 import org.opencastproject.opensearch.api.SearchIndexException;
 import org.opencastproject.opensearch.index.OpenSearchIndex;
 import org.opencastproject.opensearch.index.objects.event.EventSearchQuery;
-import org.opencastproject.security.api.Organization;
 import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.Permissions;
 import org.opencastproject.security.api.SecurityService;
@@ -112,6 +111,9 @@ public class BasicStatisticsAggregationService {
 
   /** How much of a backlog of raw events is read at once, e.g. after aggregation was not running for a while. */
   private static final Duration CATCH_UP_SLICE = Duration.ofHours(1);
+
+  /** How old a change has to be before {@link #getChangedTotals} returns it. */
+  private static final Duration CHANGE_SETTLE_TIME = Duration.ofSeconds(5);
 
   private static final Logger logger = LoggerFactory.getLogger(BasicStatisticsAggregationService.class);
 
@@ -229,18 +231,38 @@ public class BasicStatisticsAggregationService {
    * administrators can still read them.
    */
   public boolean mayReadStatistics(ItemType itemType, String itemId) throws SearchIndexException {
-    User user = securityService.getUser();
-    Organization organization = securityService.getOrganization();
-    if (SecurityUtil.isAdmin(user, organization)) {
+    if (currentUserIsAdmin()) {
       return true;
     }
+    User user = securityService.getUser();
+    String organization = securityService.getOrganization().getId();
     return switch (itemType) {
-      case VIDEO -> openSearchIndex.getByQuery(new EventSearchQuery(organization.getId(), user)
+      case VIDEO -> openSearchIndex.getByQuery(new EventSearchQuery(organization, user)
           .withoutActions()
           .withAction(Permissions.Action.WRITE)
           .withIdentifier(itemId))
           .getDocumentCount() > 0;
     };
+  }
+
+  private boolean currentUserIsAdmin() {
+    return SecurityUtil.isAdmin(securityService.getUser(), securityService.getOrganization());
+  }
+
+  /**
+   * Get the totals of the items whose statistics changed at or after {@code since}, scoped to the current request's
+   * organization, ordered by their last change and then by their id. Items that changed exactly at {@code since} are
+   * only included if their id comes after {@code after}, if given, so that a client can continue where the previous
+   * page ended.
+   * <p>
+   * Changes are only returned once they are at least {@link #CHANGE_SETTLE_TIME} old. Some databases store the time
+   * of a change only to the second, and a change is committed shortly after that time is taken. Without the delay, a
+   * change could still appear before the point a client has already read up to, and the client would miss it.
+   */
+  public List<AggregatedTotal> getChangedTotals(ItemType itemType, Instant since, String after, int limit)
+          throws BasicStatisticsAggregationDatabaseException {
+    return aggregationDatabase.getChangedTotals(securityService.getOrganization().getId(), itemType, since,
+        after == null ? "" : after, Instant.now(clock).minus(CHANGE_SETTLE_TIME), limit);
   }
 
   /**
@@ -445,7 +467,7 @@ public class BasicStatisticsAggregationService {
     long deltaViews = Arrays.stream(recomputed.getViews()).sum() - previousViews;
     long deltaWatchtime = Arrays.stream(recomputed.getWatchtime()).sum() - previousWatchtime;
     // Both in one transaction, so a crash between them can never leave the total out of sync with the buckets.
-    aggregationDatabase.updateAggregatedEventAndTotal(updated, deltaViews, deltaWatchtime);
+    aggregationDatabase.updateAggregatedEventAndTotal(updated, deltaViews, deltaWatchtime, Instant.now(clock));
   }
 
   /** Thrown if a re-aggregation is requested while another one is running. */

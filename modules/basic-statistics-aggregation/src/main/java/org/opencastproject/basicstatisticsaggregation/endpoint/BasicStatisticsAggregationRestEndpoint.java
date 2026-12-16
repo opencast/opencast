@@ -26,6 +26,7 @@ import static javax.servlet.http.HttpServletResponse.SC_CONFLICT;
 import static javax.servlet.http.HttpServletResponse.SC_FORBIDDEN;
 import static javax.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
 import static javax.servlet.http.HttpServletResponse.SC_OK;
+import static org.opencastproject.util.doc.rest.RestParameter.Type.INTEGER;
 import static org.opencastproject.util.doc.rest.RestParameter.Type.STRING;
 
 import org.opencastproject.basicstatistics.ItemType;
@@ -53,6 +54,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -92,6 +94,10 @@ public class BasicStatisticsAggregationRestEndpoint {
 
   private static final Gson GSON = new Gson();
 
+  /** The default and the maximum number of results of {@link #getChanged}. */
+  private static final int DEFAULT_CHANGED_LIMIT = 1000;
+  private static final int MAX_CHANGED_LIMIT = 10_000;
+
   /** The service */
   protected BasicStatisticsAggregationService basicStatisticsAggregationService;
 
@@ -104,7 +110,8 @@ public class BasicStatisticsAggregationRestEndpoint {
       name = "getTotal",
       description = "Get the all-time view/watchtime total for an item. Administrators can read the statistics of "
           + "all items, other users only those of items they have write access to.",
-      returnDescription = "A JSON object with the item's all-time views and watchtime (in seconds).",
+      returnDescription = "A JSON object with the item's all-time views and watchtime (in seconds), and when they "
+          + "last changed (lastChanged, omitted if they never did).",
       pathParameters = {
           @RestParameter(name = "itemType", isRequired = true, type = STRING, defaultValue = "video",
               description = "The item's type, e.g. video."),
@@ -133,14 +140,7 @@ public class BasicStatisticsAggregationRestEndpoint {
         return Response.status(Response.Status.FORBIDDEN).build();
       }
       AggregatedTotal total = basicStatisticsAggregationService.getTotal(itemType, itemId);
-
-      TotalDto dto = new TotalDto();
-      dto.setItemType(itemType.getApiName());
-      dto.setItemId(itemId);
-      dto.setViews(total.getTotalViews());
-      dto.setWatchtime(total.getTotalWatchtime());
-
-      return Response.ok(GSON.toJson(dto), MediaType.APPLICATION_JSON).build();
+      return Response.ok(GSON.toJson(toDto(total)), MediaType.APPLICATION_JSON).build();
     } catch (BasicStatisticsAggregationDatabaseException | SearchIndexException e) {
       logger.warn("Could not fetch total for item {}", itemId, e);
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
@@ -219,6 +219,97 @@ public class BasicStatisticsAggregationRestEndpoint {
       logger.warn("Could not fetch daily stats for item {}", itemId, e);
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
     }
+  }
+
+  @GET
+  @Path("{itemType}/changed")
+  @Produces(MediaType.APPLICATION_JSON)
+  @RestQuery(
+      name = "getChanged",
+      description = "Get the all-time totals of the items whose statistics changed since a given time, e.g. to keep "
+          + "a copy of them up to date. The results are ordered by their last change and then by their id. To get "
+          + "the next page, pass the lastChanged and the itemId of the last result as since and after. Changes are "
+          + "only returned once they are a few seconds old. Admin only.",
+      returnDescription = "A JSON array of totals, like those returned by the total endpoint.",
+      pathParameters = {
+          @RestParameter(name = "itemType", isRequired = true, type = STRING, defaultValue = "video",
+              description = "The items' type, e.g. video."),
+      },
+      restParameters = {
+          @RestParameter(name = "since", isRequired = true, type = STRING,
+              description = "Only items whose statistics changed at or after this time are returned, as an ISO "
+                  + "instant, e.g. 2026-01-01T00:00:00Z."),
+          @RestParameter(name = "after", isRequired = false, type = STRING,
+              description = "Of the items that changed exactly at since, only those whose id comes after this one "
+                  + "are returned."),
+          @RestParameter(name = "limit", isRequired = false, type = INTEGER, defaultValue = "" + DEFAULT_CHANGED_LIMIT,
+              description = "The maximum number of results, at most " + MAX_CHANGED_LIMIT + "."),
+      },
+      responses = {
+          @RestResponse(description = "Returns the totals.", responseCode = SC_OK),
+          @RestResponse(description = "itemType is unknown, or since or limit is missing or malformed.",
+              responseCode = SC_BAD_REQUEST),
+          @RestResponse(description = "The current user is not an organization or system administrator.",
+              responseCode = SC_FORBIDDEN),
+          @RestResponse(description = "Could not fetch the totals.", responseCode = SC_INTERNAL_SERVER_ERROR),
+      })
+  public Response getChanged(@PathParam("itemType") String itemTypeParam, @QueryParam("since") String sinceParam,
+      @QueryParam("after") String after, @QueryParam("limit") String limitParam) {
+    if (!currentUserIsAdmin()) {
+      return Response.status(Response.Status.FORBIDDEN).build();
+    }
+    ItemType itemType = parseItemType(itemTypeParam);
+    if (sinceParam == null) {
+      return Response.status(Response.Status.BAD_REQUEST)
+          .entity("since is required")
+          .build();
+    }
+    Instant since;
+    try {
+      since = Instant.parse(sinceParam);
+    } catch (DateTimeParseException e) {
+      return Response.status(Response.Status.BAD_REQUEST)
+          .entity("since must be an ISO instant, e.g. 2026-01-01T00:00:00Z")
+          .build();
+    }
+    String invalidLimit = "limit must be a number between 1 and " + MAX_CHANGED_LIMIT;
+    int limit;
+    try {
+      limit = limitParam == null ? DEFAULT_CHANGED_LIMIT : Integer.parseInt(limitParam);
+    } catch (NumberFormatException e) {
+      return Response.status(Response.Status.BAD_REQUEST)
+          .entity(invalidLimit)
+          .build();
+    }
+    if (limit < 1 || limit > MAX_CHANGED_LIMIT) {
+      return Response.status(Response.Status.BAD_REQUEST)
+          .entity(invalidLimit)
+          .build();
+    }
+
+    try {
+      List<TotalDto> dtos = new ArrayList<>();
+      for (AggregatedTotal total : basicStatisticsAggregationService.getChangedTotals(itemType, since, after,
+          limit)) {
+        dtos.add(toDto(total));
+      }
+      return Response.ok(GSON.toJson(dtos), MediaType.APPLICATION_JSON).build();
+    } catch (BasicStatisticsAggregationDatabaseException e) {
+      logger.warn("Could not fetch totals changed since {}", since, e);
+      return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
+    }
+  }
+
+  private static TotalDto toDto(AggregatedTotal total) {
+    TotalDto dto = new TotalDto();
+    dto.setItemType(total.getItemType().getApiName());
+    dto.setItemId(total.getItemId());
+    dto.setViews(total.getTotalViews());
+    dto.setWatchtime(total.getTotalWatchtime());
+    if (total.getLastChanged() != null) {
+      dto.setLastChanged(total.getLastChanged().toString());
+    }
+    return dto;
   }
 
   @POST

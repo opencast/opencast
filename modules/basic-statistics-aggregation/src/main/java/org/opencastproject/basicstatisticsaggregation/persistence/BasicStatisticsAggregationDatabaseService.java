@@ -25,6 +25,7 @@ import org.opencastproject.basicstatistics.ItemType;
 import org.opencastproject.basicstatisticsaggregation.AggregatedEvent;
 import org.opencastproject.basicstatisticsaggregation.AggregatedTotal;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -48,15 +49,14 @@ public interface BasicStatisticsAggregationDatabaseService {
       LocalDate from, LocalDate to) throws BasicStatisticsAggregationDatabaseException;
 
   /**
-   * Create or overwrite the hourly view/watchtime buckets for one day.
+   * Create or overwrite the hourly view/watchtime buckets for one day, and add the given deltas to the item's
+   * all-time total, creating it first if it doesn't exist yet. Both happen in a single transaction, so a failure
+   * between the two can never leave the total out of sync with the day's buckets.
+   *
+   * @param changedAt
+   *          becomes the total's last change if the day's buckets differ from the stored ones
    */
-  void updateAggregatedEvent(AggregatedEvent event) throws BasicStatisticsAggregationDatabaseException;
-
-  /**
-   * Like {@link #updateAggregatedEvent} followed by {@link #addToTotal}, but atomically: both happen in a single
-   * transaction, so a failure between the two can never leave the total out of sync with the day's buckets.
-   */
-  void updateAggregatedEventAndTotal(AggregatedEvent event, long viewsDelta, long watchtimeDelta)
+  void updateAggregatedEventAndTotal(AggregatedEvent event, long viewsDelta, long watchtimeDelta, Instant changedAt)
           throws BasicStatisticsAggregationDatabaseException;
 
   /**
@@ -66,8 +66,10 @@ public interface BasicStatisticsAggregationDatabaseService {
           throws BasicStatisticsAggregationDatabaseException;
 
   /**
-   * Add to the all-time view/watchtime total for an item, creating it first if it doesn't exist yet.
+   * Get the totals of the items whose statistics changed before {@code until}, and at or after {@code since},
+   * ordered by their last change and then by their id. Items that changed exactly at {@code since} are only included
+   * if their id comes after {@code after}, so that a client can continue where the previous page ended.
    */
-  void addToTotal(String organization, ItemType itemType, String itemId, long viewsDelta, long watchtimeDelta)
-          throws BasicStatisticsAggregationDatabaseException;
+  List<AggregatedTotal> getChangedTotals(String organization, ItemType itemType, Instant since, String after,
+      Instant until, int limit) throws BasicStatisticsAggregationDatabaseException;
 }

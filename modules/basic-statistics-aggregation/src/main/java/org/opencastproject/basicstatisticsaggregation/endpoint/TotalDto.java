@@ -27,6 +27,8 @@ public class TotalDto {
   private String itemId;
   private long views;
   private long watchtime;
+  /** When the item's statistics last changed, as an ISO instant, or null if they never did */
+  private String lastChanged;
 
   public TotalDto() {
   }
@@ -61,5 +63,13 @@ public class TotalDto {
 
   public void setWatchtime(long watchtime) {
     this.watchtime = watchtime;
+  }
+
+  public String getLastChanged() {
+    return lastChanged;
+  }
+
+  public void setLastChanged(String lastChanged) {
+    this.lastChanged = lastChanged;
   }
 }
