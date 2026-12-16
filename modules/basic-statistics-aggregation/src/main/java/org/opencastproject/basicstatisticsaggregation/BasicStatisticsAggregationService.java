@@ -30,9 +30,11 @@ import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseEx
 import org.opencastproject.basicstatistics.persistence.BasicStatisticsDatabaseService;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseException;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseService;
+import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseService.TotalsSum;
 import org.opencastproject.opensearch.api.SearchIndexException;
 import org.opencastproject.opensearch.index.OpenSearchIndex;
 import org.opencastproject.opensearch.index.objects.event.EventSearchQuery;
+import org.opencastproject.opensearch.index.objects.series.SeriesSearchQuery;
 import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.Permissions;
 import org.opencastproject.security.api.SecurityService;
@@ -245,8 +247,38 @@ public class BasicStatisticsAggregationService {
     };
   }
 
+  /**
+   * Whether the current user may read the statistics of the items of a series: administrators may read all of them,
+   * everyone else only those of series they have write access to.
+   */
+  public boolean mayReadSeriesStatistics(String seriesId) throws SearchIndexException {
+    if (currentUserIsAdmin()) {
+      return true;
+    }
+    User user = securityService.getUser();
+    String organization = securityService.getOrganization().getId();
+    return openSearchIndex.getByQuery(new SeriesSearchQuery(organization, user)
+        .withoutActions()
+        .withAction(Permissions.Action.WRITE)
+        .withIdentifier(seriesId))
+        .getDocumentCount() > 0;
+  }
+
   private boolean currentUserIsAdmin() {
     return SecurityUtil.isAdmin(securityService.getUser(), securityService.getOrganization());
+  }
+
+  /**
+   * Sum up the all-time totals of all items of a series, scoped to the current request's organization.
+   */
+  public SeriesTotal getSeriesTotal(ItemType itemType, String seriesId)
+          throws SearchIndexException, BasicStatisticsAggregationDatabaseException {
+    String organization = securityService.getOrganization().getId();
+    List<String> itemIds = switch (itemType) {
+      case VIDEO -> openSearchIndex.getEventIdsOfSeries(seriesId, organization);
+    };
+    TotalsSum sum = aggregationDatabase.sumTotals(organization, itemType, itemIds);
+    return new SeriesTotal(itemIds.size(), sum.views(), sum.watchtime());
   }
 
   /**
@@ -468,6 +500,14 @@ public class BasicStatisticsAggregationService {
     long deltaWatchtime = Arrays.stream(recomputed.getWatchtime()).sum() - previousWatchtime;
     // Both in one transaction, so a crash between them can never leave the total out of sync with the buckets.
     aggregationDatabase.updateAggregatedEventAndTotal(updated, deltaViews, deltaWatchtime, Instant.now(clock));
+  }
+
+  /**
+   * The summed up all-time totals of the items of a series.
+   *
+   * @param items how many items the series has, with or without statistics
+   */
+  public record SeriesTotal(int items, long views, long watchtime) {
   }
 
   /** Thrown if a re-aggregation is requested while another one is running. */

@@ -36,7 +36,9 @@ import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 
 import javax.persistence.EntityManager;
@@ -152,6 +154,33 @@ public class BasicStatisticsAggregationDatabaseServiceImpl implements BasicStati
       });
     } catch (Exception e) {
       throw new BasicStatisticsAggregationDatabaseException("Could not fetch changed totals", e);
+    }
+  }
+
+  @Override
+  public TotalsSum sumTotals(String organization, ItemType itemType, Collection<String> itemIds)
+          throws BasicStatisticsAggregationDatabaseException {
+    // The PostgreSQL JDBC driver can send at most 32767 parameters with a statement, and a series can have more items
+    final int chunkSize = 1000;
+    List<String> ids = new ArrayList<>(itemIds);
+    try {
+      return db.exec(em -> {
+        long views = 0;
+        long watchtime = 0;
+        for (int start = 0; start < ids.size(); start += chunkSize) {
+          TypedQuery<Object[]> query = em.createNamedQuery("AggregatedTotal.sum", Object[].class);
+          query.setParameter("organization", organization);
+          query.setParameter("itemType", itemType);
+          query.setParameter("itemIds", ids.subList(start, Math.min(start + chunkSize, ids.size())));
+          Object[] sums = query.getSingleResult();
+          // SUM is null if no item of the chunk has statistics
+          views += sums[0] == null ? 0 : ((Number) sums[0]).longValue();
+          watchtime += sums[1] == null ? 0 : ((Number) sums[1]).longValue();
+        }
+        return new TotalsSum(views, watchtime);
+      });
+    } catch (Exception e) {
+      throw new BasicStatisticsAggregationDatabaseException("Could not sum up totals", e);
     }
   }
 

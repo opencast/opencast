@@ -63,6 +63,11 @@ import javax.persistence.UniqueConstraint;
             + "AND (t.lastChanged > :since OR (t.lastChanged = :since AND t.itemId > :after)) "
             + "ORDER BY t.lastChanged, t.itemId"
     ),
+    @NamedQuery(
+        name = "AggregatedTotal.sum",
+        query = "SELECT SUM(t.totalViews), SUM(t.totalWatchtime) FROM AggregatedTotal t "
+            + "WHERE t.organization = :organization AND t.itemType = :itemType AND t.itemId IN :itemIds"
+    ),
 })
 public class AggregatedTotal {
 

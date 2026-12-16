@@ -35,6 +35,7 @@ import org.opencastproject.basicstatisticsaggregation.AggregatedEvent;
 import org.opencastproject.basicstatisticsaggregation.AggregatedTotal;
 import org.opencastproject.basicstatisticsaggregation.BasicStatisticsAggregationService;
 import org.opencastproject.basicstatisticsaggregation.BasicStatisticsAggregationService.ReaggregationRunningException;
+import org.opencastproject.basicstatisticsaggregation.BasicStatisticsAggregationService.SeriesTotal;
 import org.opencastproject.basicstatisticsaggregation.persistence.BasicStatisticsAggregationDatabaseException;
 import org.opencastproject.opensearch.api.SearchIndexException;
 import org.opencastproject.security.api.SecurityConstants;
@@ -298,6 +299,55 @@ public class BasicStatisticsAggregationRestEndpoint {
       logger.warn("Could not fetch totals changed since {}", since, e);
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
     }
+  }
+
+  @GET
+  @Path("{itemType}/seriesTotal")
+  @Produces(MediaType.APPLICATION_JSON)
+  @RestQuery(
+      name = "getSeriesTotal",
+      description = "Get the sum of the all-time totals of all items of a series. Administrators can read the "
+          + "statistics of all series, other users only those of series they have write access to.",
+      returnDescription = "A JSON object with the number of items in the series, and the sum of their all-time "
+          + "views and watchtime (in seconds).",
+      pathParameters = {
+          @RestParameter(name = "itemType", isRequired = true, type = STRING, defaultValue = "video",
+              description = "The items' type, e.g. video."),
+      },
+      restParameters = {
+          @RestParameter(name = "seriesId", isRequired = true, type = STRING,
+              description = "The series' id."),
+      },
+      responses = {
+          @RestResponse(description = "Returns the sum.", responseCode = SC_OK),
+          @RestResponse(description = "itemType is unknown or seriesId is missing.", responseCode = SC_BAD_REQUEST),
+          @RestResponse(description = "The current user may not read the statistics of this series, or it does not "
+              + "exist.", responseCode = SC_FORBIDDEN),
+          @RestResponse(description = "Could not fetch the sum.", responseCode = SC_INTERNAL_SERVER_ERROR),
+      })
+  public Response getSeriesTotal(@PathParam("itemType") String itemTypeParam,
+      @QueryParam("seriesId") String seriesId) {
+    ItemType itemType = parseItemType(itemTypeParam);
+    if (seriesId == null || seriesId.isBlank()) {
+      return Response.status(Response.Status.BAD_REQUEST)
+          .entity("seriesId is required")
+          .build();
+    }
+
+    try {
+      if (!basicStatisticsAggregationService.mayReadSeriesStatistics(seriesId)) {
+        return Response.status(Response.Status.FORBIDDEN).build();
+      }
+      SeriesTotal total = basicStatisticsAggregationService.getSeriesTotal(itemType, seriesId);
+      return Response.ok(GSON.toJson(new SeriesTotalDto(itemType.getApiName(), seriesId, total.items(),
+          total.views(), total.watchtime())), MediaType.APPLICATION_JSON).build();
+    } catch (BasicStatisticsAggregationDatabaseException | SearchIndexException e) {
+      logger.warn("Could not fetch the total of series {}", seriesId, e);
+      return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
+    }
+  }
+
+  private record SeriesTotalDto(String itemType, String seriesId, int items, long views, long watchtime) {
   }
 
   private static TotalDto toDto(AggregatedTotal total) {

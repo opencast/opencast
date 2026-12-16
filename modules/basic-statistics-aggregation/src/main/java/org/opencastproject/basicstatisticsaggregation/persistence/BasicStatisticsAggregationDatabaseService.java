@@ -27,6 +27,7 @@ import org.opencastproject.basicstatisticsaggregation.AggregatedTotal;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -72,4 +73,14 @@ public interface BasicStatisticsAggregationDatabaseService {
    */
   List<AggregatedTotal> getChangedTotals(String organization, ItemType itemType, Instant since, String after,
       Instant until, int limit) throws BasicStatisticsAggregationDatabaseException;
+
+  /**
+   * Sum up the all-time totals of the given items. Items without statistics count as zero.
+   */
+  TotalsSum sumTotals(String organization, ItemType itemType, Collection<String> itemIds)
+          throws BasicStatisticsAggregationDatabaseException;
+
+  /** The sum of the all-time totals of several items. */
+  record TotalsSum(long views, long watchtime) {
+  }
 }

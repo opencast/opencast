@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -155,5 +156,23 @@ public class BasicStatisticsAggregationDatabaseServiceImplTest {
     return persistence.getChangedTotals(ORGANIZATION, ITEM_TYPE, since, after, until, limit).stream()
         .map(AggregatedTotal::getItemId)
         .collect(Collectors.toList());
+  }
+
+  @Test
+  public void sumTotalsCoversManyItems() throws Exception {
+    write("item-0", DAY, 2, 2, T1);
+    write("item-1499", DAY, 3, 3, T1);
+    write("not-asked-for", DAY, 100, 100, T1);
+    List<String> ids = new ArrayList<>();
+    for (int i = 0; i < 1500; i++) {
+      ids.add("item-" + i);
+    }
+
+    BasicStatisticsAggregationDatabaseService.TotalsSum sum = persistence.sumTotals(ORGANIZATION, ITEM_TYPE, ids);
+
+    assertEquals(5, sum.views());
+    assertEquals(0, sum.watchtime());
+    assertEquals(new BasicStatisticsAggregationDatabaseService.TotalsSum(0, 0),
+        persistence.sumTotals(ORGANIZATION, ITEM_TYPE, List.of()));
   }
 }

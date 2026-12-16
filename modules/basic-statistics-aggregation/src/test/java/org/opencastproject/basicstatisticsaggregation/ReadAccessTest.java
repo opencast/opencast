@@ -30,6 +30,8 @@ import org.opencastproject.opensearch.api.SearchResult;
 import org.opencastproject.opensearch.index.OpenSearchIndex;
 import org.opencastproject.opensearch.index.objects.event.Event;
 import org.opencastproject.opensearch.index.objects.event.EventSearchQuery;
+import org.opencastproject.opensearch.index.objects.series.Series;
+import org.opencastproject.opensearch.index.objects.series.SeriesSearchQuery;
 import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.JaxbOrganization;
 import org.opencastproject.security.api.JaxbRole;
@@ -40,6 +42,7 @@ import org.opencastproject.security.api.User;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.Test;
+
 
 public class ReadAccessTest {
 
@@ -71,6 +74,21 @@ public class ReadAccessTest {
     OpenSearchIndex index = index(Capture.newInstance(), 0);
 
     assertFalse(service(user("ROLE_USER"), index).mayReadStatistics(ItemType.VIDEO, ITEM_ID));
+  }
+
+  @Test
+  public void userWithWriteAccessToSeriesMayReadItsStatistics() throws Exception {
+    Capture<SeriesSearchQuery> query = Capture.newInstance();
+    @SuppressWarnings("unchecked")
+    SearchResult<Series> result = EasyMock.createMock(SearchResult.class);
+    EasyMock.expect(result.getDocumentCount()).andReturn(1L).anyTimes();
+    OpenSearchIndex index = EasyMock.createMock(OpenSearchIndex.class);
+    EasyMock.expect(index.getByQuery(EasyMock.capture(query))).andReturn(result);
+    EasyMock.replay(result, index);
+
+    assertTrue(service(user("ROLE_USER"), index).mayReadSeriesStatistics("series-1"));
+    assertArrayEquals(new String[] { "series-1" }, query.getValue().getIdentifier());
+    assertArrayEquals(new String[] { "write" }, query.getValue().getActions());
   }
 
   private static User user(String role) {
