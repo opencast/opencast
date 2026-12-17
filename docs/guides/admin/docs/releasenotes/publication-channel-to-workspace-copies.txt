@@ -1,0 +1,19 @@
+### Publication to Workspace operation copies files and leaves the publication untouched
+
+The `publication-channel-to-workspace` workflow operation added the publication's own elements to the media package.
+Changing them, in particular with `target-tags`, also changed the elements of the publication, and the changed
+publication was stored with the media package. For example, removing `engage-download` from the copies also removed it
+from the published tracks ([#8462](https://github.com/opencast/opencast/issues/8462)).
+
+The operation now adds copies with new identifiers, so the publication is no longer modified. The files of the copies
+are now also copied into the working file repository instead of pointing to the published files. Retracting the
+publication later in the workflow therefore no longer affects the copies. This means that the operation now reads and
+stores the selected files, which takes time and storage space for large videos.
+
+Streaming and live tracks cannot be copied. If such a track is selected, the operation now fails. Use `source-tags` or
+`source-flavors` to select only downloadable elements, e.g. `source-tags: engage-download`.
+
+Publications whose elements have already lost tags because of this problem are not repaired automatically. Republish
+the affected events to fix them.
+
+There are no database schema or index changes.
