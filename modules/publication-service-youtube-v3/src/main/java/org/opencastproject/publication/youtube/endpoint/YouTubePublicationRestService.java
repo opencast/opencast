@@ -52,9 +52,12 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.ws.rs.DELETE;
 import javax.ws.rs.FormParam;
 import javax.ws.rs.POST;
+import javax.ws.rs.PUT;
 import javax.ws.rs.Path;
+import javax.ws.rs.PathParam;
 import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
@@ -231,6 +234,159 @@ public class YouTubePublicationRestService extends AbstractJobProducerEndpoint {
   @Reference
   protected void setService(final YouTubePublicationService service) {
     this.service = service;
+  }
+
+  @POST
+  @Path("/playlists")
+  @Produces(MediaType.TEXT_XML)
+  @RestQuery(name = "createPlaylist",
+      description = "Create a new YouTube playlist",
+      returnDescription = "The job that can be used to track the playlist creation",
+      restParameters = {
+          @RestParameter(name = "title", isRequired = true, description = "The playlist title", type = Type.STRING),
+          @RestParameter(name = "description", isRequired = false,
+              description = "The playlist description", type = Type.STRING),
+          @RestParameter(name = "privacyStatus", isRequired = false,
+              description = "One of public, unlisted or private", type = Type.STRING)
+      },
+      responses = {
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the playlist creation job")
+      }
+  )
+  public Response createPlaylist(
+      @FormParam("title") final String title,
+      @FormParam("description") final String description,
+      @FormParam("privacyStatus") final String privacyStatus
+  ) {
+    final Job job;
+    try {
+      job = service.createPlaylist(title, description, privacyStatus);
+    } catch (Exception e) {
+      logger.warn("Error creating YouTube playlist '{}'", title, e);
+      return serverError();
+    }
+    return Response.ok(new JaxbJob(job)).build();
+  }
+
+  @POST
+  @Path("/playlists/{playlistId}/items")
+  @Produces(MediaType.TEXT_XML)
+  @RestQuery(name = "addPlaylistItem",
+      description = "Add a video to a YouTube playlist",
+      returnDescription = "The job that can be used to track adding the video to the playlist",
+      pathParameters = {
+          @RestParameter(name = "playlistId", isRequired = true,
+              description = "The YouTube playlist id", type = Type.STRING)
+      },
+      restParameters = {
+          @RestParameter(name = "videoId", isRequired = true,
+              description = "The YouTube video id", type = Type.STRING)
+      },
+      responses = {
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the job")
+      }
+  )
+  public Response addPlaylistItem(
+      @PathParam("playlistId") final String playlistId,
+      @FormParam("videoId") final String videoId
+  ) {
+    final Job job;
+    try {
+      job = service.addPlaylistItem(playlistId, videoId);
+    } catch (Exception e) {
+      logger.warn("Error adding video '{}' to YouTube playlist '{}'", videoId, playlistId, e);
+      return serverError();
+    }
+    return Response.ok(new JaxbJob(job)).build();
+  }
+
+  @PUT
+  @Path("/playlists/{playlistId}")
+  @Produces(MediaType.TEXT_XML)
+  @RestQuery(name = "updatePlaylist",
+      description = "Update the title and/or description of a YouTube playlist",
+      returnDescription = "The job that can be used to track the playlist update",
+      pathParameters = {
+          @RestParameter(name = "playlistId", isRequired = true,
+              description = "The YouTube playlist id", type = Type.STRING)
+      },
+      restParameters = {
+          @RestParameter(name = "title", isRequired = false, description = "The new title", type = Type.STRING),
+          @RestParameter(name = "description", isRequired = false,
+              description = "The new description", type = Type.STRING)
+      },
+      responses = {
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the job")
+      }
+  )
+  public Response updatePlaylist(
+      @PathParam("playlistId") final String playlistId,
+      @FormParam("title") final String title,
+      @FormParam("description") final String description
+  ) {
+    final Job job;
+    try {
+      job = service.updatePlaylist(playlistId, title, description);
+    } catch (Exception e) {
+      logger.warn("Error updating YouTube playlist '{}'", playlistId, e);
+      return serverError();
+    }
+    return Response.ok(new JaxbJob(job)).build();
+  }
+
+  @DELETE
+  @Path("/playlists/{playlistId}/items/{videoId}")
+  @Produces(MediaType.TEXT_XML)
+  @RestQuery(name = "removePlaylistItem",
+      description = "Remove a video from a YouTube playlist",
+      returnDescription = "The job that can be used to track removing the video from the playlist",
+      pathParameters = {
+          @RestParameter(name = "playlistId", isRequired = true,
+              description = "The YouTube playlist id", type = Type.STRING),
+          @RestParameter(name = "videoId", isRequired = true,
+              description = "The YouTube video id", type = Type.STRING)
+      },
+      responses = {
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the job")
+      }
+  )
+  public Response removePlaylistItem(
+      @PathParam("playlistId") final String playlistId,
+      @PathParam("videoId") final String videoId
+  ) {
+    final Job job;
+    try {
+      job = service.removePlaylistItem(playlistId, videoId);
+    } catch (Exception e) {
+      logger.warn("Error removing video '{}' from YouTube playlist '{}'", videoId, playlistId, e);
+      return serverError();
+    }
+    return Response.ok(new JaxbJob(job)).build();
+  }
+
+  @DELETE
+  @Path("/playlists/{playlistId}")
+  @Produces(MediaType.TEXT_XML)
+  @RestQuery(name = "deletePlaylist",
+      description = "Delete a YouTube playlist",
+      returnDescription = "The job that can be used to track the playlist deletion",
+      pathParameters = {
+          @RestParameter(name = "playlistId", isRequired = true,
+              description = "The YouTube playlist id", type = Type.STRING)
+      },
+      responses = {
+          @RestResponse(responseCode = SC_OK, description = "An XML representation of the job")
+      }
+  )
+  public Response deletePlaylist(@PathParam("playlistId") final String playlistId) {
+    final Job job;
+    try {
+      job = service.deletePlaylist(playlistId);
+    } catch (Exception e) {
+      logger.warn("Error deleting YouTube playlist '{}'", playlistId, e);
+      return serverError();
+    }
+    return Response.ok(new JaxbJob(job)).build();
   }
 
 }

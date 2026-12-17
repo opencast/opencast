@@ -66,4 +66,71 @@ public interface YouTubePublicationService {
    */
   Job retract(MediaPackage mediaPackage) throws PublicationException;
 
+  /**
+   * Creates a new YouTube playlist.
+   *
+   * @param title
+   *          the playlist title
+   * @param description
+   *          the playlist description, may be {@code null}
+   * @param privacyStatus
+   *          one of "public", "unlisted" or "private"
+   * @return The job
+   * @throws PublicationException
+   *           if there was a problem creating the playlist
+   */
+  Job createPlaylist(String title, String description, String privacyStatus) throws PublicationException;
+
+  /**
+   * Updates the title and/or description of an existing YouTube playlist.
+   *
+   * @param playlistId
+   *          the YouTube playlist id
+   * @param title
+   *          the new title, or {@code null} to leave unchanged
+   * @param description
+   *          the new description, or {@code null} to leave unchanged
+   * @return The job
+   * @throws PublicationException
+   *           if there was a problem updating the playlist
+   */
+  Job updatePlaylist(String playlistId, String title, String description) throws PublicationException;
+
+  /**
+   * Deletes a YouTube playlist.
+   *
+   * @param playlistId
+   *          the YouTube playlist id
+   * @return The job
+   * @throws PublicationException
+   *           if there was a problem deleting the playlist
+   */
+  Job deletePlaylist(String playlistId) throws PublicationException;
+
+  /**
+   * Adds a video to a YouTube playlist.
+   *
+   * @param playlistId
+   *          the YouTube playlist id
+   * @param videoId
+   *          the YouTube video id
+   * @return The job
+   * @throws PublicationException
+   *           if there was a problem adding the video to the playlist
+   */
+  Job addPlaylistItem(String playlistId, String videoId) throws PublicationException;
+
+  /**
+   * Removes a video from a YouTube playlist.
+   *
+   * @param playlistId
+   *          the YouTube playlist id
+   * @param videoId
+   *          the YouTube video id
+   * @return The job
+   * @throws PublicationException
+   *           if there was a problem removing the video from the playlist
+   */
+  Job removePlaylistItem(String playlistId, String videoId) throws PublicationException;
+
 }
