@@ -1,0 +1,15 @@
+meta {
+  name: delete_agent_invalid
+  type: http
+  seq: 12
+}
+
+delete {
+  url: {{baseUrl}}/capture-admin/agents/non-existent-agent-xyz
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 404
+}

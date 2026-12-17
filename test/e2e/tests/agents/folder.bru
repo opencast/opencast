@@ -1,0 +1,20 @@
+meta {
+  name: /agents
+  seq: 3
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  # /capture-admin
+  
+  Two parts, each deleting what it creates:
+  
+  - Capture agents: `post_agent` registers the agent `test-agent-bruno`, and `delete_agent` deletes it.
+  - Recording states: `schedule_for_recording` schedules an event (`recordingMpId`), `delete_recording` deletes its
+    recording state and `delete_event_for_recording` the event.
+  
+  New requests go before the delete requests of their part.
+}

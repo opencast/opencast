@@ -1,0 +1,19 @@
+meta {
+  name: /ingest
+  seq: 5
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  # /ingest
+  
+  `create_media_package` creates media package A (`mediaPackage_A`) for the requests that add elements, and
+  `discard_media_package` discards it. Requests that need it go between them.
+  
+  Every request that ingests or schedules creates an event: it stores the event ID in `eventId_<request>`, and a
+  `delete_event_<request>` request at the end deletes the event. New requests of this kind need both and should use
+  the `noop` workflow, so no media is processed.
+}

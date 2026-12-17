@@ -1,0 +1,16 @@
+meta {
+  name: /api
+  seq: 4
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  # External API (/api)
+  
+  One subfolder per resource. A subfolder that needs a resource first creates it and stores its ID in a variable, then reads and modifies it, sends invalid requests and deletes it. Requests that need no resource come last. 
+  
+  To test another resource, add a subfolder `api_<resource>` that follows this order. If the External API cannot create the test data, use another service, as `api_agents` does with `/capture-admin`.
+}

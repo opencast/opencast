@@ -1,0 +1,36 @@
+meta {
+  name: add_zipped_media_package
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/ingest/addZippedMediaPackage
+  body: multipartForm
+  auth: inherit
+}
+
+body:multipart-form {
+  workflowDefinitionId: noop
+  BODY: @file(mediapackage.zip) @contentType(application/zip)
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: contains xml
+}
+
+script:post-response {
+  const match = res.getBody().match(/<mp:mediapackage[^>]*\sid="([^"]+)"/);
+  if (match) bru.setVar("eventId_add_zipped_media_package", match[1]);
+}
+
+tests {
+  test("Zipped ingest should return noop workflow XML", function() {
+    const body = res.getBody();
+    expect(body).to.be.a('string');
+    expect(body).to.match(/<(wf:)?workflow/);
+    expect(body).to.include("state=\"INSTANTIATED\"");
+    expect(body).to.include("<wf:template>noop</wf:template>");
+  });
+}

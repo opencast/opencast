@@ -1,0 +1,12 @@
+meta {
+  name: /api_events
+  seq: 4
+}
+
+docs {
+  # /api/events
+  
+  `post_event` creates an event (`eventId`). `post_scheduled_event` schedules an event (`scheduledEventId`) for the
+  capture agent that `post_agent_for_scheduling` registers via `/capture-admin`. Requests that need an event go
+  before `delete_event`.
+}
