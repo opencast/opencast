@@ -46,11 +46,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 
-import org.apache.commons.fileupload.FileItemIterator;
-import org.apache.commons.fileupload.FileItemStream;
-import org.apache.commons.fileupload.FileUploadException;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
-import org.apache.commons.fileupload.util.Streams;
+import org.apache.commons.fileupload2.core.FileItemInput;
+import org.apache.commons.fileupload2.core.FileItemInputIterator;
+import org.apache.commons.fileupload2.javax.JavaxServletDiskFileUpload;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
@@ -58,6 +57,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -161,14 +161,14 @@ public class EventHttpServletRequest {
                   throws IndexServiceException {
     EventHttpServletRequest eventHttpServletRequest = new EventHttpServletRequest();
     try {
-      if (ServletFileUpload.isMultipartContent(request)) {
+      if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
         eventHttpServletRequest.setMediaPackage(ingestService.createMediaPackage());
         if (eventHttpServletRequest.getMediaPackage().isEmpty()) {
           throw new IndexServiceException("Unable to create a new mediapackage to store the new event's media.");
         }
 
-        for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-          FileItemStream item = iter.next();
+        for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+          FileItemInput item = iter.next();
           String fieldName = item.getFieldName();
           if (item.isFormField()) {
             setFormField(eventCatalogUIAdapters, eventHttpServletRequest, item, fieldName, startDatePattern,
@@ -209,16 +209,16 @@ public class EventHttpServletRequest {
    *           Thrown if unable to ingest the file.
    */
   private static void ingestFile(IngestService ingestService, EventHttpServletRequest eventHttpServletRequest,
-          FileItemStream item) throws MediaPackageException, IOException, IngestException {
+          FileItemInput item) throws MediaPackageException, IOException, IngestException {
     MediaPackage mp = eventHttpServletRequest.getMediaPackage().get();
     if ("presenter".equals(item.getFieldName())) {
       eventHttpServletRequest.setMediaPackage(
-              ingestService.addTrack(item.openStream(), item.getName(), MediaPackageElements.PRESENTER_SOURCE, mp));
+              ingestService.addTrack(item.getInputStream(), item.getName(), MediaPackageElements.PRESENTER_SOURCE, mp));
     } else if ("presentation".equals(item.getFieldName())) {
-      eventHttpServletRequest.setMediaPackage(
-              ingestService.addTrack(item.openStream(), item.getName(), MediaPackageElements.PRESENTATION_SOURCE, mp));
+      eventHttpServletRequest.setMediaPackage(ingestService.addTrack(item.getInputStream(), item.getName(),
+              MediaPackageElements.PRESENTATION_SOURCE, mp));
     } else if ("audio".equals(item.getFieldName())) {
-      eventHttpServletRequest.setMediaPackage(ingestService.addTrack(item.openStream(), item.getName(),
+      eventHttpServletRequest.setMediaPackage(ingestService.addTrack(item.getInputStream(), item.getName(),
               new MediaPackageElementFlavor("presenter-audio", "source"), mp));
     } else {
       logger.warn("Unknown field name found {}", item.getFieldName());
@@ -247,13 +247,13 @@ public class EventHttpServletRequest {
    */
   private static void setFormField(List<EventCatalogUIAdapter> eventCatalogUIAdapters,
                                    EventHttpServletRequest eventHttpServletRequest,
-                                   FileItemStream item,
+                                   FileItemInput item,
                                    String fieldName,
                                    String startDatePattern,
                                    String startTimePattern)
                   throws IOException, NotFoundException {
     if (METADATA_JSON_KEY.equals(fieldName)) {
-      String metadata = Streams.asString(item.openStream());
+      String metadata = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
       if (StringUtils.isNotEmpty(metadata)) {
         try {
           MetadataList metadataList = deserializeMetadataList(metadata, eventCatalogUIAdapters, startDatePattern,
@@ -270,7 +270,7 @@ public class EventHttpServletRequest {
         }
       }
     } else if ("acl".equals(item.getFieldName())) {
-      String access = Streams.asString(item.openStream());
+      String access = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
       if (StringUtils.isNotEmpty(access)) {
         try {
           AccessControlList acl = deserializeJsonToAcl(access, true);
@@ -281,7 +281,7 @@ public class EventHttpServletRequest {
         }
       }
     } else if ("processing".equals(item.getFieldName())) {
-      String processing = Streams.asString(item.openStream());
+      String processing = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
       if (StringUtils.isNotEmpty(processing)) {
         try {
           eventHttpServletRequest.setProcessing(GsonUtil.parse(processing).getAsJsonObject());
@@ -291,7 +291,7 @@ public class EventHttpServletRequest {
         }
       }
     } else if ("scheduling".equals(item.getFieldName())) {
-      String scheduling = Streams.asString(item.openStream());
+      String scheduling = IOUtils.toString(item.getInputStream(), StandardCharsets.UTF_8);
       if (StringUtils.isNotEmpty(scheduling)) {
         try {
           eventHttpServletRequest.setScheduling(GsonUtil.parse(scheduling).getAsJsonObject());
@@ -332,10 +332,10 @@ public class EventHttpServletRequest {
           String startTimePattern)
                   throws IllegalArgumentException, IndexServiceException, NotFoundException {
     EventHttpServletRequest eventHttpServletRequest = new EventHttpServletRequest();
-    if (ServletFileUpload.isMultipartContent(request)) {
+    if (JavaxServletDiskFileUpload.isMultipartContent(request)) {
       try {
-        for (FileItemIterator iter = new ServletFileUpload().getItemIterator(request); iter.hasNext();) {
-          FileItemStream item = iter.next();
+        for (FileItemInputIterator iter = new JavaxServletDiskFileUpload().getItemIterator(request); iter.hasNext();) {
+          FileItemInput item = iter.next();
           String fieldName = item.getFieldName();
           if (item.isFormField()) {
             setFormField(eventCatalogUIAdapters, eventHttpServletRequest, item, fieldName, startDatePattern,
@@ -343,8 +343,6 @@ public class EventHttpServletRequest {
           }
         }
       } catch (IOException e) {
-        throw new IndexServiceException("Unable to update event", e);
-      } catch (FileUploadException e) {
         throw new IndexServiceException("Unable to update event", e);
       }
     } else {

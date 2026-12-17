@@ -21,7 +21,7 @@
     <commons-collections.version>4.6.0</commons-collections.version>
     <commons-compress.version>1.27.1</commons-compress.version>
     <commons-csv.version>1.14.1</commons-csv.version>
-    <commons-fileupload.version>1.6.0</commons-fileupload.version>
+    <commons-fileupload2.version>2.0.0-M5</commons-fileupload2.version>
     <commons-io.version>2.22.0</commons-io.version>
     <commons-lang3.version>3.22.0</commons-lang3.version>
     <commons-text.version>1.15.0</commons-text.version>
@@ -1254,9 +1254,14 @@
         <version>${commons-collections.version}</version>
       </dependency>
       <dependency>
-        <groupId>commons-fileupload</groupId>
-        <artifactId>commons-fileupload</artifactId>
-        <version>${commons-fileupload.version}</version>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-fileupload2-core</artifactId>
+        <version>${commons-fileupload2.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-fileupload2-javax</artifactId>
+        <version>${commons-fileupload2.version}</version>
       </dependency>
       <dependency>
         <groupId>commons-io</groupId>
