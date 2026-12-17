@@ -226,14 +226,17 @@ public abstract class AbstractScanner {
     shutdown();
   }
 
-  /** Shutdown the scheduler. */
+  /**
+   * Remove the job of this scanner from the scheduler. The scheduler itself is shared with all other Quartz jobs
+   * running in Opencast and must therefore not be shut down.
+   */
   public void shutdown() {
     try {
       if (quartz != null) {
-        quartz.shutdown();
+        quartz.deleteJob(getJobName(), getJobGroup());
       }
     } catch (org.quartz.SchedulerException e) {
-      logger.debug("Exception while shutting down quartz scheduler this will be ignored:", e);
+      logger.debug("Exception while removing job from quartz scheduler this will be ignored:", e);
     }
   }
 

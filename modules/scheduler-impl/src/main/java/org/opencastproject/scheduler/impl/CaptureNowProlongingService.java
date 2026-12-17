@@ -230,10 +230,10 @@ public class CaptureNowProlongingService {
     }
   }
 
-  /** Shutdown the scheduler. */
+  /** Remove the job from the scheduler. The scheduler itself is shared with other jobs and is not shut down. */
   public void shutdown() {
     try {
-      quartz.shutdown();
+      quartz.deleteJob(JOB_NAME, JOB_GROUP);
     } catch (org.quartz.SchedulerException ignore) {
     }
   }
