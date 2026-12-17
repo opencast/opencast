@@ -392,6 +392,18 @@
     <sec:intercept-url pattern="/transcripts/watson/results*" method="GET" access="permitAll" />
     <sec:intercept-url pattern="/transcripts/watson/results*" method="POST" access="permitAll" />
 
+    <!-- Enable access to basic statistics -->
+    <!-- clientPush is called cross-origin by players embedded on other sites, so browsers send a CORS
+         preflight OPTIONS request first; it needs to be allowed just like the actual POST. -->
+    <sec:intercept-url pattern="/basic-statistics/clientPush" method="POST" access="permitAll" />
+    <sec:intercept-url pattern="/basic-statistics/clientPush" method="OPTIONS" access="permitAll" />
+    <sec:intercept-url pattern="/basic-statistics/trustedPush" method="POST" access="hasAnyRole('ROLE_ADMIN', 'ROLE_BASIC_STATISTICS_TRUSTED_PUSH')" />
+    <sec:intercept-url pattern="/basic-statistics/completenessThreshold" method="GET" access="permitAll" />
+    <!-- The endpoints check themselves whether the user may read the statistics of the requested item or series -->
+    <sec:intercept-url pattern="/basic-statistics-aggregation/*/total" method="GET" access="hasAnyRole('ROLE_ADMIN', 'ROLE_USER')" />
+    <sec:intercept-url pattern="/basic-statistics-aggregation/*/daily" method="GET" access="hasAnyRole('ROLE_ADMIN', 'ROLE_USER')" />
+    <sec:intercept-url pattern="/basic-statistics-aggregation/*/seriesTotal" method="GET" access="hasAnyRole('ROLE_ADMIN', 'ROLE_USER')" />
+
     <!-- Enable access to the redirect routes -->
     <sec:intercept-url pattern="/redirect/**" access="permitAll" />
 
