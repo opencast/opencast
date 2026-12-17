@@ -27,10 +27,10 @@ import org.opencastproject.silencedetection.api.MediaSegment;
 import org.opencastproject.silencedetection.api.MediaSegments;
 import org.opencastproject.silencedetection.api.SilenceDetectionFailedException;
 import org.opencastproject.silencedetection.impl.SilenceDetectionProperties;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.NotFoundException;
 import org.opencastproject.workspace.api.Workspace;
 
-import org.apache.commons.lang3.StringUtils;
 import org.osgi.framework.BundleContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,15 +55,12 @@ public class FFmpegSilenceDetector {
 
   private static final Logger logger = LoggerFactory.getLogger(FFmpegSilenceDetector.class);
 
-  public static final String FFMPEG_BINARY_CONFIG = "org.opencastproject.composer.ffmpeg.path";
-  public static final String FFMPEG_BINARY_DEFAULT = "ffmpeg";
-
   private static final Long DEFAULT_SILENCE_MIN_LENGTH = 5000L;
   private static final Long DEFAULT_SILENCE_PRE_LENGTH = 2000L;
   private static final String DEFAULT_THRESHOLD_DB = "-40dB";
   private static final Long DEFAULT_VOICE_MIN_LENGTH = 60000L;
 
-  private static String binary = FFMPEG_BINARY_DEFAULT;
+  private static String binary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
   private String filePath;
   private String trackId;
 
@@ -75,19 +72,8 @@ public class FFmpegSilenceDetector {
    * @param bundleContext
    */
   public static void init(BundleContext bundleContext) {
-    String binaryPath = bundleContext.getProperty(FFMPEG_BINARY_CONFIG);
-    try {
-      if (StringUtils.isNotBlank(binaryPath)) {
-        File binaryFile = new File(StringUtils.trim(binaryPath));
-        if (binaryFile.exists()) {
-          binary = binaryFile.getAbsolutePath();
-        } else {
-          logger.warn("FFmpeg binary file {} does not exist", StringUtils.trim(binaryPath));
-        }
-      }
-    } catch (Exception ex) {
-      logger.error("Failed to set ffmpeg binary path", ex);
-    }
+    binary = FFmpegUtil.ffmpegBinary(bundleContext);
+    logger.debug("ffmpeg binary set to {}", binary);
   }
 
 

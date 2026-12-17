@@ -44,6 +44,7 @@ import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.UserDirectoryService;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.serviceregistry.api.ServiceRegistryException;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.LoadUtil;
 import org.opencastproject.util.MimeType;
 import org.opencastproject.util.MimeTypes;
@@ -118,8 +119,6 @@ public class VideoSegmenterServiceImpl extends AbstractJobProducer implements
   /** Path to the executable */
   protected String binary;
 
-  public static final String FFMPEG_BINARY_CONFIG = "org.opencastproject.composer.ffmpeg.path";
-  public static final String FFMPEG_BINARY_DEFAULT = "ffmpeg";
 
   /** Name of the constant used to retrieve the stability threshold */
   public static final String OPT_STABILITY_THRESHOLD = "stabilitythreshold";
@@ -247,16 +246,15 @@ public class VideoSegmenterServiceImpl extends AbstractJobProducer implements
    */
   public VideoSegmenterServiceImpl() {
     super(JOB_TYPE);
-    this.binary = FFMPEG_BINARY_DEFAULT;
+    this.binary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
   }
 
   @Activate
   public void activate(ComponentContext cc, Map<String, Object> properties) {
     super.activate(cc);
     /* Configure segmenter */
-    final String path = cc.getBundleContext().getProperty(FFMPEG_BINARY_CONFIG);
-    this.binary = path == null ? FFMPEG_BINARY_DEFAULT : path;
-    logger.debug("Configuration {}: {}", FFMPEG_BINARY_CONFIG, this.binary);
+    this.binary = FFmpegUtil.ffmpegBinary(cc.getBundleContext());
+    logger.debug("ffmpeg binary set to {}", this.binary);
     try {
       updated(properties);
     } catch (ConfigurationException e) {

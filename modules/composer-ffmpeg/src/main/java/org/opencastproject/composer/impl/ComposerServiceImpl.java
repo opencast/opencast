@@ -63,6 +63,7 @@ import org.opencastproject.smil.entity.media.container.api.SmilMediaContainer;
 import org.opencastproject.smil.entity.media.element.api.SmilMediaElement;
 import org.opencastproject.smil.entity.media.param.api.SmilMediaParam;
 import org.opencastproject.smil.entity.media.param.api.SmilMediaParamGroup;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.FileSupport;
 import org.opencastproject.util.GsonUtil;
 import org.opencastproject.util.LoadUtil;
@@ -112,7 +113,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -165,12 +165,6 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
   /** The logging instance */
   private static final Logger logger = LoggerFactory.getLogger(ComposerServiceImpl.class);
-
-  /** Default location of the ffmepg binary (resembling the installer) */
-  private static final String FFMPEG_BINARY_DEFAULT = "ffmpeg";
-
-  /** Configuration for the FFmpeg binary */
-  private static final String CONFIG_FFMPEG_PATH = "org.opencastproject.composer.ffmpeg.path";
 
   /** The collection name */
   private static final String COLLECTION = "composer";
@@ -250,7 +244,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
   private UserDirectoryService userDirectoryService = null;
 
   /** Path to the FFmpeg binary */
-  private String ffmpegBinary = FFMPEG_BINARY_DEFAULT;
+  private String ffmpegBinary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
 
   /** Creates a new composer service instance. */
   public ComposerServiceImpl() {
@@ -270,8 +264,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
   @Activate
   public void activate(ComponentContext cc, Map<String, Object> properties) throws ConfigurationException {
     super.activate(cc);
-    ffmpegBinary = Objects.toString(cc.getBundleContext().getProperty(CONFIG_FFMPEG_PATH),
-            FFMPEG_BINARY_DEFAULT);
+    ffmpegBinary = FFmpegUtil.ffmpegBinary(cc.getBundleContext());
     logger.debug("ffmpeg binary: {}", ffmpegBinary);
     logger.info("Activating composer service");
     updated(properties);

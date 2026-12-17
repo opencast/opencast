@@ -21,6 +21,7 @@
 
 package org.opencastproject.videoeditor.ffmpeg;
 
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.IoSupport;
 import org.opencastproject.videoeditor.impl.VideoClip;
 import org.opencastproject.videoeditor.impl.VideoEditorProperties;
@@ -49,13 +50,11 @@ import java.util.Properties;
 public class FFmpegEdit {
 
   private static final Logger logger = LoggerFactory.getLogger(FFmpegEdit.class);
-  private static final String FFMPEG_BINARY_DEFAULT = "ffmpeg";
-  private static final String CONFIG_FFMPEG_PATH = "org.opencastproject.composer.ffmpeg.path";
 
   private static final String DEFAULT_FFMPEG_PROPERTIES = "-preset faster -crf 18";
   private static final String DEFAULT_AUDIO_FADE = "0.2";
   private static final String DEFAULT_VIDEO_FADE = "0.2";
-  private static String binary = FFMPEG_BINARY_DEFAULT;
+  private static String binary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
 
   protected float vfade;
   protected float afade;
@@ -65,11 +64,8 @@ public class FFmpegEdit {
   protected String audioCodec = null;
 
   public static void init(BundleContext bundleContext) {
-    String path = bundleContext.getProperty(CONFIG_FFMPEG_PATH);
-
-    if (StringUtils.isNotBlank(path)) {
-      binary = path.trim();
-    }
+    binary = FFmpegUtil.ffmpegBinary(bundleContext);
+    logger.debug("ffmpeg binary set to {}", binary);
   }
 
   public FFmpegEdit() {

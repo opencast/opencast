@@ -24,6 +24,7 @@ package org.opencastproject.speechtotext.impl.engine;
 import org.opencastproject.speechtotext.api.SpeechToTextEngine;
 import org.opencastproject.speechtotext.api.SpeechToTextEngineException;
 import org.opencastproject.speechtotext.util.LangCodeUtil;
+import org.opencastproject.util.FFmpegUtil;
 import org.opencastproject.util.GsonUtil;
 import org.opencastproject.util.IoSupport;
 import org.opencastproject.util.OsgiUtil;
@@ -236,14 +237,8 @@ public class WhisperCppEngine implements SpeechToTextEngine {
   /** If Opencast should automatically re-encode tracks so that they are compatible with Whisper.cpp */
   private boolean autoEncode = AUTO_ENCODING_DEFAULT;
 
-  /** The key to look for in the service configuration file to override the DEFAULT_FFMPEG_BINARY */
-  public static final String FFMPEG_BINARY_CONFIG_KEY = "org.opencastproject.composer.ffmpeg.path";
-
-  /** The default path to the ffmpeg binary */
-  public static final String DEFAULT_FFMPEG_BINARY = "ffmpeg";
-
   /** Path to the executable */
-  protected String ffmpegBinary = DEFAULT_FFMPEG_BINARY;
+  protected String ffmpegBinary = FFmpegUtil.FFMPEG_BINARY_DEFAULT;
 
   @Override
   public String getEngineName() {
@@ -379,7 +374,7 @@ public class WhisperCppEngine implements SpeechToTextEngine {
         AUTO_ENCODING_DEFAULT.toString()));
     logger.debug("Automatically convert input media: {}", autoEncode);
 
-    ffmpegBinary = Objects.toString(cc.getBundleContext().getProperty(FFMPEG_BINARY_CONFIG_KEY), DEFAULT_FFMPEG_BINARY);
+    ffmpegBinary = FFmpegUtil.ffmpegBinary(cc.getBundleContext());
     logger.debug("ffmpeg binary set to {}", ffmpegBinary);
 
     logger.debug("Finished activating/updating speech-to-text service");

@@ -184,9 +184,10 @@ public class VideoGridServiceImplTest {
   @Test
   public void testBuildCommand() {
     VideoGridSection.Tile tile = new VideoGridSection.Tile("track", 320, 240, 0);
-    List<String> command = VideoGridServiceImpl.buildCommand(section("0xFF00FF", tile),
+    List<String> command = VideoGridServiceImpl.buildCommand("/opt/ffmpeg/ffmpeg", section("0xFF00FF", tile),
         Collections.singletonMap("track", "/a,b"), "/out.mp4");
-    Assertions.assertEquals("ffmpeg", command.get(0));
+    Assertions.assertEquals("/opt/ffmpeg/ffmpeg", command.get(0));
+    Assertions.assertEquals("-y", command.get(1));
     Assertions.assertEquals("/out.mp4", command.get(command.size() - 1));
     Assertions.assertTrue(command.get(command.indexOf("-filter_complex") + 1).contains("movie=filename=/a\\\\\\,b:"));
   }
