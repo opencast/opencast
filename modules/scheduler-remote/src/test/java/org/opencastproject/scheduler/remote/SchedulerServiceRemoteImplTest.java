@@ -49,6 +49,9 @@ import java.util.TimeZone;
 
 public class SchedulerServiceRemoteImplTest {
 
+  /** Not UTC, so a test can tell whether periods come back in the requested time zone */
+  private static final TimeZone TIME_ZONE = TimeZone.getTimeZone("Europe/Berlin");
+
   /**
    * Returns a fixed response instead of sending the request, so the proxy's response handling can be tested without
    * a remote service registry or any HTTP traffic. Records the request it was asked to send, so tests can check
@@ -79,7 +82,7 @@ public class SchedulerServiceRemoteImplTest {
             new Date(),
             new Date(),
             60000L,
-            TimeZone.getDefault(),
+            TIME_ZONE,
             "Device A",
             Collections.<String>emptySet(),
             emptyMediaPackage(),
@@ -113,6 +116,8 @@ public class SchedulerServiceRemoteImplTest {
     assertEquals(Instant.parse("2024-01-01T11:00:00Z"), scheduled.get("event-1").getEnd().toInstant());
     assertEquals(Instant.parse("2024-01-02T10:00:00Z"), scheduled.get("event-2").getStart().toInstant());
     assertEquals(Instant.parse("2024-01-02T11:00:00Z"), scheduled.get("event-2").getEnd().toInstant());
+    assertEquals(TIME_ZONE.toZoneId(), scheduled.get("event-1").getStart().getZone());
+    assertEquals(TIME_ZONE.toZoneId(), scheduled.get("event-1").getEnd().getZone());
   }
 
   @Test

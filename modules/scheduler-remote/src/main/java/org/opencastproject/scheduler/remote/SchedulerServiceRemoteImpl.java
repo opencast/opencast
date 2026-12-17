@@ -77,7 +77,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -215,10 +214,10 @@ public class SchedulerServiceRemoteImpl extends RemoteBase implements SchedulerS
           }
           ZonedDateTime eventStart = ZonedDateTime.ofInstant(
                   Instant.ofEpochMilli(DateTimeSupport.fromUTC(GsonUtil.getStringOrNull(eventJson, "start"))),
-                  ZoneOffset.UTC);
+                  tz.toZoneId());
           ZonedDateTime eventEnd = ZonedDateTime.ofInstant(
                   Instant.ofEpochMilli(DateTimeSupport.fromUTC(GsonUtil.getStringOrNull(eventJson, "end"))),
-                  ZoneOffset.UTC);
+                  tz.toZoneId());
           events.put(id, new Period<>(eventStart, eventEnd));
         }
         return events;
