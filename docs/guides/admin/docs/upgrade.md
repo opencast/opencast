@@ -40,3 +40,9 @@ Opencast 22.
       `etc/org.opencastproject.dictionary.regexp.DictionaryServiceImpl.cfg`, move it to `filter.pattern` in
       `etc/org.opencastproject.textanalyzer.impl.TextAnalyzerServiceImpl.cfg`. The old configuration file is no longer
       used and can be removed.
+
+## External API
+
+The External API versions 1.0.0 to 1.10.0 have been removed. Requests explicitly asking for one of these versions in
+their `Accept` header are now rejected with `406 Not Acceptable`. If you are running integrations that pin an old
+External API version, update them to use version 1.11.0 or later before upgrading.
