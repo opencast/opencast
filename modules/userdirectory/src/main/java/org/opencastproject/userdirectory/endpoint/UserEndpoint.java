@@ -392,7 +392,7 @@ public class UserEndpoint {
         description = "Malformed request syntax."),
       @RestResponse(
         responseCode = SC_FORBIDDEN,
-        description = "Not enough permissions to update a user with the admin role."),
+        description = "Not enough permissions to update a user with the admin role, or the user is not manageable."),
       @RestResponse(
         responseCode = SC_OK,
         description = "User has been updated.")    })
@@ -441,7 +441,7 @@ public class UserEndpoint {
         description = "User has been deleted."),
       @RestResponse(
         responseCode = SC_FORBIDDEN,
-        description = "Not enough permissions to delete a user with the admin role."),
+        description = "Not enough permissions to delete a user with the admin role, or the user is not manageable."),
       @RestResponse(
         responseCode = SC_NOT_FOUND,
         description = "User not found.")
