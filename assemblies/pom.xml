@@ -147,6 +147,7 @@
               <feature>opencast-plugin-usertracking</feature>
               <feature>opencast-plugin-graphql</feature>
               <feature>opencast-plugin-lifecycle-management</feature>
+              <feature>opencast-plugin-v22-migration</feature>
             </installedFeatures>
           </configuration>
         </plugin>
