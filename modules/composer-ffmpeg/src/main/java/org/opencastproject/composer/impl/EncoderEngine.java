@@ -104,13 +104,9 @@ public class EncoderEngine implements AutoCloseable {
    *
    * @see EncoderEngine#encode(File, EncodingProfile, Map)
    */
-  File encode(File mediaSource, EncodingProfile format, Map<String, String> properties)
+  List<File> encode(File mediaSource, EncodingProfile format, Map<String, String> properties)
           throws EncoderException {
-    List<File> output = process(Collections.singletonMap("video", mediaSource), format, properties);
-    if (output.size() != 1) {
-      throw new EncoderException(String.format("Encode expects one output file (%s found)", output.size()));
-    }
-    return output.get(0);
+    return process(Collections.singletonMap("video", mediaSource), format, properties);
   }
 
   /**
@@ -133,7 +129,7 @@ public class EncoderEngine implements AutoCloseable {
     try {
       // Extract one image if no times are specified
       if (times.length == 0) {
-        extractedImages.add(encode(mediaSource, format, properties));
+        extractedImages.addAll(encode(mediaSource, format, properties));
       }
       for (double time : times) {
         Map<String, String> params = new HashMap<>();
@@ -146,7 +142,7 @@ public class EncoderEngine implements AutoCloseable {
         DecimalFormat df = new DecimalFormat("0.00000", ffmpegFormat);
         params.put("time", df.format(time));
 
-        extractedImages.add(encode(mediaSource, format, params));
+        extractedImages.addAll(encode(mediaSource, format, params));
       }
     } catch (Exception e) {
       cleanup(extractedImages);
@@ -395,7 +391,7 @@ public class EncoderEngine implements AutoCloseable {
     DecimalFormat df = new DecimalFormat("00.00000", ffmpegFormat);
     properties.put(PROP_TRIMMING_START_TIME, df.format(startD));
     properties.put(PROP_TRIMMING_DURATION, df.format(durationD));
-    return encode(mediaSource, format, properties);
+    return encode(mediaSource, format, properties).getFirst();
   }
 
   /**

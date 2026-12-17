@@ -1081,7 +1081,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
     File output;
     try {
-      output = encoderEngine.encode(trackFiles.get(0), profile, properties);
+      output = encoderEngine.encode(trackFiles.get(0), profile, properties).getFirst();
     } catch (EncoderException e) {
       Map<String, String> params = new HashMap<>();
       List<String> trackList = new ArrayList<>();
@@ -1169,7 +1169,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
     File output;
     try {
-      output = encoderEngine.encode(imageFile, profile, properties);
+      output = encoderEngine.encode(imageFile, profile, properties).getFirst();
     } catch (EncoderException e) {
       Map<String, String> params = new HashMap<>();
       params.put("image", sourceImage.getURI().toString());
@@ -1474,7 +1474,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
         // Do the work
         File output;
         try {
-          output = encoderEngine.encode(imageFile, profile, null);
+          output = encoderEngine.encode(imageFile, profile, null).getFirst();
         } catch (EncoderException e) {
           Map<String, String> params = new HashMap<>();
           params.put("image", sourceImage.getURI().toString());
