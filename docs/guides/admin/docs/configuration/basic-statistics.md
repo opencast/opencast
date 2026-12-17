@@ -22,6 +22,10 @@ Opencast then ignores the statistics that players and file servers send, and its
 fetches. Statistics recorded before stay available. Set this on all nodes: most statistics arrive at the presentation
 nodes, as players send them there and the video files are served from there.
 
+Paella 8 sends the statistics of the videos it plays. This is turned on by `org.opencast.paella.basicStatisticsPlugin`
+in `etc/ui-config/<organization>/paella8/config.json`. To keep Paella from sending them, e.g. for a single organization,
+set `enabled` to `false` there.
+
 Statistical data may be incomplete or missing from before Opencast started collecting it. Users are told about this
 using a threshold date. By default, this is the date statistics were first enabled on the server. To use a specific date
 instead, set it in ISO format:
