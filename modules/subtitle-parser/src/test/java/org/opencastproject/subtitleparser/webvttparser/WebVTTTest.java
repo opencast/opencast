@@ -97,6 +97,23 @@ public class WebVTTTest {
     assertExampleVtt(subtitle);
   }
 
+  @Test
+  public void shiftMovesAllCues() throws IOException, SubtitleParsingException {
+    WebVTTParser parser = new WebVTTParser();
+    WebVTTSubtitle subtitle = parser.parse(new FileInputStream(inputFilePath));
+    WebVTTSubtitle expected = parser.parse(new FileInputStream(inputFilePath));
+
+    subtitle.shift(5000);
+
+    Assertions.assertEquals(expected.getCues().size(), subtitle.getCues().size());
+    for (int i = 0; i < subtitle.getCues().size(); i++) {
+      WebVTTSubtitleCue cue = subtitle.getCues().get(i);
+      WebVTTSubtitleCue original = expected.getCues().get(i);
+      Assertions.assertEquals(original.getStartTime() + 5000, cue.getStartTime());
+      Assertions.assertEquals(original.getEndTime() + 5000, cue.getEndTime());
+    }
+  }
+
   private void assertExampleVtt(WebVTTSubtitle subtitle) {
     Assertions.assertEquals(subtitle.getRegions().size(), 2);
     Assertions.assertEquals(subtitle.getStyle().size(), 1);

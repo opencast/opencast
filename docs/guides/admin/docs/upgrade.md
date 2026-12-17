@@ -12,6 +12,34 @@ There are no Opencast 22 RPM packages for Enterprise Linux 8 (RHEL, Rocky Linux,
 from RPM packages on Enterprise Linux 8, upgrade your operating system to Enterprise Linux 9 or 10 before upgrading to
 Opencast 22.
 
+## Themes in Workflows
+
+Series themes are now applied by the new workflow operation
+[`apply-theme`](workflowoperationhandlers/apply-theme-woh.md). The `theme` operation and the workflows
+`partial-theming`, `partial-theming-title-slide` and `partial-theming-watermark` have been removed. Workflows using
+them fail with an error. If you use your own workflows, update them:
+
+- Replace the `theme` operation, and everything that implemented the theme based on it, with `apply-theme`. In the
+  default workflows, this means replacing the inclusion of `partial-theming` in `partial-publish` with:
+
+    ```yaml
+    - id: apply-theme
+      exception-handler-workflow: partial-error
+      description: Applying the series theme
+      configurations:
+        - source-flavors: '*/trimmed'
+        - target-flavor: '*/themed'
+    ```
+
+- `apply-theme` always creates the target tracks, even without a theme or for audio-only events. Conditions on the
+  `theme_*` workflow properties are no longer needed. The operation does not set these properties anymore.
+- Captions and chapters are passed on as `captions/themed` and `chapters/themed` instead of `captions/shifted` and
+  `chapters/shifted`.
+- The files of the theme are no longer added to the media package as `branding/*` elements, and are therefore no
+  longer archived with the event.
+- The `subtitle-timeshift` operation has been removed. `apply-theme` shifts captions and chapters itself, so remove
+  `subtitle-timeshift` from your workflows when switching to `apply-theme`.
+
 ## Configuration Changes
 
 - The External API (API version 1.13.0 and newer) now returns at most 100 events from `/api/events` if the request does

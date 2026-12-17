@@ -135,6 +135,20 @@ operations:
       - source-flavor: presenter/player+preview
       - target-tags: +engage-download
 
+  # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+  # Apply theming
+
+  # Apply the theme of the series: watermark, bumper, title slide and
+  # trailer. Captions and chapters are shifted accordingly. Without a
+  # theme, the tracks are passed on unchanged.
+  # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+  - id: apply-theme
+    exception-handler-workflow: partial-error
+    description: Applying the series theme
+    configurations:
+      - source-flavors: '*/trimmed'
+      - target-flavor: '*/themed'
+
   # Generate timeline preview images
   - id: timelinepreviews
     if: ${presenter_work_video} OR ${presentation_work_video}
@@ -142,27 +156,16 @@ operations:
     exception-handler-workflow: partial-error
     description: Creating timeline preview images
     configurations:
-      - source-flavors: presenter/trimmed,presentation/trimmed
+      - source-flavors: presenter/themed,presentation/themed
       - target-flavor: '*/timeline+preview'
       - target-tags: engage-download
       - image-count: 100
-
-  # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-  # Apply theming
-
-  # Add trailer and bumper to the recording prior to publication.
-  # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-  - id: include
-    if: ${presenter_work_video} OR ${presentation_work_video}
-    description: Including theming operations
-    configurations:
-      - workflow-id: partial-theming
 
   # Mark captions for publication
   - id: tag
     description: Mark captions for publication
     configurations:
-      - source-flavors: captions/shifted
+      - source-flavors: captions/themed
       - target-flavor: captions/delivery
       - target-tags: +engage-download
 
@@ -170,7 +173,7 @@ operations:
   - id: tag
     description: Mark chapters for publication
     configurations:
-      - source-flavors: chapters/shifted
+      - source-flavors: chapters/themed
       - target-flavor: chapters/delivery
       - target-tags: +engage-download
 
@@ -197,7 +200,7 @@ operations:
     exception-handler-workflow: partial-error
     description: Encoding audio-only files to mp3 delivery format
     configurations:
-      - source-flavor: '*/trimmed'
+      - source-flavor: '*/themed'
       - target-flavor: '*/delivery'
       - target-tags: engage-download,engage-streaming
       - encoding-profile: audio-to-m4a.http
