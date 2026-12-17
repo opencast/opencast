@@ -42,6 +42,8 @@ import org.opencastproject.mediapackage.Attachment;
 import org.opencastproject.mediapackage.MediaPackageElementParser;
 import org.opencastproject.mediapackage.Track;
 import org.opencastproject.mediapackage.attachment.AttachmentImpl;
+import org.opencastproject.mediapackage.track.AudioStreamImpl;
+import org.opencastproject.mediapackage.track.TrackImpl;
 import org.opencastproject.security.api.DefaultOrganization;
 import org.opencastproject.security.api.JaxbOrganization;
 import org.opencastproject.security.api.JaxbRole;
@@ -50,6 +52,8 @@ import org.opencastproject.security.api.OrganizationDirectoryService;
 import org.opencastproject.security.api.SecurityService;
 import org.opencastproject.security.api.User;
 import org.opencastproject.security.api.UserDirectoryService;
+import org.opencastproject.serviceregistry.api.IncidentService;
+import org.opencastproject.serviceregistry.api.Incidents;
 import org.opencastproject.serviceregistry.api.ServiceRegistry;
 import org.opencastproject.util.MimeType;
 import org.opencastproject.util.data.Tuple;
@@ -629,5 +633,101 @@ public class ComposerServiceTest {
     inspectedTrack.setIdentifier(imageToVideoTrack.getIdentifier());
     inspectedTrack.setMimeType(MimeType.mimeType("video", "mp4"));
     Assertions.assertEquals(inspectedTrack, imageToVideoTrack);
+  }
+
+  /**
+   * Use the given file as the source of all tracks loaded from the workspace.
+   */
+  private void useSourceFile(File source) throws Exception {
+    Workspace workspace = EasyMock.createNiceMock(Workspace.class);
+    EasyMock.expect(workspace.get(EasyMock.anyObject(), EasyMock.anyBoolean())).andReturn(source).anyTimes();
+    EasyMock.expect(workspace.putInCollection(EasyMock.anyString(), EasyMock.anyString(), EasyMock.anyObject()))
+            .andReturn(source.toURI()).anyTimes();
+    composerService.setWorkspace(workspace);
+    EasyMock.replay(workspace);
+  }
+
+  /**
+   * Create a copy of the given track with an audio stream.
+   */
+  private Track withAudioStream(Track track) {
+    TrackImpl trackWithAudio = (TrackImpl) track.clone();
+    trackWithAudio.addStream(new AudioStreamImpl("audio-1"));
+    return trackWithAudio;
+  }
+
+  @Test
+  public void testLoudnessNormalization() throws Exception {
+    File source = File.createTempFile("audiovideo", ".mov", testDir);
+    try {
+      FileUtils.copyFile(getFile("/audiovideo.mov"), source);
+      useSourceFile(source);
+
+      // Plain and normalized output
+      Job job = composerService.parallelEncode(withAudioStream(sourceVideoTrack), "loudnorm.http");
+      assertEquals(2, MediaPackageElementParser.getArrayFromXml(job.getPayload()).size());
+    } finally {
+      FileUtils.deleteQuietly(source);
+    }
+  }
+
+  @Test
+  public void testLoudnessNormalizationOfSilentAudio() throws Exception {
+    File source = File.createTempFile("silence", ".wav", testDir);
+    try {
+      Process ffmpeg = new ProcessBuilder(FFMPEG_BINARY, "-nostdin", "-y", "-f", "lavfi",
+          "-i", "anullsrc=r=48000:cl=stereo", "-t", "2", source.getAbsolutePath())
+          .redirectErrorStream(true)
+          .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+          .start();
+      assertEquals(0, ffmpeg.waitFor());
+      useSourceFile(source);
+
+      // Loudness of silence is -inf. The analysis result is ignored and only the plain output is created.
+      Job job = composerService.parallelEncode(withAudioStream(sourceAudioTrack), "loudnorm.http");
+      assertEquals(1, MediaPackageElementParser.getArrayFromXml(job.getPayload()).size());
+    } finally {
+      FileUtils.deleteQuietly(source);
+    }
+  }
+
+  @Test
+  public void testLoudnessNormalizationWithoutAudio() throws Exception {
+    useSourceFile(sourceVideoOnly);
+
+    // No audio means no analysis (which would fail) and only the plain output is created
+    Job job = composerService.parallelEncode(sourceVideoTrack, "loudnorm.http");
+    assertEquals(1, MediaPackageElementParser.getArrayFromXml(job.getPayload()).size());
+  }
+
+  @Test
+  public void testAnalysisWithoutResultFails() throws Exception {
+    useSourceFile(sourceAudioOnly);
+    Track track = withAudioStream(sourceAudioTrack);
+
+    // Failing analysis files an incident when encoding
+    ServiceRegistry serviceRegistry = EasyMock.createNiceMock(ServiceRegistry.class);
+    final Capture<String> operation = EasyMock.newCapture();
+    final Capture<List<String>> args = EasyMock.newCapture();
+    EasyMock.expect(serviceRegistry.createJob(EasyMock.anyString(), capture(operation), capture(args),
+            EasyMock.anyFloat()))
+        .andAnswer(() -> {
+          Job job = new JobImpl(0);
+          job.setOperation(operation.getValue());
+          job.setArguments(args.getValue());
+          job.setPayload(composerService.process(job));
+          return job;
+        }).anyTimes();
+    IncidentService incidentService = EasyMock.createNiceMock(IncidentService.class);
+    EasyMock.expect(serviceRegistry.incident()).andReturn(new Incidents(serviceRegistry, incidentService))
+        .atLeastOnce();
+    EasyMock.replay(serviceRegistry, incidentService);
+    composerService.setServiceRegistry(serviceRegistry);
+
+    Assertions.assertThrows(EncoderException.class,
+        () -> composerService.encode(track, "analysis-without-result.work"));
+    EasyMock.verify(serviceRegistry);
+    Assertions.assertThrows(EncoderException.class,
+        () -> composerService.parallelEncode(track, "analysis-without-result.work"));
   }
 }

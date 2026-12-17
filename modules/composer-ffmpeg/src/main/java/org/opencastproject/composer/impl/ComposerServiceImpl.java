@@ -22,7 +22,9 @@
 package org.opencastproject.composer.impl;
 
 import static java.lang.String.format;
+import static org.opencastproject.composer.impl.EncoderEngine.ANALYZE_SUFFIX;
 import static org.opencastproject.composer.impl.EncoderEngine.CMD_SUFFIX;
+import static org.opencastproject.composer.impl.EncoderEngine.IF_ANALYZED;
 import static org.opencastproject.serviceregistry.api.Incidents.NO_DETAILS;
 import static org.opencastproject.util.data.Tuple.tuple;
 
@@ -441,6 +443,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
     final EncoderEngine encoder = getEncoderEngine();
     List<File> output;
     try {
+      applyAnalysis(encoder, profile, tracks.values(), files, props);
       output = encoder.process(files, profile, props);
     } catch (EncoderException e) {
       Map<String, String> params = new HashMap<>();
@@ -536,6 +539,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
     // Do the work
     Map<String, File> source = new HashMap<>();
     source.put("video", mediaFile);
+    applyAnalysis(encoderEngine, profile, List.of(mediaTrack), source, properties);
     List<File> outputFiles = encoderEngine.process(source, profile, properties);
     var returnURLs = new ArrayList<URI>();
     var tagsForUrls = new ArrayList<List<String>>();
@@ -799,6 +803,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
     // Get the encoding profile
     final EncodingProfile profile = getProfile(job, profileId);
+    warnIfAnalysisUnsupported(profile, "composite");
 
     // Create the engine
     final EncoderEngine encoderEngine = getEncoderEngine();
@@ -1057,6 +1062,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
     // Get the encoding profile
     EncodingProfile profile = getProfile(job, profileId);
+    warnIfAnalysisUnsupported(profile, "concat");
     String concatCommand;
     File fileList = null;
     // Creating video filter command for concat
@@ -1803,6 +1809,63 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
     return profile;
   }
 
+  /**
+   * Runs the analysis command of the encoding profile, if it has one, and adds the results to the encoding properties.
+   * The analysis is skipped if none of the tracks has an audio stream. Results containing values which are not finite
+   * numbers (e.g. the loudness of silent audio) are discarded. In both cases, the encoding runs without the
+   * <code>#{if-analyzed}</code> part of the command line.
+   *
+   * @param encoder
+   *          the encoder engine to use
+   * @param profile
+   *          the encoding profile
+   * @param tracks
+   *          the source tracks
+   * @param files
+   *          the source files by name, as passed to the encoder
+   * @param properties
+   *          the encoding properties to add the results to
+   * @throws EncoderException
+   *           if the analysis fails
+   */
+  private void applyAnalysis(EncoderEngine encoder, EncodingProfile profile, Collection<Track> tracks,
+      Map<String, File> files, Map<String, String> properties) throws EncoderException {
+    if (StringUtils.isBlank(profile.getExtension(ANALYZE_SUFFIX))) {
+      return;
+    }
+    if (tracks.stream().noneMatch(Track::hasAudio)) {
+      logger.info("Skipping analysis of profile '{}' since the source has no audio", profile.getIdentifier());
+      return;
+    }
+    final Map<String, String> analysis = encoder.analyze(files, profile, properties);
+    if (EncoderEngine.hasNonFiniteValue(analysis)) {
+      logger.info("Ignoring analysis results {} of profile '{}' since they contain non-finite values. "
+          + "This usually means the audio is silent.", analysis, profile.getIdentifier());
+      return;
+    }
+    properties.putAll(analysis);
+    final String ifAnalyzed = profile.getExtension(CMD_SUFFIX + '.' + IF_ANALYZED);
+    if (StringUtils.isNotBlank(ifAnalyzed)) {
+      // Use the short key so that nested placeholders, e.g. in other conditional extensions, are replaced as well
+      properties.put(IF_ANALYZED, ifAnalyzed);
+    }
+  }
+
+  /**
+   * Logs a warning if an encoding profile with an analysis command is used by an operation not supporting it.
+   *
+   * @param profile
+   *          the encoding profile
+   * @param operation
+   *          the name of the operation
+   */
+  private void warnIfAnalysisUnsupported(EncodingProfile profile, String operation) {
+    if (StringUtils.isNotBlank(profile.getExtension(ANALYZE_SUFFIX))) {
+      logger.warn("Encoding profile '{}' defines an analysis command which is not supported by {}. "
+          + "Encoding without analysis.", profile.getIdentifier(), operation);
+    }
+  }
+
   private Map<String, String> getWorkspaceMediapackageParams(String description, MediaPackageElement element) {
     return Map.of("description", description,
             "type", element.getElementType().toString(),
@@ -2257,6 +2320,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
     List<EncodingProfile> profiles = new ArrayList<>();
     for (String profileId1 : encodingProfiles) { // Check for mismatched profiles/media types
       EncodingProfile profile = profileScanner.getProfile(profileId1);
+      warnIfAnalysisUnsupported(profile, "process-smil");
       // warn about bad encoding profiles, but encode anyway, the profile type is not enforced
       if (VIDEO_ONLY.equals(mediaType) && profile.getApplicableMediaType() == EncodingProfile.MediaType.Audio) {
         logger.warn("Profile '{}' supports {} but media is Video Only", profileId1, profile.getApplicableMediaType());
@@ -2503,6 +2567,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
       List<EncodingProfile> profiles = new ArrayList<>();
       for (String profileId : profileIds) {
         EncodingProfile profile = getProfile(job, profileId);
+        warnIfAnalysisUnsupported(profile, "multiencode");
         profiles.add(profile);
       }
       final long nominalTrim = multiEncodeTrim; // in ms - minimal amount if needed to adjust lipsync
