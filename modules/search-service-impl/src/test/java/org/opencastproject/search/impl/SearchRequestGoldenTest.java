@@ -21,7 +21,7 @@
 
 package org.opencastproject.search.impl;
 
-import static org.opencastproject.search.impl.QueryJson.assertMatchesGolden;
+import static org.opencastproject.opensearch.index.QueryJson.assertMatchesGolden;
 
 import org.opencastproject.search.api.SearchService;
 import org.opencastproject.search.api.SearchServiceQuery;
