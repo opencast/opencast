@@ -170,6 +170,18 @@
           </instructions>
         </configuration>
       </plugin>
+      <plugin>
+        <!-- Share test helpers like QueryJson with other modules' tests -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>test-jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 </project>
