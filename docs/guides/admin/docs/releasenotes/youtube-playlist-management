@@ -1,0 +1,18 @@
+Added synchronous REST endpoints for YouTube playlist management
+==================================================================
+
+The YouTube publication service (`YouTubePublicationService`) now exposes REST endpoints to create, update and
+delete a playlist, and to add or remove a video from a playlist. These are served by a new REST resource in
+`opencast-publication-service-youtube-remote` that goes through the existing asynchronous job/service-registry
+mechanism, the same way every other `*-remote` service does.
+
+As part of this, the `opencast-publication-service-youtube-v3` bundle (which talks to the YouTube API directly)
+moved from the `opencast-adminpresentation` feature to `opencast-worker`, where jobs actually execute;
+`opencast-adminpresentation` now only needs the lightweight `opencast-publication-service-youtube-remote` client,
+matching what `opencast-admin` already used. Deployments running a combined `adminpresentation` node should expect
+the YouTube/Google API dependencies to load on their worker node(s) instead, from this release on. `allinone`
+deployments are unaffected, since they already included the `-v3` bundle directly.
+
+No database schema changes. No search index changes.
+
+See https://github.com/opencast/opencast/pull/8142
