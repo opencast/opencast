@@ -1,0 +1,15 @@
+### Administrator user from the configuration is no longer manageable
+
+The administrator user defined by `org.opencastproject.security.admin.user` in `etc/custom.properties` is created
+as not manageable. Previously, it was turned into a manageable user on every restart, which allowed other
+administrators to modify or delete it ([#8486](https://github.com/opencast/opencast/issues/8486)).
+
+- Opencast now only updates this user on startup if its configuration (password, email or roles) has changed.
+  An administrator user that has already become manageable is reset to not manageable on the next start.
+- Users which are not manageable can no longer be modified or deleted via the REST API or the admin interface.
+  The request is rejected with `403 Forbidden`. Change the administrator through the configuration instead.
+- If you change `org.opencastproject.security.admin.user`, the previous administrator user stays in the database
+  and cannot be deleted via the admin interface. To remove it, make it manageable first, e.g.
+  `UPDATE oc_user SET manageable = 1 WHERE username = '<old-admin-name>';`, then delete it in the admin interface.
+
+There are no database schema or index changes.

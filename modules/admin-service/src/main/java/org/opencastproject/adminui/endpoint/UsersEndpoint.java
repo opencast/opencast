@@ -469,7 +469,7 @@ public class UsersEndpoint {
       responses = {
           @RestResponse(responseCode = SC_OK, description = "User has been updated."),
           @RestResponse(responseCode = SC_FORBIDDEN, description = "Not enough permissions to update a user with admin "
-              + "role."),
+              + "role, or the user is not manageable."),
           @RestResponse(responseCode = SC_BAD_REQUEST, description = "Invalid data provided.")
       })
   public Response updateUser(@PathParam("username") String username, @FormParam("password") String password,
@@ -520,7 +520,8 @@ public class UsersEndpoint {
       },
       responses = {
           @RestResponse(responseCode = SC_OK, description = "User password has been updated."),
-          @RestResponse(responseCode = SC_FORBIDDEN, description = "Not enough permissions to change password."),
+          @RestResponse(responseCode = SC_FORBIDDEN, description = "Not enough permissions to change password, or the "
+              + "user is not manageable."),
           @RestResponse(responseCode = SC_BAD_REQUEST, description = "Invalid data provided.")
       })
   public Response selfUpdatePassword(@FormParam("password") String password) {
@@ -563,7 +564,7 @@ public class UsersEndpoint {
       responses = {
           @RestResponse(responseCode = SC_OK, description = "User has been deleted."),
           @RestResponse(responseCode = SC_FORBIDDEN, description = "Not enough permissions to delete a user with admin "
-              + "role."),
+              + "role, or the user is not manageable."),
           @RestResponse(responseCode = SC_NOT_FOUND, description = "User not found.")
       })
   public Response deleteUser(@PathParam("username") String username) throws NotFoundException {
@@ -582,15 +583,16 @@ public class UsersEndpoint {
     }
 
     try {
-      try {
-        jpaUserReferenceProvider.deleteUser(username, organization.getId());
-      } catch (NotFoundException e) {
-        userReferenceNotFound = true;
-      }
+      // Delete the user first, so that nothing is removed if deleting the user is refused
       try {
         jpaUserAndRoleProvider.deleteUser(username, organization.getId());
       } catch (NotFoundException e) {
         userNotFound = true;
+      }
+      try {
+        jpaUserReferenceProvider.deleteUser(username, organization.getId());
+      } catch (NotFoundException e) {
+        userReferenceNotFound = true;
       }
 
       if (userNotFound && userReferenceNotFound) {
