@@ -402,6 +402,9 @@
     <!-- CAS Auth: Comment this if using CAS authentication -->
     <sec:form-login authentication-failure-url="/login.html?error" authentication-success-handler-ref="authSuccessHandler" />
 
+    <!-- Limits logins to certain networks if configured to do so. See the authenticationNetworkFilter below. -->
+    <sec:custom-filter after="LOGOUT_FILTER" ref="authenticationNetworkFilter" />
+
     <!-- (Pre-)Authentication filter chain(s) -->
     <sec:custom-filter position="BASIC_AUTH_FILTER" ref="authenticationFilters" />
     <sec:custom-filter position="PRE_AUTH_FILTER" ref="preAuthenticationFilters" />
@@ -446,6 +449,10 @@
     <!-- All following settings are optional -->
     <property name="tokenValiditySeconds" value="1209600"/>
     <property name="cookieName" value="oc-remember-me"/>
+    <!-- Networks from which clients may log in using a remember-me cookie, as a comma separated list of IP addresses
+         and CIDR ranges. From anywhere else, the cookie is ignored and users need to log in again.
+         Default: all networks. See the authenticationNetworkFilter below for more details. -->
+    <!-- <property name="networks" value="10.0.0.0/8, 2001:db8::/32" /> -->
     <!-- The following key will be augmented by system properties if left at the default value.
          Thus, leaving this untouched is okay. This key must be equal to the key passed to
          rememberMeAuthenticationProvider (s. below). To generate cookies which are valid for the whole cluster,
@@ -457,6 +464,35 @@
         class="org.opencastproject.kernel.security.SystemTokenBasedRememberMeAuthenticationProvider">
     <!-- This key must be equal to the key passed to rememberMeServices (s. above) -->
     <property name="key" value="opencast"/>
+  </bean>
+
+  <!-- ################################# -->
+  <!-- # Login Network Restrictions    # -->
+  <!-- ################################# -->
+
+  <!-- Limits the networks from which clients may log in using a certain mechanism. Each setting is a comma separated
+       list of IP addresses and CIDR ranges, IPv4 as well as IPv6. Login attempts from anywhere else are rejected with
+       a 403 response. A mechanism for which no networks are configured is allowed from all networks, which is the
+       default for all of them.
+
+       Opencast needs to know the real address of its clients for this. If it is running behind a reverse proxy, make
+       sure that etc/org.opencastproject.kernel.filter.proxy.TrustedProxies.cfg lists exactly your proxies. Its default
+       trusts all private address ranges, which makes clients from these ranges look like the proxy itself.
+
+       This is about logging in only: A session which was established from an allowed network continues to work from
+       everywhere. The remember-me cookie can be limited separately using the networks setting of the
+       rememberMeServices above. -->
+  <bean id="authenticationNetworkFilter" class="org.opencastproject.kernel.security.AuthenticationNetworkFilter">
+    <!-- HTTP Basic authentication -->
+    <!-- <property name="basicNetworks" value="10.0.0.0/8, 2001:db8::/32" /> -->
+
+    <!-- HTTP Digest authentication
+         ATTENTION! Opencast nodes talk to each other using digest authentication, as do capture agents. This list
+         needs to contain all nodes of the cluster and all capture agents. Otherwise, the cluster stops working. -->
+    <!-- <property name="digestNetworks" value="10.0.0.0/8, 2001:db8::/32" /> -->
+
+    <!-- The login form -->
+    <!-- <property name="formNetworks" value="10.0.0.0/8, 2001:db8::/32" /> -->
   </bean>
 
   <!-- ############################# -->

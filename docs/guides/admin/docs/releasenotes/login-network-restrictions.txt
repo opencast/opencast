@@ -1,0 +1,11 @@
+Logging in using HTTP Basic authentication, HTTP Digest authentication, the login form and the remember-me cookie can
+now be limited to certain networks. There is one setting for each of these in the security configuration of a tenant
+(`etc/security/<tenant_identifier>.xml`). Each takes a list of IP addresses and CIDR ranges.
+
+By default, nothing is limited and Opencast behaves as before. No action is required when upgrading. If you are using
+a customized security configuration and want to use the new settings, you need to add the new
+`authenticationNetworkFilter` from the `mh_default_org.xml` shipped with Opencast to it.
+
+For details, see the section “Limit Logins to Networks” of the security configuration documentation.
+
+No database schema or search index changes.

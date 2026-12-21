@@ -186,7 +186,7 @@ public class TrustedProxies {
    * Checks that the given string is an IP address literal. Everything handed to {@link IpAddressMatcher} has to pass
    * this first, since that class resolves names via DNS, which we must never do for attacker controlled input.
    */
-  private static boolean isIpLiteral(String address) {
+  public static boolean isIpLiteral(String address) {
     if (StringUtils.isBlank(address)) {
       return false;
     }
@@ -208,7 +208,7 @@ public class TrustedProxies {
   /**
    * Checks that a configured entry is an address literal with an optional prefix length.
    */
-  private static boolean isValidRange(String entry) {
+  public static boolean isValidRange(String entry) {
     final String address = StringUtils.substringBefore(entry, "/");
     if (!isIpLiteral(address)) {
       return false;
