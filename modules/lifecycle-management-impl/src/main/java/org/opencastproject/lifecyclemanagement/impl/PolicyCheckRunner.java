@@ -121,6 +121,9 @@ public class PolicyCheckRunner {
         logger.error("Error shutting down the Dispatcher", e);
       }
     }
+    for (RepeatingPolicyRunner runner : repeatingPolicyRunners) {
+      runner.shutdown();
+    }
   }
 
   class Runner implements Runnable {

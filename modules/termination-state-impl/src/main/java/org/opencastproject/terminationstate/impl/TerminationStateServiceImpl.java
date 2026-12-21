@@ -162,12 +162,9 @@ public final class TerminationStateServiceImpl extends AbstractJobTerminationSta
    * Stop scheduled jobs and free resources
    */
   private void stop() {
-    try {
-      if (scheduler != null) {
-        this.scheduler.shutdown();
-      }
-    } catch (SchedulerException e) {
-      logger.error("Failed to stop scheduler", e);
+    // The scheduler is shared with other jobs, so only remove our own job instead of shutting it down
+    if (scheduler != null) {
+      stopJobPolling();
     }
   }
 
