@@ -7,7 +7,7 @@ Description
 -----------
 
 The image operation will extract still images from a video using FFmpeg and a list of given encoding profiles.  Both
-absolute and relative positions can be used.
+absolute and relative positions can be used.  This operation can also generate multiple files from the same output position.
 
 Parameter Table
 ---------------
@@ -63,4 +63,41 @@ configuration of the encoding profiles (file extension and possibly suffix).
       - encoding-profile: example.encoding.profile.small, example.encoding.profile.medium, example.encoding.profile.large
       - time: 1%, 50%, 100%
       - end-margin: 1000
+```
+
+
+Generating Multiple Outputs
+---------------------------
+
+In some cases you may wish to generate the same image at multiple resolutions.  This operation supports this through
+detecting and using extra parameters in the [encoding profile](../configuration/encoding.md).
+
+**NOTE**: When generating multiple resolutions, ensure the *first* image generated is what Opencast should use by default.
+
+To support this, two extensions to the encoding profile are supported by this operation:
+
+| Key Name | Default | Meaning |
+|----------|---------|---------|
+| expected | 1 | The number of images that this encoding profile should generate in a single pass |
+| tags | "" | A comma separated list of tags to add to the respective images.  If this list is blank, no additional tags are added.  If this list is shorter than the number of images, then later images do not get additional tags added. |
+
+As an example, to create multiple resolutions for your search image preview:
+
+```
+profile.search-cover.http.name = cover image for engage
+profile.search-cover.http.input = visual
+profile.search-cover.http.output = image
+profile.search-cover.http.suffix = -search.jpg
+# The following line tells the image workflow operation handler to expect 3 output files when using this profile
+profile.search-cover.http.expected = 3
+# This appends big, and small, to the first and second images generated.  The third does not get any extra tags.
+profile.search-cover.http.tags = big,small
+# This is an *example* ffmpeg command which generates three different sizes from the same point of the video
+profile.search-cover.http.ffmpeg.command = -ss #{time} -i #{in.video.path} \
+  -vf "fps=1,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:-1:-1:color=black" \
+  -frames:v 1 #{out.dir}/#{out.name}_160x90#{out.suffix} \
+  -vf "fps=1,scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:-1:-1:color=black" \
+  -frames:v 1 #{out.dir}/#{out.name}_320x180#{out.suffix} \
+  -vf "fps=1,scale=160:90:force_original_aspect_ratio=decrease,pad=160:90:-1:-1:color=black" \
+  -frames:v 1 #{out.dir}/#{out.name}_640x360#{out.suffix}
 ```

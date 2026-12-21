@@ -157,21 +157,40 @@ public class ImageWorkflowOperationHandler extends AbstractWorkflowOperationHand
         // all extractions were successful; iterate them
         for (final Extraction extraction : extractions) {
           final List<Attachment> images = getImages(extraction.job);
-          final int expectedNrOfImages = extraction.positions.size();
+          // If the profile specifies how many output files there should be, multiply that by the number of positions
+          // otherwise, the expected number of images is 1
+          // This comes from the workflow, and is the number of points in the video to extract from
+          final int positionCount = extraction.positions.size();
+          // This comes from the encoding profile, if not set defaults to 1
+          // This parameter tells the WOH that for each position we're generating N output images
+          final int profileExpected = Integer.parseInt(
+              extraction.profile.getExtensions().getOrDefault("expected", "1"));
+          final int expectedNrOfImages = positionCount * profileExpected;
           if (images.size() == expectedNrOfImages) {
-            // post process images
-            int size = Math.min(images.size(), extraction.positions.size());
-            for (int i = 0; i < size; i++) {
-              Attachment image = images.get(i);
-              MediaPosition position = extraction.positions.get(i);
-              adjustMetadata(extraction, image, cfg);
-              if (image.getIdentifier() == null) {
-                image.generateIdentifier();
+            String[] extraTags = extraction.profile.getExtensions().getOrDefault("tags", "").split(",");
+            for (int p = 0; p < positionCount; p++) {
+              for (int i = 0; i < profileExpected; i++) {
+                // if we have more than one position, offset into the list of images
+                Attachment image = images.get((p * profileExpected) + i);
+                logger.debug("Created {} derived from {}", image.getIdentifier(), extraction.track.getIdentifier());
+                MediaPosition position = extraction.positions.get(p);
+                adjustMetadata(extraction, image, cfg);
+                if (image.getIdentifier() == null) {
+                  image.generateIdentifier();
+                }
+                // If there is an ith extra tag, apply it
+                String extraTag = i < extraTags.length ? extraTags[i] : "";
+                if (!extraTag.isBlank()) {
+                  logger.debug("Adding tag {} to {}", extraTag, image.getIdentifier());
+                  image.addTag(extraTag);
+                }
+                mp.addDerived(image, extraction.track);
+                logger.debug("Added derived {} of {} with tags {}", image.getIdentifier(),
+                    extraction.track.getIdentifier(), String.join(",", image.getTags()));
+                String fileName = createFileName(extraction.profile.getSuffix(), extraction.track.getURI(), position,
+                    cfg);
+                moveToWorkspace(this, mp, image, fileName);
               }
-              mp.addDerived(image, extraction.track);
-              String fileName = createFileName(
-                  extraction.profile.getSuffix(), extraction.track.getURI(), position, cfg);
-              moveToWorkspace(this, mp, image, fileName);
             }
           } else {
             // fewer images than expected have been extracted
