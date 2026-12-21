@@ -500,6 +500,89 @@ public class DownloadDistributionServiceImplTest {
     }
   }
 
+  /**
+   * A publication created with <code>with-published-elements</code> references elements that
+   * were distributed to another channel of the same media package. Retracting such an element
+   * from the referencing channel must succeed without touching the other channel's file, no
+   * matter whether that file still exists.
+   */
+  @Test
+  public void testRetractElementOfOtherChannelIsSkipped() throws Exception {
+    String orgId = defaultOrganization.getId();
+    String mpId = mp.getIdentifier().toString();
+    File engageFile = distributedFile("engage-player", mpId);
+
+    MediaPackageElement element = trackElement("track-1",
+            UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, "engage-player", mpId, "track-1", "media.mov"));
+
+    // The other channel is still published
+    Assertions.assertSame(element, service.retractElement("api", mp, element));
+    Assertions.assertTrue(engageFile.isFile(), "The file of another channel must not be deleted");
+
+    // The other channel has been retracted before
+    FileUtils.deleteQuietly(new File(distributionRoot, Paths.get(orgId, "engage-player", mpId).toString()));
+    Assertions.assertSame(element, service.retractElement("api", mp, element));
+  }
+
+  /**
+   * A publication may reference the files of another media package, e.g. if the event was
+   * duplicated with an old version of Opencast, which copied publications verbatim. Retracting
+   * such an element must succeed without touching the files of the other media package.
+   */
+  @Test
+  public void testRetractElementOfOtherMediaPackageIsSkipped() throws Exception {
+    String orgId = defaultOrganization.getId();
+    try {
+      // Same channel, other media package
+      File sameChannelFile = distributedFile("api", "other-mp");
+      MediaPackageElement sameChannelElement = trackElement("track-1",
+              UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, "api", "other-mp", "track-1", "media.mov"));
+      Assertions.assertSame(sameChannelElement, service.retractElement("api", mp, sameChannelElement));
+      Assertions.assertTrue(sameChannelFile.isFile(), "The file of another media package must not be deleted");
+
+      // Other channel and other media package
+      File otherChannelFile = distributedFile("engage-player", "other-mp");
+      MediaPackageElement otherChannelElement = trackElement("track-1", UrlSupport.concat(
+              UrlSupport.DEFAULT_BASE_URL, orgId, "engage-player", "other-mp", "track-1", "media.mov"));
+      Assertions.assertSame(otherChannelElement, service.retractElement("api", mp, otherChannelElement));
+      Assertions.assertTrue(otherChannelFile.isFile(), "The file of another media package must not be deleted");
+    } finally {
+      FileUtils.deleteQuietly(new File(distributionRoot, Paths.get(orgId, "api", "other-mp").toString()));
+      FileUtils.deleteQuietly(new File(distributionRoot, Paths.get(orgId, "engage-player", "other-mp").toString()));
+    }
+  }
+
+  /**
+   * Unsafe segments in a publication URI are rejected before an element is skipped, no matter
+   * which channel or media package the URI refers to.
+   */
+  @Test
+  public void testRetractElementWithUnsafeUriIsRejected() throws Exception {
+    String orgId = defaultOrganization.getId();
+    String mpId = mp.getIdentifier().toString();
+    String[][] channelAndMediaPackage = {{ "engage-player", mpId }, { "api", "other-mp" },
+        { "engage-player", "other-mp" }};
+    for (String[] target : channelAndMediaPackage) {
+      MediaPackageElement element = trackElement("track-1",
+              UrlSupport.concat(UrlSupport.DEFAULT_BASE_URL, orgId, target[0], target[1], "..", "media.mov"));
+      try {
+        service.retractElement("api", mp, element);
+        Assertions.fail("Expected the retraction of " + element.getURI() + " to be rejected");
+      } catch (DistributionException e) {
+        // intended
+      }
+    }
+  }
+
+  /** Creates the file of an element <code>track-1</code> distributed to the given channel and media package */
+  private File distributedFile(String channelId, String mediaPackageId) throws Exception {
+    File file = new File(distributionRoot,
+            Paths.get(defaultOrganization.getId(), channelId, mediaPackageId, "track-1", "media.mov").toString());
+    FileUtils.forceMkdir(file.getParentFile());
+    FileUtils.writeStringToFile(file, "must not be deleted", "UTF-8");
+    return file;
+  }
+
   private static MediaPackageElement trackElement(String id, String url) throws Exception {
     String xml = "<track xmlns=\"http://mediapackage.opencastproject.org\" id=\"" + id
             + "\" type=\"presenter/source\"><url>" + url + "</url></track>";

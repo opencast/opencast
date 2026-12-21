@@ -657,6 +657,28 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
     String elementId = element.getIdentifier();
 
     try {
+      // A publication may reference files which do not belong to the channel and media package
+      // of this job. There is nothing to retract for such an element, and the files it refers
+      // to must not be deleted on behalf of this job.
+      switch (getPublicationUriOwner(channelId, mediapackage, element)) {
+        case OTHER_CHANNEL:
+          // Expected: publish-configure with with-published-elements references the elements
+          // of the other publications of the media package.
+          logger.info("Element {} of media package {} was distributed to another publication channel ({}). "
+              + "Nothing to retract from publication channel {}", elementId, mediapackageId, element.getURI(),
+              channelId);
+          return element;
+        case OTHER_MEDIA_PACKAGE:
+          // Broken data, e.g. from events duplicated with Opencast 7.6 or older, where
+          // publications were copied verbatim to the duplicate.
+          logger.warn("The publication of media package {} in publication channel {} references files of another "
+              + "media package: element {} has the URI {}. Nothing was retracted for this element",
+              mediapackageId, channelId, elementId, element.getURI());
+          return element;
+        default:
+          break;
+      }
+
       final File elementFile = getDistributionFile(channelId, mediapackage, element);
       final File mediapackageDir = getMediaPackageDirectory(channelId, mediapackage);
       // Does the file exist? If not, the current element has not been distributed to this channel
@@ -868,6 +890,55 @@ public class DownloadDistributionServiceImpl extends AbstractDistributionService
             Paths.get(directoryName, orgId, channelId, mp.getIdentifier().toString(), element.getIdentifier(),
                     FilenameUtils.getName(uriString)).toFile(),
             new File(distributionDirectory, Paths.get(orgId, channelId).toString()));
+  }
+
+  /** Whose files the publication URI of an element refers to, relative to a job */
+  private enum PublicationUriOwner {
+    /** The channel and media package of the job, or the URI is none this check decides about */
+    JOB,
+    /** Another channel of the media package of the job */
+    OTHER_CHANNEL,
+    /** Another media package, in whatever channel */
+    OTHER_MEDIA_PACKAGE
+  }
+
+  /**
+   * Determines whether the publication URI of an element refers to the files of another
+   * channel or of another media package than the ones of the current job, i.e. whether the
+   * element is merely referenced by a publication of the given channel and media package.
+   * Such an element must be skipped on retraction: its files are not the job's to delete.
+   *
+   * Only a well-formed publication URI with channel level
+   * ({orgId}/{channelId}/{mediaPackageId}/{elementId}/{fileName}) is classified. Any other
+   * URI, including one in the legacy layout without channel level, yields
+   * {@link PublicationUriOwner#JOB} and is left to the checks of
+   * {@link #getDistributionFile(String, MediaPackage, MediaPackageElement)}. A publication
+   * URI with unsafe segments is rejected here as it is there.
+   *
+   * The organization segment is not compared, as in
+   * {@link #checkUriBelongsToJob(String, String[], String, String)}.
+   *
+   * @return whose files the element URI refers to
+   * @throws IllegalStateException
+   *         if the channel identifier or a segment of the publication URI is unsafe
+   */
+  private PublicationUriOwner getPublicationUriOwner(String channelId, MediaPackage mp,
+          MediaPackageElement element) {
+    checkChannelId(channelId);
+    final String uriString = element.getURI().toString().split("\\?")[0];
+    if (!uriString.startsWith(serviceUrl)) {
+      return PublicationUriOwner.JOB;
+    }
+    // Layout: {orgId}/{channelId}/{mediaPackageId}/{elementId}/{fileName}
+    final String[] splitUrl = uriString.substring(serviceUrl.length() + 1).split("/");
+    checkSafePathSegments(splitUrl);
+    if (splitUrl.length < 5) {
+      return PublicationUriOwner.JOB;
+    }
+    if (!mp.getIdentifier().toString().equals(splitUrl[2])) {
+      return PublicationUriOwner.OTHER_MEDIA_PACKAGE;
+    }
+    return channelId.equals(splitUrl[1]) ? PublicationUriOwner.JOB : PublicationUriOwner.OTHER_CHANNEL;
   }
 
   /**
