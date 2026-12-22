@@ -1,0 +1,22 @@
+Series themes are now applied by a single workflow operation, `apply-theme`. It replaces the `theme` operation and
+the workflows `partial-theming`, `partial-theming-title-slide` and `partial-theming-watermark`, which together
+implemented themes in the default workflows. The new operation renders the watermark, adds bumper, title slide and
+trailer, and shifts captions and chapters by the length of everything added in front of the recording. Without a
+theme, it passes the tracks on unchanged, so workflows no longer need conditions for themes.
+
+This fixes several problems of the previous implementation:
+
+- Captions and chapters were not shifted by the length of the title slide
+  ([#8513](https://github.com/opencast/opencast/issues/8513)).
+- Audio-only events did not publish captions and chapters
+  ([#8514](https://github.com/opencast/opencast/issues/8514)).
+- Timeline previews were created before theming and did not match the published video
+  ([#8515](https://github.com/opencast/opencast/issues/8515)).
+- A theme with a missing bumper or trailer file broke publishing
+  ([#8516](https://github.com/opencast/opencast/issues/8516)). Such a theme now makes the workflow fail with a clear
+  error.
+
+Workflows using the `theme` operation or including the removed workflows have to be updated. See the upgrade guide
+for details.
+
+There are no database schema or search index changes.

@@ -64,4 +64,17 @@ public class WebVTTSubtitle extends Subtitle<WebVTTSubtitleCue> {
   public List<WebVTTSubtitleStyle> getStyle() {
     return style;
   }
+
+  /**
+   * Shift the start and end time of all cues.
+   *
+   * @param offset
+   *          Offset in milliseconds. Positive values move the cues to a later time.
+   */
+  public void shift(long offset) {
+    for (WebVTTSubtitleCue cue : cues) {
+      cue.setStartTime(cue.getStartTime() + offset);
+      cue.setEndTime(cue.getEndTime() + offset);
+    }
+  }
 }

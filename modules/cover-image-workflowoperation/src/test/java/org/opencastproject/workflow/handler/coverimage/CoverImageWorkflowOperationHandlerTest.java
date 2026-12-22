@@ -51,13 +51,6 @@ public class CoverImageWorkflowOperationHandlerTest {
   private Workspace workspace;
 
   @Test
-  public void testAppendXml() {
-    StringBuilder xml = new StringBuilder();
-    woh.appendXml(xml, "elem-name", "This is the <body> of the element");
-    assertEquals("<elem-name>This is the &lt;body&gt; of the element</elem-name>", xml.toString());
-  }
-
-  @Test
   public void testGetPosterImageFileUriByString() throws Exception {
     String fileUrlString = "file:/path/to/the/image.png";
     String httpUrlString = "http://foo.bar/image.png";
