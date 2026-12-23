@@ -45,9 +45,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import javax.annotation.ParametersAreNonnullByDefault;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.TransformerException;
 
@@ -56,7 +53,6 @@ import javax.xml.transform.TransformerException;
  * <p>
  * Attention: Encoding schemes are not preserved! See http://opencast.jira.com/browse/MH-8759
  */
-@ParametersAreNonnullByDefault
 @JsonAdapter(DublinCoreGsonAdapter.class)
 public class DublinCoreCatalog extends XMLCatalogImpl implements DublinCore, MetadataCatalog, Cloneable {
   private static final long serialVersionUID = -4568663918115847488L;
@@ -74,7 +70,11 @@ public class DublinCoreCatalog extends XMLCatalogImpl implements DublinCore, Met
     this.rootTag = rootTag;
   }
 
-  @Nullable
+  /**
+   * Returns the root tag of this catalog.
+   *
+   * @return the root tag, or {@code null} if none has been set
+   */
   public EName getRootTag() {
     return rootTag;
   }
@@ -160,7 +160,6 @@ public class DublinCoreCatalog extends XMLCatalogImpl implements DublinCore, Met
   }
 
   @Override
-  @Nullable
   public String getFirst(EName property, String language) {
     RequireUtil.notNull(property, "property");
     RequireUtil.notNull(language, "language");
@@ -297,7 +296,7 @@ public class DublinCoreCatalog extends XMLCatalogImpl implements DublinCore, Met
   }
 
   @Override
-  public void set(EName property, @Nullable String value, String language) {
+  public void set(EName property, String value, String language) {
     RequireUtil.notNull(property, "property");
     if (language == null || LANGUAGE_ANY.equals(language)) {
       throw new IllegalArgumentException("Language code may not be null or LANGUAGE_ANY");
@@ -312,7 +311,7 @@ public class DublinCoreCatalog extends XMLCatalogImpl implements DublinCore, Met
   }
 
   @Override
-  public void set(EName property, @Nullable DublinCoreValue value) {
+  public void set(EName property, DublinCoreValue value) {
     RequireUtil.notNull(property, "property");
     if (value != null) {
       setValue(property, value.getValue(), value.getLanguage(), value.getEncodingScheme().orElse(null));
@@ -331,7 +330,7 @@ public class DublinCoreCatalog extends XMLCatalogImpl implements DublinCore, Met
     }
   }
 
-  private void setValue(EName property, @Nullable String value, String language, @Nullable EName encodingScheme) {
+  private void setValue(EName property, String value, String language, EName encodingScheme) {
     if (value == null) {
       // No value, remove the whole element
       removeValue(property, language);
@@ -369,7 +368,7 @@ public class DublinCoreCatalog extends XMLCatalogImpl implements DublinCore, Met
     add(property, value.getValue(), value.getLanguage(), value.getEncodingScheme().orElse(null));
   }
 
-  void add(EName property, String value, String language, @Nullable EName encodingScheme) {
+  void add(EName property, String value, String language, EName encodingScheme) {
     // Ignore empty rootTag element
     if (LANGUAGE_UNDEFINED.equals(language) && !property.equals(rootTag)) {
       if (encodingScheme == null) {
@@ -459,7 +458,7 @@ public class DublinCoreCatalog extends XMLCatalogImpl implements DublinCore, Met
   }
 
   // make public
-  @Nonnull @Override public String toQName(EName eName) {
+  @Override public String toQName(EName eName) {
     return super.toQName(eName);
   }
 

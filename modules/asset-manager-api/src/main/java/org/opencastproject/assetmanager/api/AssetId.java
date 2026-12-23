@@ -25,9 +25,6 @@ import static java.lang.String.format;
 
 import java.util.Objects;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-
-@ParametersAreNonnullByDefault
 public final class AssetId {
   private final String mpId;
   private final String mpeId;

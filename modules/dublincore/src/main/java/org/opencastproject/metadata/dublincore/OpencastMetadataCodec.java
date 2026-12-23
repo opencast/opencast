@@ -24,24 +24,20 @@ package org.opencastproject.metadata.dublincore;
 import java.util.Date;
 import java.util.function.Function;
 
-import javax.annotation.Nonnull;
-import javax.annotation.ParametersAreNonnullByDefault;
-
 /**
  * Collection of metadata encoding functions following Opencast rules.
  */
-@ParametersAreNonnullByDefault
 public final class OpencastMetadataCodec {
   private OpencastMetadataCodec() {
   }
 
   /** Encode a date with a given precision. */
-  @Nonnull public static DublinCoreValue encodeDate(Date date, Precision p) {
+  public static DublinCoreValue encodeDate(Date date, Precision p) {
     return EncodingSchemeUtils.encodeDate(date, p);
   }
 
   /** Decode a W3C-DTF encoded date. */
-  @Nonnull public static Date decodeDate(String date) {
+  public static Date decodeDate(String date) {
     return EncodingSchemeUtils.decodeMandatoryDate(date);
   }
 
@@ -53,7 +49,7 @@ public final class OpencastMetadataCodec {
   };
 
   /** Encode a duration. */
-  @Nonnull public static DublinCoreValue encodeDuration(long ms) {
+  public static DublinCoreValue encodeDuration(long ms) {
     return EncodingSchemeUtils.encodeDuration(ms);
   }
 
@@ -70,17 +66,17 @@ public final class OpencastMetadataCodec {
   };
 
   /** Encode a period with a given precision. */
-  @Nonnull public static DublinCoreValue encodePeriod(Date from, Date to, Precision precision) {
+  public static DublinCoreValue encodePeriod(Date from, Date to, Precision precision) {
     return EncodingSchemeUtils.encodePeriod(new DCMIPeriod(from, to), precision);
   }
 
   /** Decode a temporal value. */
-  @Nonnull public static Temporal decodeTemporal(DublinCoreValue temporal) {
+  public static Temporal decodeTemporal(DublinCoreValue temporal) {
     return EncodingSchemeUtils.decodeMandatoryTemporal(temporal);
   }
 
   /** {@link OpencastMetadataCodec#decodeTemporal(DublinCoreValue)} as a function. */
-  @Nonnull public static final Function<DublinCoreValue, Temporal> decodeTemporal =
+  public static final Function<DublinCoreValue, Temporal> decodeTemporal =
       new Function<DublinCoreValue, Temporal>() {
         @Override public Temporal apply(DublinCoreValue a) {
           return decodeTemporal(a);
