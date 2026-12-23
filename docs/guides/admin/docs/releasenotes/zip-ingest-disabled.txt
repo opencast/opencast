@@ -1,4 +1,4 @@
-The ingest of zipped media packages is now disabled by default ([#XXXX](https://github.com/opencast/opencast/pull/XXXX)).
+The ingest of zipped media packages is now disabled by default ([#8229](https://github.com/opencast/opencast/pull/8229)).
 
 This affects the REST endpoints `/ingest/addZippedMediaPackage` and
 `/ingest/addZippedMediaPackage/{workflowDefinitionId}`, which now respond with `403 Forbidden`, as well as zip files
