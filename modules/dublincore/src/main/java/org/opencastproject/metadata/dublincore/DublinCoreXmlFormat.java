@@ -48,8 +48,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 
-import javax.annotation.Nonnull;
-import javax.annotation.ParametersAreNonnullByDefault;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParserFactory;
@@ -63,7 +61,6 @@ import javax.xml.transform.sax.SAXResult;
 /**
  * XML serialization of Dublin Core catalogs.
  */
-@ParametersAreNonnullByDefault
 public final class DublinCoreXmlFormat extends DefaultHandler {
   /** the logging facility provided by log4j */
   private static final Logger logger = LoggerFactory.getLogger(DublinCoreXmlFormat.class);
@@ -98,7 +95,6 @@ public final class DublinCoreXmlFormat extends DefaultHandler {
    * @throws java.io.IOException
    *         if the stream cannot be accessed in a proper way
    */
-  @Nonnull
   public static DublinCoreCatalog read(InputStream xml)
           throws IOException, SAXException, ParserConfigurationException {
     return new DublinCoreXmlFormat().readImpl(new InputSource(xml));
@@ -117,7 +113,6 @@ public final class DublinCoreXmlFormat extends DefaultHandler {
    * @throws java.io.IOException
    *         if the stream cannot be accessed in a proper way
    */
-  @Nonnull
   public static DublinCoreCatalog read(File xml)
           throws IOException, SAXException, ParserConfigurationException {
     try (FileInputStream in = new FileInputStream(xml)) {
@@ -138,7 +133,6 @@ public final class DublinCoreXmlFormat extends DefaultHandler {
    * @throws java.io.IOException
    *         if the stream cannot be accessed in a proper way
    */
-  @Nonnull
   public static DublinCoreCatalog read(String xml)
           throws IOException, SAXException, ParserConfigurationException {
     return new DublinCoreXmlFormat().readImpl(
@@ -154,13 +148,11 @@ public final class DublinCoreXmlFormat extends DefaultHandler {
     }
   }
 
-  @Nonnull
   public static DublinCoreCatalog read(Node xml)
           throws TransformerException {
     return new DublinCoreXmlFormat().readImpl(xml);
   }
 
-  @Nonnull
   public static DublinCoreCatalog read(File xml, boolean includeEmptiedElements)
           throws IOException, SAXException, ParserConfigurationException {
     try (FileInputStream in = new FileInputStream(xml)) {

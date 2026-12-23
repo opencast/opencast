@@ -29,11 +29,6 @@ import java.io.Serializable;
 import java.util.Objects;
 import java.util.Optional;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-import javax.annotation.concurrent.Immutable;
-
-@ParametersAreNonnullByDefault
-@Immutable
 public final class DeletionSelector implements Serializable {
   private static final long serialVersionUID = 217139112650188934L;
 

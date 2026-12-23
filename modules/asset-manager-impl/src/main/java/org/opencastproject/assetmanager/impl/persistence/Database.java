@@ -48,14 +48,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import javax.annotation.ParametersAreNonnullByDefault;
 import javax.persistence.NoResultException;
 import javax.persistence.TypedQuery;
 
 /**
  * Data access object.
  */
-@ParametersAreNonnullByDefault
 public class Database {
   private static final Logger logger = LoggerFactory.getLogger(Database.class);
 

@@ -26,14 +26,9 @@ import org.opencastproject.assetmanager.api.Version;
 import java.io.Serializable;
 import java.util.Objects;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-import javax.annotation.concurrent.Immutable;
-
 /**
  * A vector that uniquely identifies a stored media package asset.
  */
-@ParametersAreNonnullByDefault
-@Immutable
 public final class StoragePath implements Serializable {
   private static final long serialVersionUID = -5646543990835098350L;
 

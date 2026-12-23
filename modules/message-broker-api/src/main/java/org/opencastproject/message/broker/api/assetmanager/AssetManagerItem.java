@@ -44,12 +44,9 @@ import java.util.Date;
 import java.util.Optional;
 import java.util.function.Function;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-
 /**
  * {@link Serializable} class that represents all of the possible messages sent through an AssetManager queue.
  */
-@ParametersAreNonnullByDefault
 public abstract class AssetManagerItem implements MessageItem, Serializable {
   private static final long serialVersionUID = 5440420510139202434L;
 

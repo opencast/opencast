@@ -25,15 +25,12 @@ import org.opencastproject.assetmanager.api.Version;
 
 import java.util.Objects;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-
 /**
  * The version of an archived media package or element.
  * <p>
  * This class encapsulates the actual data type used for identifying versions to minimize
  * API changes.
  */
-@ParametersAreNonnullByDefault
 public final class VersionImpl implements Version {
   private static final long serialVersionUID = 3060347920702655628L;
 

@@ -25,10 +25,7 @@ import java.util.Date;
 import java.util.Objects;
 import java.util.Optional;
 
-import javax.annotation.concurrent.ThreadSafe;
-
 /** Business object for a period. */
-@ThreadSafe
 public final class Period {
   /** The period identifier */
   private final Optional<Long> id;
