@@ -1,0 +1,16 @@
+Opencast now normalizes the audio loudness of published media by default. The distribution encoding profiles
+`fast.http` (used by the `fast` workflow) as well as `adaptive-parallel.http` and `audio-to-m4a.http` (used by the
+`schedule-and-upload` workflow) apply a two-pass loudness normalization using FFmpeg's `loudnorm` filter. The target is
+−16 LUFS integrated loudness with a maximum true peak of −1.5 dBTP, a common value for streamed speech content.
+Tracks without audio and silent audio are encoded without normalization.
+
+For this, encoding profiles can now define an analysis command `ffmpeg.analyze`, which is run before the actual
+encoding. Its results are available in the encoding command as `#{analysis.<field>}`, and the new placeholder
+`#{if-analyzed}` inserts `ffmpeg.command.if-analyzed` only if an analysis result is available. See the encoding
+profile documentation for details.
+
+The analysis decodes the audio of each track once more, which makes these encodings take slightly longer. To keep the
+previous behavior, remove the `ffmpeg.analyze` and `ffmpeg.command.if-analyzed` keys from these profiles. Custom
+encoding profiles are not affected.
+
+There are no database schema or search index changes.
