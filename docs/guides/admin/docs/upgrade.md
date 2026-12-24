@@ -43,6 +43,10 @@ options, either add the missing one or remove the one that is there:
   meaning but now trigger on a stale nonce reported by the server. External plugins using the `TrustedHttpClient`
   service must be migrated to the HttpClient 5 API (`ClassicHttpRequest`, `ClassicHttpResponse`, `getCode()`).
 
+- Statistics are now a plugin which is disabled by default. If you use statistics from InfluxDB or Matomo, the
+  `/api/statistics` endpoints or the `statistics-writer` workflow operation, set `opencast-plugin-statistics = on` in
+  `etc/org.opencastproject.plugin.impl.PluginManagerImpl.cfg`. The rest of the statistics configuration stays the same.
+
 ### New and Changed Options
 
 - **HTTP idle timeout**

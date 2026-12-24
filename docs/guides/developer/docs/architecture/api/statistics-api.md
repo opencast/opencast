@@ -4,6 +4,9 @@
 
 The Statistics API is available since API version 1.3.0.
 
+Since Opencast 22, these endpoints are only available if the plugin `opencast-plugin-statistics` is enabled. Otherwise,
+requests to them result in `404 (NOT FOUND)`.
+
 ### GET /api/statistics/providers
 
 Returns a list of statistics providers.
