@@ -415,8 +415,8 @@ In many cases only a single pair of users will step forward to fill these roles.
 from the community, these two will be selected to be release managers automatically.
 
 In the case where more than one pair steps up, the usual process is that the second pair becomes the release managers
-for the NEXT_NEXT_RELEASE.  If no agreement between the parties can be reached, a formal vote can be called using the
-same mechanism used for board votes.  In this case, contact the board directly for instructions.
+for the NEXT_NEXT_RELEASE.  If no agreement between the parties can be reached, a committer can call a
+[formal vote](decision-making/voting.md) among the committers to select the release managers.
 
 Once the release managers are selected the result should be announced in the same development discussion:
 
