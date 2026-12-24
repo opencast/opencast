@@ -1,0 +1,22 @@
+meta {
+  name: /search
+  seq: 6
+}
+
+auth {
+  mode: inherit
+}
+
+script:pre-request {
+  const searchBaseUrl = bru.getEnvVar("searchBaseUrl") || bru.getVar("searchBaseUrl");
+  if (!searchBaseUrl) {
+    const baseUrl = bru.getEnvVar("baseUrl") || bru.getVar("baseUrl");
+    bru.setVar("searchBaseUrl", baseUrl);
+  }
+}
+
+docs {
+  # /search
+  
+  The requests create nothing and do not depend on each other. Add new requests at the end and send them to `{{searchBaseUrl}}`, the node running the search service. The folder script sets it to `{{baseUrl}}` if it is empty.
+}

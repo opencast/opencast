@@ -1,0 +1,7 @@
+{
+  "name": "opencast-e2e-tests",
+  "private": true,
+  "devDependencies": {
+    "@usebruno/cli": "4.4.0"
+  }
+}

@@ -1,0 +1,20 @@
+meta {
+  name: post_url_invalid
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/security/sign
+  body: formUrlEncoded
+  auth: inherit
+}
+
+body:form-urlencoded {
+  url: https://develop.opencast.org/
+  valid-until: invalid-timestamp-format
+}
+
+assert {
+  res.status: eq 400
+}

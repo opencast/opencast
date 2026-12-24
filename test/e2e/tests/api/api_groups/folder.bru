@@ -1,0 +1,15 @@
+meta {
+  name: /api_groups
+  seq: 5
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  # /api/groups
+  
+  `post_group` creates a group with a random name (`groupName`, `groupId`), and `delete_group` deletes it.
+  Requests that need the group go between them.
+}

@@ -1,0 +1,19 @@
+meta {
+  name: get_agent_by_id_inval_id
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/agents/:agentId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  agentId: l|||
+}
+
+assert {
+  res.status: eq 400
+}

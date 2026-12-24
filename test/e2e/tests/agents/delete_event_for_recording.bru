@@ -1,0 +1,19 @@
+meta {
+  name: delete_event_for_recording
+  type: http
+  seq: 23
+}
+
+delete {
+  url: {{baseUrl}}/api/events/:eventId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  eventId: {{recordingMpId}}
+}
+
+assert {
+  res.status: eq 204
+}
