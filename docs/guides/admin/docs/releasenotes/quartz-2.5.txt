@@ -1,0 +1,7 @@
+The Quartz scheduler library has been updated from 2.3.2 to 2.5.2.
+
+Quartz evaluates the cron expressions used in several configuration files (e.g. `cron-expression` in
+`etc/org.opencastproject.workflow.impl.WorkflowCleanupScanner.cfg`) and in repeating lifecycle policies. The new
+version validates these expressions more strictly. For example, an expression with additional fields after the year
+is now rejected instead of being silently accepted. It also fixes the handling of `L`, `LW` and `W` (nearest weekday)
+in the day-of-month field. If you use custom cron expressions, check that they are still accepted after the upgrade.
