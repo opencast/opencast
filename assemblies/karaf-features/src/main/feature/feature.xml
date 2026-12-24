@@ -10,6 +10,15 @@
     <bundle start-level="75">mvn:org.apache.servicemix.specs/org.apache.servicemix.specs.jaxws-api-2.3/2.3_2</bundle>
   </feature>
 
+  <feature name="opencast-eclipselink" description="EclipseLink JPA provider" version="${project.version}">
+    <bundle dependency="true">mvn:org.eclipse.persistence/javax.persistence/2.2.0</bundle>
+    <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.jpa/${eclipselink.version}</bundle>
+    <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.core/${eclipselink.version}</bundle>
+    <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.asm/${eclipselink.asm.version}</bundle>
+    <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.antlr/${eclipselink.version}</bundle>
+    <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.jpa.jpql/${eclipselink.version}</bundle>
+  </feature>
+
   <feature name="ext-core" version="${project.version}">
     <!-- Base features -->
     <feature>http</feature>
@@ -27,10 +36,10 @@
     <bundle start-level="55">wrap:mvn:org.apache.httpcomponents.client5/httpclient5-fluent/${httpcomponents-client5.version}$Bundle-SymbolicName=org.apache.httpcomponents.client5.httpclient5-fluent&amp;Bundle-Version=${httpcomponents-client5.version}&amp;Export-Package=org.apache.hc.client5.http.fluent;version=${httpcomponents-client5.version}&amp;Import-Package=org.apache.hc.*;version="[5.4,6)",*</bundle>
     <bundle start-level="55">mvn:commons-codec/commons-codec/${commons-codec.version}</bundle>
 
-    <!-- JPA -->
-    <feature>jndi</feature>
-    <feature>jpa</feature>
-    <feature>eclipselink</feature>
+    <!-- JPA: EclipseLink, used by the persistence unit container in opencast-db -->
+    <feature>opencast-eclipselink</feature>
+    <!-- Imported by the JDBC drivers embedded in opencast-db -->
+    <bundle dependency="true">mvn:org.osgi/org.osgi.service.jdbc/1.0.0</bundle>
 
     <!-- 3rd party libraries -->
     <bundle>mvn:com.fasterxml.jackson.core/jackson-core/${jackson.version}</bundle>

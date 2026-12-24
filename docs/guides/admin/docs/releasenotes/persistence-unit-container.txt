@@ -1,0 +1,20 @@
+Opencast no longer uses Apache Aries JPA, Aries JNDI or the Karaf `transaction` feature. The `opencast-db` bundle now
+creates the JPA persistence units itself, with the same EclipseLink version and settings as before. Apache Karaf 4.5
+doesn't ship Aries JPA any more, so this is a step towards that update.
+
+For Opencast's own persistence units nothing changes. There is no database schema change and no index change.
+
+- The Karaf features `jpa`, `jndi`, `transaction` and `eclipselink` are no longer installed. EclipseLink comes with
+  the new feature `opencast-eclipselink`.
+- Entity classes are woven at runtime as before. This now also works for the workflow entities, which previously
+  weren't woven because their classes were loaded too early.
+- External plugins with their own persistence units keep working if their units use `RESOURCE_LOCAL` transactions
+  and EclipseLink. Units with `JTA` transactions or another provider are no longer supported and are reported in the
+  log. All units use Opencast's database connection, whatever data source their `persistence.xml` names.
+- A persistence unit now consists only of the classes listed in its `persistence.xml`. Aries JPA also added annotated
+  entity classes of the bundle that weren't listed. Plugins relying on that must list all their entity, embeddable
+  and mapped superclass classes with `<class>`.
+- The Maven bundle plugin makes bundles with a `Meta-Persistence` header require Aries JPA
+  (`Require-Capability: osgi.extender;osgi.extender=aries.jpa`), and such bundles no longer resolve. Opencast's parent
+  POM now turns this off with the bundle plugin instruction `<jpa-enable>false</jpa-enable>`. Plugins that don't
+  inherit from it need to set this themselves.
