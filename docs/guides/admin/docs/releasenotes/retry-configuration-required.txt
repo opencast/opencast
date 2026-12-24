@@ -1,0 +1,13 @@
+Workflow operations now have to set `retry-strategy` and `max-attempts` together. An operation either sets both,
+with a `retry-strategy` of `retry` or `hold` and `max-attempts` of `2` or more, or neither of them.
+
+Before, Opencast silently filled in the missing half: `retry-strategy: retry` or `hold` without `max-attempts`
+meant two attempts, while `max-attempts` without a `retry-strategy` had no effect at all and, since Opencast 21.0,
+only logged a warning. Opencast now rejects a workflow definition containing such an operation. It logs an error
+naming the operation and does not install the workflow. The workflow REST endpoint likewise rejects such a
+definition with `400 Bad Request`.
+
+This is a breaking change for custom workflows. Check your workflows before upgrading, see the upgrade guide. The
+default workflows already follow the new rule.
+
+There are no database schema or search index changes.
