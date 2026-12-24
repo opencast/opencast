@@ -53,10 +53,6 @@ import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
-import org.osgi.service.component.annotations.Reference;
-import org.osgi.service.component.annotations.ReferenceCardinality;
-import org.osgi.service.component.annotations.ReferencePolicy;
-import org.osgi.service.http.HttpService;
 import org.osgi.service.http.whiteboard.HttpWhiteboardConstants;
 import org.osgi.util.tracker.BundleTracker;
 import org.osgi.util.tracker.ServiceTracker;
@@ -90,7 +86,8 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 
 /**
- * Listens for JAX-RS annotated services and publishes them to the global URL space using a single shared HttpContext.
+ * Listens for JAX-RS annotated services and publishes them to the global URL space using a single CXF servlet in
+ * Opencast's shared servlet context.
  */
 @Component(
     immediate = true,
@@ -216,16 +213,6 @@ public class RestPublisher implements RestConstants {
     bundleTracker.close();
     busServiceRegistration.unregister();
     servletServiceRegistration.unregister();
-  }
-
-  @Reference(policy = ReferencePolicy.DYNAMIC, cardinality = ReferenceCardinality.OPTIONAL)
-  public void bindHttpService(HttpService httpService) {
-    logger.debug("HttpService registered");
-    rewire();
-  }
-
-  public void unbindHttpService(HttpService httpService) {
-    logger.debug("HttpService unregistered");
   }
 
   /**

@@ -4,7 +4,7 @@
   <repository>mvn:org.apache.aries.jax.rs/org.apache.aries.jax.rs.features/2.0.2/xml</repository>
   <repository>mvn:org.apache.karaf.features/spring-legacy/${karaf.version}/xml/features</repository>
 
-  <feature name="opencast-jax-rs-whiteboard" description="Aries JAX-RS Whiteboard" version="${project.version}">
+  <feature name="opencast-jax-rs-whiteboard" description="Dependencies of Opencast's JAX-RS publishing (OpenAPI, JAX-RS whiteboard API)" version="${project.version}">
     <feature>cxf-rs-description-openapi-v3</feature>
     <bundle dependency="true">mvn:org.osgi/org.osgi.service.jaxrs/1.0.1</bundle>
     <bundle start-level="75">mvn:org.apache.servicemix.specs/org.apache.servicemix.specs.jaxws-api-2.3/2.3_2</bundle>
