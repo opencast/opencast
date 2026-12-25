@@ -17,7 +17,6 @@
     <feature>pax-web-http-whiteboard</feature>
     <feature>scr</feature>
     <feature>cxf-jaxrs</feature>
-    <feature>cxf-http-jetty</feature>
     <feature>opencast-jax-rs-whiteboard</feature>
 
     <!-- Apache HttpComponents 5. The jars are no OSGi bundles, hence wrapped. Core must resolve before client. -->
