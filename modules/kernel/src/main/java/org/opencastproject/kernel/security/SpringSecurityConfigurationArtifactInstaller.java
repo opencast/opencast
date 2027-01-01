@@ -38,6 +38,8 @@ import org.osgi.service.component.annotations.ReferencePolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.xml.DefaultNamespaceHandlerResolver;
+import org.springframework.beans.factory.xml.PluggableSchemaResolver;
+import org.springframework.beans.factory.xml.ResourceEntityResolver;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.io.FileSystemResource;
@@ -45,6 +47,8 @@ import org.springframework.security.config.SecurityNamespaceHandler;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.ldap.userdetails.LdapAuthoritiesPopulator;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.xml.sax.EntityResolver;
+import org.xml.sax.InputSource;
 
 import java.io.File;
 import java.util.Arrays;
@@ -289,6 +293,7 @@ public class SpringSecurityConfigurationArtifactInstaller implements ArtifactIns
     // So that it finds META-INF/spring.handlers
     xmlBeanDefinitionReader.setNamespaceHandlerResolver(
             new DefaultNamespaceHandlerResolver(SecurityNamespaceHandler.class.getClassLoader()));
+    xmlBeanDefinitionReader.setEntityResolver(createEntityResolver(new ResourceEntityResolver(orgAppContext)));
     FileSystemResource beanFile = new FileSystemResource(artifact);
     xmlBeanDefinitionReader.loadBeanDefinitions(beanFile);
 
@@ -353,4 +358,27 @@ public class SpringSecurityConfigurationArtifactInstaller implements ArtifactIns
     install(artifact);
   }
 
+  /**
+   * Creates an entity resolver which finds the Spring XSDs in the bundles shipping them.
+   *
+   * <p>
+   * Spring looks up {@code META-INF/spring.schemas} through the application context's class loader. That is this
+   * bundle's class loader, which doesn't see the mappings in spring-beans and spring-security-config. Spring would then
+   * download the XSDs from springframework.org, and the configuration would fail to load without internet access.
+   *
+   * @param fallback
+   *          resolver for everything not found in spring-beans or spring-security-config
+   * @return the entity resolver
+   */
+  static EntityResolver createEntityResolver(EntityResolver fallback) {
+    EntityResolver beans = new PluggableSchemaResolver(XmlBeanDefinitionReader.class.getClassLoader());
+    EntityResolver security = new PluggableSchemaResolver(SecurityNamespaceHandler.class.getClassLoader());
+    return (publicId, systemId) -> {
+      InputSource source = beans.resolveEntity(publicId, systemId);
+      if (source == null) {
+        source = security.resolveEntity(publicId, systemId);
+      }
+      return source != null ? source : fallback.resolveEntity(publicId, systemId);
+    };
+  }
 }
