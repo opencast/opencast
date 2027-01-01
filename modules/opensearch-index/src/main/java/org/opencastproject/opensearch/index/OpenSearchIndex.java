@@ -30,6 +30,7 @@ import org.opencastproject.opensearch.impl.AbstractOpenSearchIndex;
 import org.opencastproject.opensearch.impl.OpenSearchDocument;
 import org.opencastproject.opensearch.impl.SearchMetadataCollection;
 import org.opencastproject.opensearch.index.objects.event.Event;
+import org.opencastproject.opensearch.index.objects.event.EventIndexSchema;
 import org.opencastproject.opensearch.index.objects.event.EventIndexUtils;
 import org.opencastproject.opensearch.index.objects.event.EventQueryBuilder;
 import org.opencastproject.opensearch.index.objects.event.EventSearchQuery;
@@ -48,7 +49,13 @@ import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.DocWriteResponse;
 import org.opensearch.action.delete.DeleteResponse;
 import org.opensearch.action.search.SearchRequest;
+import org.opensearch.action.search.SearchResponse;
+import org.opensearch.client.RequestOptions;
 import org.opensearch.core.rest.RestStatus;
+import org.opensearch.index.query.QueryBuilders;
+import org.opensearch.search.SearchHit;
+import org.opensearch.search.builder.SearchSourceBuilder;
+import org.opensearch.search.sort.SortOrder;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.ComponentException;
 import org.osgi.service.component.annotations.Activate;
@@ -605,6 +612,54 @@ public class OpenSearchIndex extends AbstractOpenSearchIndex {
     }
   }
 
+
+  /**
+   * Loads the identifiers of all events of a series, without loading the events themselves. This is much cheaper than
+   * a query for the events if a series has many of them.
+   * <p>
+   * Access rights are not checked, so callers have to make sure that the current user may know about these events.
+   *
+   * @param seriesId
+   *          The series identifier
+   * @param organization
+   *          The organization identifier
+   * @return the identifiers of the events of the series
+   *
+   * @throws SearchIndexException
+   *          If querying the index fails
+   */
+  public List<String> getEventIdsOfSeries(String seriesId, String organization) throws SearchIndexException {
+    final int pageSize = 10_000;
+    List<String> ids = new ArrayList<>();
+    Object[] searchAfter = null;
+    try {
+      while (true) {
+        SearchSourceBuilder source = new SearchSourceBuilder()
+            .query(QueryBuilders.boolQuery()
+                .filter(QueryBuilders.termQuery(EventIndexSchema.ORGANIZATION, organization))
+                .filter(QueryBuilders.termQuery(EventIndexSchema.SERIES_ID, seriesId)))
+            .fetchSource(false)
+            .sort(EventIndexSchema.UID, SortOrder.ASC)
+            .size(pageSize);
+        if (searchAfter != null) {
+          source.searchAfter(searchAfter);
+        }
+        SearchResponse response = getClient().search(
+            new SearchRequest(getSubIndexIdentifier(Event.DOCUMENT_TYPE)).source(source), RequestOptions.DEFAULT);
+        SearchHit[] hits = response.getHits().getHits();
+        for (SearchHit hit : hits) {
+          // The document id has the organization appended, but the sort value is the plain event id
+          ids.add(hit.getSortValues()[0].toString());
+        }
+        if (hits.length < pageSize) {
+          return ids;
+        }
+        searchAfter = hits[hits.length - 1].getSortValues();
+      }
+    } catch (IOException | RuntimeException e) {
+      throw new SearchIndexException("Could not load the events of series " + seriesId, e);
+    }
+  }
 
   /**
    * @param query
