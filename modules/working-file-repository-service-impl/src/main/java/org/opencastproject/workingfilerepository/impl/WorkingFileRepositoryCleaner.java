@@ -95,6 +95,21 @@ public class WorkingFileRepositoryCleaner {
   }
 
   /**
+   * Whether the Quartz scheduler was actually initialized and started. It is
+   * not, when the period or the max age opt the cleanup out (values &lt;= 0);
+   * an empty collections list no longer prevents it.
+   */
+  boolean isSchedulerActive() {
+    try {
+      return quartz != null && quartz.isStarted() && !quartz.isShutdown()
+          && quartz.checkExists(JobKey.jobKey(JOB_NAME, JOB_GROUP));
+    } catch (org.quartz.SchedulerException e) {
+      logger.warn("Could not check scheduler state", e);
+      return false;
+    }
+  }
+
+  /**
    * Set the schedule and start or restart the scheduler.
    */
   public void schedule() {

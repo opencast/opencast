@@ -24,8 +24,16 @@ package org.opencastproject.workingfilerepository.impl;
 import org.opencastproject.workingfilerepository.api.WorkingFileRepository;
 
 import org.easymock.EasyMock;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 public class WorkingFileRepositoryCleanerTest {
@@ -43,6 +51,9 @@ public class WorkingFileRepositoryCleanerTest {
 
     WorkingFileRepositoryCleaner cleaner = new WorkingFileRepositoryCleaner(repo, 86400, 100, List.of());
     try {
+      // The Quartz scheduler must actually start with an empty collections
+      // list; calling cleanup() directly would not prove that.
+      Assertions.assertTrue(cleaner.isSchedulerActive());
       cleaner.cleanup();
     } finally {
       cleaner.shutdown();
@@ -59,11 +70,67 @@ public class WorkingFileRepositoryCleanerTest {
 
     WorkingFileRepositoryCleaner cleaner = new WorkingFileRepositoryCleaner(repo, 86400, 100, null);
     try {
+      Assertions.assertTrue(cleaner.isSchedulerActive());
       cleaner.cleanup();
     } finally {
       cleaner.shutdown();
     }
 
     EasyMock.verify(repo);
+  }
+
+  /**
+   * The opt-out is the period or the max age, not the collections list:
+   * values &lt;= 0 must keep the scheduler from starting at all.
+   */
+  @Test
+  public void testSchedulerStaysOffWhenPeriodOrMaxAgeOptOut() throws Exception {
+    WorkingFileRepository repo = EasyMock.createMock(WorkingFileRepository.class);
+    EasyMock.replay(repo);
+
+    Assertions.assertFalse(new WorkingFileRepositoryCleaner(repo, 0, 100, List.of()).isSchedulerActive());
+    Assertions.assertFalse(new WorkingFileRepositoryCleaner(repo, -1, 100, List.of()).isSchedulerActive());
+    Assertions.assertFalse(new WorkingFileRepositoryCleaner(repo, 86400, 0, List.of()).isSchedulerActive());
+    Assertions.assertFalse(new WorkingFileRepositoryCleaner(repo, 86400, -1, List.of()).isSchedulerActive());
+
+    EasyMock.verify(repo);
+  }
+
+  /**
+   * End to end with real files and no collections configured: a media
+   * package file older than the max age is deleted, a newer one is kept,
+   * and an old file in a collection that is not listed stays untouched.
+   */
+  @Test
+  public void testCleanupDeletesOldMediaPackageFilesWithoutCollections(@TempDir Path root) throws Exception {
+    Path oldMediaFile = Paths.get(root.toString(), WorkingFileRepository.MEDIAPACKAGE_PATH_PREFIX,
+        "old-media-package", "old-element", "old.mp4");
+    Path newMediaFile = Paths.get(root.toString(), WorkingFileRepository.MEDIAPACKAGE_PATH_PREFIX,
+        "new-media-package", "new-element", "new.mp4");
+    Path unlistedCollectionFile = Paths.get(root.toString(), WorkingFileRepository.COLLECTION_PATH_PREFIX,
+        "unlisted-collection", "old.zip");
+    for (Path file : List.of(oldMediaFile, newMediaFile, unlistedCollectionFile)) {
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, "synthetic test file");
+    }
+    FileTime tenDaysAgo = FileTime.from(Instant.now().minus(Duration.ofDays(10)));
+    Files.setLastModifiedTime(oldMediaFile, tenDaysAgo);
+    Files.setLastModifiedTime(unlistedCollectionFile, tenDaysAgo);
+
+    WorkingFileRepositoryImpl repo = new WorkingFileRepositoryImpl();
+    repo.rootDirectory = root.toString();
+
+    WorkingFileRepositoryCleaner cleaner = new WorkingFileRepositoryCleaner(repo, 86400, 2, List.of());
+    try {
+      Assertions.assertTrue(cleaner.isSchedulerActive());
+      cleaner.cleanup();
+    } finally {
+      cleaner.shutdown();
+    }
+
+    Assertions.assertFalse(Files.exists(oldMediaFile), "old media package file should have been deleted");
+    Assertions.assertTrue(Files.exists(newMediaFile), "new media package file must be kept");
+    Assertions.assertTrue(Files.exists(unlistedCollectionFile),
+        "files in collections that are not listed must not be deleted");
   }
 }
