@@ -32,7 +32,6 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.ServiceScope;
-import org.osgi.service.http.HttpContext;
 import org.osgi.service.http.context.ServletContextHelper;
 import org.osgi.service.http.whiteboard.propertytypes.HttpWhiteboardContext;
 import org.slf4j.Logger;
@@ -47,8 +46,8 @@ import javax.servlet.http.HttpServletResponse;
 
 
 /**
- * Opencast's shared {@link HttpContext}. All Servlet and {@link org.opencastproject.rest.StaticResource}
- * registrations should use the {@link HttpContext} that is registered with the OSGi service registry.
+ * Opencast's shared servlet context, registered with the HTTP whiteboard under the name {@code opencast}. All servlet
+ * and filter registrations, including {@link org.opencastproject.rest.StaticResource}s, should select this context.
  */
 @Component(
     service = ServletContextHelper.class,
@@ -81,8 +80,6 @@ public class SharedHttpContext extends ServletContextHelper {
 
   /**
    * {@inheritDoc}
-   *
-   * @see org.osgi.service.http.HttpContext#getMimeType(java.lang.String)
    */
   @Override
   public String getMimeType(String name) {
@@ -95,8 +92,6 @@ public class SharedHttpContext extends ServletContextHelper {
 
   /**
    * {@inheritDoc}
-   *
-   * @see org.osgi.service.http.HttpContext#getResource(java.lang.String)
    */
   @Override
   public URL getResource(String path) {
@@ -105,9 +100,6 @@ public class SharedHttpContext extends ServletContextHelper {
 
   /**
    * {@inheritDoc}
-   *
-   * @see org.osgi.service.http.HttpContext#handleSecurity(javax.servlet.http.HttpServletRequest,
-   *      javax.servlet.http.HttpServletResponse)
    */
   @Override
   public boolean handleSecurity(HttpServletRequest request, HttpServletResponse response) throws IOException {
