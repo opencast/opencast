@@ -64,7 +64,6 @@ import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.Optional;
 
-import javax.xml.bind.JAXBException;
 
 /**
  * A XACML implementation of the {@link AuthorizationService}.
@@ -209,12 +208,7 @@ public class XACMLAuthorizationService implements AuthorizationService {
       final AccessControlList acl
   ) throws MediaPackageException {
     // Get XACML representation of these role + action tuples
-    String xacmlContent;
-    try {
-      xacmlContent = XACMLUtils.getXacml(mp, acl);
-    } catch (JAXBException e) {
-      throw new MediaPackageException("Unable to generate xacml for media package " + mp.getIdentifier());
-    }
+    String xacmlContent = XACMLUtils.getXacml(mp, acl);
 
     // Remove the old xacml file(s)
     Attachment attachment = removeFromMediaPackageAndWorkspace(mp, toFlavor(scope)).getB();

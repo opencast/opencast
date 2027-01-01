@@ -464,7 +464,6 @@ authorization-xacml
   commons-io                             commons-io                                       Apache License, Version 2.0
   net.sf.saxon                           Saxon-HE                                         Mozilla Public License Version 2.0
   org.apache.commons                     commons-lang3                                    Apache License, Version 2.0
-  org.jboss.security                     jboss-xacml                                      lgpl
   org.osgi                               osgi.cmpn                                        Apache License, Version 2.0
 
 

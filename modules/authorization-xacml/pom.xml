@@ -27,28 +27,12 @@
       <scope>provided</scope>
     </dependency>
     <dependency>
-      <groupId>org.jboss.security</groupId>
-      <artifactId>jboss-xacml</artifactId>
-      <version>2.0.5.final</version>
-      <exclusions>
-        <exclusion>
-          <groupId>apache-xerces</groupId>
-          <artifactId>xml-apis</artifactId>
-        </exclusion>
-      </exclusions>
-    </dependency>
-    <dependency>
       <groupId>commons-io</groupId>
       <artifactId>commons-io</artifactId>
     </dependency>
     <dependency>
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-lang3</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>jakarta.xml.bind</groupId>
-      <artifactId>jakarta.xml.bind-api</artifactId>
-      <scope>provided</scope>
     </dependency>
     <!-- Logging -->
     <dependency>
@@ -128,22 +112,6 @@
         <extensions>true</extensions>
         <configuration>
           <instructions>
-            <Embed-Dependency>
-              jboss-xacml;inline=true
-            </Embed-Dependency>
-            <Private-Package>
-              org.jboss.security.xacml.core,
-              org.jboss.security.xacml.core.model.policy,
-              org.jboss.security.xacml.sunxacml,
-              org.jboss.security.xacml.sunxacml.attr,
-              org.jboss.security.xacml.sunxacml.attr.proxy,
-              org.jboss.security.xacml.sunxacml.combine,
-              org.jboss.security.xacml.sunxacml.cond,
-              org.jboss.security.xacml.sunxacml.cond.cluster,
-              org.jboss.security.xacml.sunxacml.ctx,
-              org.jboss.security.xacml.sunxacml.finder,
-              org.jboss.security.xacml.sunxacml.finder.impl
-            </Private-Package>
             <Export-Package>
               org.opencastproject.authorization.xacml;version=${project.version},
             </Export-Package>

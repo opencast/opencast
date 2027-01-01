@@ -26,38 +26,29 @@ import org.opencastproject.security.api.AccessControlEntry;
 import org.opencastproject.security.api.AccessControlList;
 import org.opencastproject.util.XmlSafeParser;
 
-import org.jboss.security.xacml.core.model.policy.ActionMatchType;
-import org.jboss.security.xacml.core.model.policy.ActionType;
-import org.jboss.security.xacml.core.model.policy.ActionsType;
-import org.jboss.security.xacml.core.model.policy.ApplyType;
-import org.jboss.security.xacml.core.model.policy.AttributeDesignatorType;
-import org.jboss.security.xacml.core.model.policy.AttributeValueType;
-import org.jboss.security.xacml.core.model.policy.ConditionType;
-import org.jboss.security.xacml.core.model.policy.EffectType;
-import org.jboss.security.xacml.core.model.policy.ObjectFactory;
-import org.jboss.security.xacml.core.model.policy.PolicyType;
-import org.jboss.security.xacml.core.model.policy.ResourceMatchType;
-import org.jboss.security.xacml.core.model.policy.ResourceType;
-import org.jboss.security.xacml.core.model.policy.ResourcesType;
-import org.jboss.security.xacml.core.model.policy.RuleType;
-import org.jboss.security.xacml.core.model.policy.SubjectAttributeDesignatorType;
-import org.jboss.security.xacml.core.model.policy.TargetType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.SAXException;
 
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.StringWriter;
+import java.util.ArrayList;
 import java.util.List;
-
-import javax.xml.bind.JAXBContext;
-import javax.xml.bind.JAXBElement;
-import javax.xml.bind.JAXBException;
+import java.util.Set;
 
 /**
  * Utility implementation for dealing with XACML data.
+ * <p>
+ * Opencast stores access control lists as XACML 2.0 policies of a fixed structure: a target naming the media
+ * package, one rule per access control entry and a final rule denying everything else. This class writes and reads
+ * exactly that structure. It does not implement XACML in general.
  */
 public final class XACMLUtils {
 
+  /** XACML 2.0 policy namespace */
+  public static final String XACML_NAMESPACE = "urn:oasis:names:tc:xacml:2.0:policy:schema:os";
   /** XACML rule for combining policies */
   public static final String RULE_COMBINING_ALG
       = "urn:oasis:names:tc:xacml:1.0:rule-combining-algorithm:permit-overrides";
@@ -77,20 +68,22 @@ public final class XACMLUtils {
   public static final String W3C_STRING = "http://www.w3.org/2001/XMLSchema#string";
   /** The policy assertion issuer */
   public static final String ISSUER = "matterhorn";
-  /** The JAXB Context to use for marshaling XACML security policy documents */
-  protected static JAXBContext jBossXacmlJaxbContext;
+
+  /** Identifier of the rule denying everything not explicitly permitted */
+  private static final String DENY_RULE_ID = "DenyRule";
+
+  /** Elements which may appear in a policy in place of a rule, but which Opencast does not support */
+  private static final Set<String> RULE_ALTERNATIVES = Set.of(
+      "CombinerParameters", "RuleCombinerParameters", "VariableDefinition");
+
+  /** Elements of the XACML expression substitution group, which may form a condition */
+  private static final Set<String> EXPRESSIONS = Set.of(
+      "Apply", "AttributeValue", "SubjectAttributeDesignator", "ResourceAttributeDesignator",
+      "ActionAttributeDesignator", "EnvironmentAttributeDesignator", "AttributeSelector", "Function",
+      "VariableReference");
+
   /** The logging facility */
   private static final Logger logger = LoggerFactory.getLogger(XACMLUtils.class);
-
-  /** Static initializer for the single JAXB context */
-  static {
-    try {
-      XACMLUtils.jBossXacmlJaxbContext = JAXBContext.newInstance("org.jboss.security.xacml.core.model.policy",
-              PolicyType.class.getClassLoader());
-    } catch (JAXBException e) {
-      throw new RuntimeException(e);
-    }
-  }
 
   /**
    * Private constructor to disable clients from instantiating this class.
@@ -102,7 +95,7 @@ public final class XACMLUtils {
    * Parses a XACML into an {@link AccessControlList}.
    * <p>
    * Only rules which follow the structure of those created by {@link #getXacml(MediaPackage, AccessControlList)} may be
-   * successfully parsed. All other rules are ignored.
+   * successfully parsed. Elements Opencast does not use, like descriptions or obligations, are ignored.
    *
    * @param xacml
    *          the XACML to parse
@@ -111,59 +104,96 @@ public final class XACMLUtils {
    *           if parsing fails
    */
   public static AccessControlList parseXacml(InputStream xacml) throws XACMLParsingException {
-
+    final Element policy;
     try {
-      @SuppressWarnings("unchecked")
-      final AccessControlList acl = new AccessControlList();
-      final List<AccessControlEntry> entries = acl.getEntries();
-      final PolicyType policy = ((JAXBElement<PolicyType>) XACMLUtils.jBossXacmlJaxbContext
-          .createUnmarshaller()
-          .unmarshal(XmlSafeParser.parse(xacml)))
-          .getValue();
-
-      for (Object object : policy.getCombinerParametersOrRuleCombinerParametersOrVariableDefinition()) {
-        if (!(object instanceof RuleType)) {
-          throw new XACMLParsingException("Object " + object + " of policy " + policy + " is not of type RuleType");
-        }
-        RuleType rule = (RuleType) object;
-        if (rule.getTarget() == null) {
-          if (rule.getRuleId().equals("DenyRule")) {
-            logger.trace("Skipping global deny rule");
-            continue;
-          }
-          throw new XACMLParsingException("Empty rule " + rule + " in policy " + policy);
-        }
-
-        String role = null;
-        String actionForAce = null;
-        try {
-          ActionType action = rule.getTarget().getActions().getAction().get(0);
-          actionForAce = (String) action.getActionMatch().get(0).getAttributeValue().getContent().get(0);
-
-          @SuppressWarnings("unchecked") JAXBElement<ApplyType> apply
-              = (JAXBElement<ApplyType>) rule.getCondition().getExpression();
-          for (JAXBElement<?> element : apply.getValue().getExpression()) {
-            if (element.getValue() instanceof AttributeValueType) {
-              role = (String) ((AttributeValueType) element.getValue()).getContent().get(0);
-              break;
-            }
-          }
-        } catch (Exception e) {
-          throw new XACMLParsingException("Rule " + rule + " of policy " + policy + " could not be parsed", e);
-        }
-        if (role == null) {
-          throw new XACMLParsingException("Unable to find role in rule " + rule + " of policy " + policy);
-        }
-        AccessControlEntry ace = new AccessControlEntry(role, actionForAce, rule.getEffect().equals(EffectType.PERMIT));
-        entries.add(ace);
-      }
-      return acl;
-    } catch (Exception e) {
-      if (e instanceof XACMLParsingException) {
-        throw (XACMLParsingException) e;
-      }
+      policy = XmlSafeParser.parse(xacml).getDocumentElement();
+    } catch (IOException | SAXException | RuntimeException e) {
       throw new XACMLParsingException("XACML could not be parsed", e);
     }
+    if (!isXacml(policy, "Policy")) {
+      throw new XACMLParsingException("XACML could not be parsed: Root element " + policy.getTagName()
+          + " is not a XACML 2.0 policy");
+    }
+    final String policyId = policy.getAttribute("PolicyId");
+
+    final AccessControlList acl = new AccessControlList();
+    for (Element element : childElements(policy)) {
+      if (isXacml(element, "Rule")) {
+        AccessControlEntry ace = parseRule(element, policyId);
+        if (ace != null) {
+          acl.getEntries().add(ace);
+        }
+      } else if (XACML_NAMESPACE.equals(element.getNamespaceURI())
+          && RULE_ALTERNATIVES.contains(element.getLocalName())) {
+        throw new XACMLParsingException("Element " + element.getLocalName() + " of policy " + policyId
+            + " is not a rule");
+      }
+    }
+    return acl;
+  }
+
+  /**
+   * Parses a single rule into an access control entry.
+   *
+   * @param rule
+   *          the rule element
+   * @param policyId
+   *          identifier of the policy, for error messages
+   * @return the access control entry, or {@code null} for the global deny rule
+   * @throws XACMLParsingException
+   *           if the rule does not have the expected structure
+   */
+  private static AccessControlEntry parseRule(Element rule, String policyId) throws XACMLParsingException {
+    final String ruleId = rule.getAttribute("RuleId");
+    final Element target = firstChild(rule, "Target");
+    if (target == null) {
+      if (DENY_RULE_ID.equals(ruleId)) {
+        logger.trace("Skipping global deny rule");
+        return null;
+      }
+      throw new XACMLParsingException("Empty rule " + ruleId + " in policy " + policyId);
+    }
+
+    final Element actionMatch = firstChild(firstChild(firstChild(target, "Actions"), "Action"), "ActionMatch");
+    final String action = textValue(firstChild(actionMatch, "AttributeValue"));
+    if (action == null) {
+      throw new XACMLParsingException("Rule " + ruleId + " of policy " + policyId + " could not be parsed: "
+          + "No action found");
+    }
+
+    final Element apply = firstExpression(firstChild(rule, "Condition"));
+    if (!isXacml(apply, "Apply")) {
+      throw new XACMLParsingException("Rule " + ruleId + " of policy " + policyId + " could not be parsed: "
+          + "Condition is not a function application");
+    }
+    Element roleValue = null;
+    for (Element element : childElements(apply)) {
+      if (isXacml(element, "AttributeValue")) {
+        roleValue = element;
+        break;
+      }
+    }
+    if (roleValue == null) {
+      throw new XACMLParsingException("Unable to find role in rule " + ruleId + " of policy " + policyId);
+    }
+    final String role = textValue(roleValue);
+    if (role == null) {
+      throw new XACMLParsingException("Rule " + ruleId + " of policy " + policyId + " could not be parsed: "
+          + "Empty role");
+    }
+
+    final boolean allow;
+    switch (rule.getAttribute("Effect")) {
+      case "Permit":
+        allow = true;
+        break;
+      case "Deny":
+        allow = false;
+        break;
+      default:
+        throw new XACMLParsingException("Rule " + ruleId + " of policy " + policyId + " has an invalid effect");
+    }
+    return new AccessControlEntry(role, action, allow);
   }
 
   /**
@@ -173,98 +203,179 @@ public final class XACMLUtils {
    *          the mediapackage
    * @param accessControlList
    *          the tuples of roles to actions
-   * @return
-   * @throws JAXBException
+   * @return the XACML policy
    */
-  public static String getXacml(MediaPackage mediapackage, AccessControlList accessControlList) throws JAXBException {
-    ObjectFactory jbossXacmlObjectFactory = new ObjectFactory();
-    PolicyType policy = new PolicyType();
-    policy.setPolicyId(mediapackage.getIdentifier().toString());
-    policy.setVersion("2.0");
-    policy.setRuleCombiningAlgId(XACMLUtils.RULE_COMBINING_ALG);
+  public static String getXacml(MediaPackage mediapackage, AccessControlList accessControlList) {
+    final String mediaPackageId = mediapackage.getIdentifier().toString();
+    final StringBuilder xml = new StringBuilder();
+    xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+    xml.append("<Policy PolicyId=\"").append(escape(mediaPackageId, true))
+        .append("\" Version=\"2.0\" RuleCombiningAlgId=\"").append(RULE_COMBINING_ALG)
+        .append("\" xmlns=\"").append(XACML_NAMESPACE).append("\">");
 
-    // TODO: Add target/resources to rule
-    TargetType policyTarget = new TargetType();
-    ResourcesType resources = new ResourcesType();
-    ResourceType resource = new ResourceType();
-    ResourceMatchType resourceMatch = new ResourceMatchType();
-    resourceMatch.setMatchId(XACMLUtils.XACML_STRING_EQUAL);
-    AttributeValueType resourceAttributeValue = new AttributeValueType();
-    resourceAttributeValue.setDataType(XACMLUtils.W3C_STRING);
-    resourceAttributeValue.getContent().add(mediapackage.getIdentifier().toString());
-    AttributeDesignatorType resourceDesignator = new AttributeDesignatorType();
-    resourceDesignator.setAttributeId(XACMLUtils.RESOURCE_IDENTIFIER);
-    resourceDesignator.setDataType(XACMLUtils.W3C_STRING);
+    // The policy applies to the media package
+    xml.append("<Target><Resources><Resource>");
+    appendMatch(xml, "ResourceMatch", "ResourceAttributeDesignator", RESOURCE_IDENTIFIER, mediaPackageId);
+    xml.append("</Resource></Resources></Target>");
 
-    // now go back up the tree
-    resourceMatch.setResourceAttributeDesignator(resourceDesignator);
-    resourceMatch.setAttributeValue(resourceAttributeValue);
-    resource.getResourceMatch().add(resourceMatch);
-    resources.getResource().add(resource);
-    policyTarget.setResources(resources);
-    policy.setTarget(policyTarget);
-
-    // Loop over roleActions and add a rule for each
+    // One rule for each entry
     for (AccessControlEntry ace : accessControlList.getEntries()) {
-      boolean allow = ace.isAllow();
-
-      RuleType rule = new RuleType();
-      rule.setRuleId(ace.getRole() + "_" + ace.getAction() + (allow ? "_Permit" : "_Deny"));
-      if (allow) {
-        rule.setEffect(EffectType.PERMIT);
-      } else {
-        rule.setEffect(EffectType.DENY);
-      }
-
-      TargetType target = new TargetType();
-      ActionsType actions = new ActionsType();
-      ActionType action = new ActionType();
-      ActionMatchType actionMatch = new ActionMatchType();
-      actionMatch.setMatchId(XACMLUtils.XACML_STRING_EQUAL);
-      AttributeValueType attributeValue = new AttributeValueType();
-      attributeValue.setDataType(XACMLUtils.W3C_STRING);
-      attributeValue.getContent().add(ace.getAction());
-      AttributeDesignatorType designator = new AttributeDesignatorType();
-      designator.setAttributeId(XACMLUtils.ACTION_IDENTIFIER);
-      designator.setDataType(XACMLUtils.W3C_STRING);
-
-      // now go back up the tree
-      actionMatch.setActionAttributeDesignator(designator);
-      actionMatch.setAttributeValue(attributeValue);
-      action.getActionMatch().add(actionMatch);
-      actions.getAction().add(action);
-      target.setActions(actions);
-      rule.setTarget(target);
-
-      ConditionType condition = new ConditionType();
-      ApplyType apply = new ApplyType();
-      apply.setFunctionId(XACMLUtils.XACML_STRING_IS_IN);
-
-      AttributeValueType conditionAttributeValue = new AttributeValueType();
-      conditionAttributeValue.setDataType(XACMLUtils.W3C_STRING);
-      conditionAttributeValue.getContent().add(ace.getRole());
-
-      SubjectAttributeDesignatorType subjectDesignator = new SubjectAttributeDesignatorType();
-      subjectDesignator.setDataType(XACMLUtils.W3C_STRING);
-      subjectDesignator.setAttributeId(XACMLUtils.SUBJECT_ROLE_IDENTIFIER);
-      apply.getExpression().add(jbossXacmlObjectFactory.createAttributeValue(conditionAttributeValue));
-      apply.getExpression().add(jbossXacmlObjectFactory.createSubjectAttributeDesignator(subjectDesignator));
-
-      condition.setExpression(jbossXacmlObjectFactory.createApply(apply));
-      rule.setCondition(condition);
-      policy.getCombinerParametersOrRuleCombinerParametersOrVariableDefinition().add(rule);
+      final boolean allow = ace.isAllow();
+      final String ruleId = ace.getRole() + "_" + ace.getAction() + (allow ? "_Permit" : "_Deny");
+      xml.append("<Rule RuleId=\"").append(escape(ruleId, true))
+          .append("\" Effect=\"").append(allow ? "Permit" : "Deny").append("\">");
+      xml.append("<Target><Actions><Action>");
+      appendMatch(xml, "ActionMatch", "ActionAttributeDesignator", ACTION_IDENTIFIER, ace.getAction());
+      xml.append("</Action></Actions></Target>");
+      xml.append("<Condition><Apply FunctionId=\"").append(XACML_STRING_IS_IN).append("\">");
+      appendStringValue(xml, ace.getRole());
+      xml.append("<SubjectAttributeDesignator AttributeId=\"").append(SUBJECT_ROLE_IDENTIFIER)
+          .append("\" DataType=\"").append(W3C_STRING).append("\"/>");
+      xml.append("</Apply></Condition></Rule>");
     }
 
-    // Add the global deny rule
-    RuleType deny = new RuleType();
-    deny.setEffect(EffectType.DENY);
-    deny.setRuleId("DenyRule");
-    policy.getCombinerParametersOrRuleCombinerParametersOrVariableDefinition().add(deny);
+    // Deny everything else
+    xml.append("<Rule RuleId=\"").append(DENY_RULE_ID).append("\" Effect=\"Deny\"/>");
+    xml.append("</Policy>");
+    return xml.toString();
+  }
 
-    // serialize to xml
-    StringWriter writer = new StringWriter();
-    XACMLUtils.jBossXacmlJaxbContext.createMarshaller().marshal(jbossXacmlObjectFactory.createPolicy(policy), writer);
-    return writer.getBuffer().toString();
+  /**
+   * Appends a string equality match of an attribute against a value.
+   */
+  private static void appendMatch(StringBuilder xml, String match, String designator, String attributeId,
+          String value) {
+    xml.append('<').append(match).append(" MatchId=\"").append(XACML_STRING_EQUAL).append("\">");
+    appendStringValue(xml, value);
+    xml.append('<').append(designator).append(" AttributeId=\"").append(attributeId)
+        .append("\" DataType=\"").append(W3C_STRING).append("\"/>");
+    xml.append("</").append(match).append('>');
+  }
+
+  /**
+   * Appends an attribute value of type string.
+   */
+  private static void appendStringValue(StringBuilder xml, String value) {
+    xml.append("<AttributeValue DataType=\"").append(W3C_STRING).append("\">")
+        .append(escape(value, false))
+        .append("</AttributeValue>");
+  }
+
+  /**
+   * Escapes a string for use in XML. This produces the same output as the JAXB implementation previously used to
+   * create these policies, so that the policies for a given access control list do not change.
+   *
+   * @param value
+   *          the string to escape
+   * @param attribute
+   *          whether the string is used as attribute value instead of as text content
+   * @return the escaped string
+   */
+  private static String escape(String value, boolean attribute) {
+    final StringBuilder escaped = new StringBuilder(value.length());
+    for (int i = 0; i < value.length(); i++) {
+      final char c = value.charAt(i);
+      switch (c) {
+        case '&':
+          escaped.append("&amp;");
+          break;
+        case '<':
+          escaped.append("&lt;");
+          break;
+        case '>':
+          escaped.append("&gt;");
+          break;
+        case '\r':
+          escaped.append("&#13;");
+          break;
+        case '"':
+          escaped.append(attribute ? "&quot;" : "\"");
+          break;
+        case '\n':
+          escaped.append(attribute ? "&#10;" : "\n");
+          break;
+        default:
+          escaped.append(c);
+      }
+    }
+    return escaped.toString();
+  }
+
+  /**
+   * Checks whether a node is a XACML element with the given local name.
+   */
+  private static boolean isXacml(Node node, String localName) {
+    return node != null
+        && node.getNodeType() == Node.ELEMENT_NODE
+        && XACML_NAMESPACE.equals(node.getNamespaceURI())
+        && localName.equals(node.getLocalName());
+  }
+
+  /**
+   * Returns the child elements of an element.
+   */
+  private static List<Element> childElements(Element parent) {
+    final List<Element> children = new ArrayList<>();
+    for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+      if (node.getNodeType() == Node.ELEMENT_NODE) {
+        children.add((Element) node);
+      }
+    }
+    return children;
+  }
+
+  /**
+   * Returns the first XACML child element with the given name.
+   *
+   * @return the element, or {@code null} if there is none or if {@code parent} is {@code null}
+   */
+  private static Element firstChild(Element parent, String localName) {
+    if (parent == null) {
+      return null;
+    }
+    for (Element element : childElements(parent)) {
+      if (isXacml(element, localName)) {
+        return element;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the first XACML expression within an element.
+   *
+   * @return the expression, or {@code null} if there is none or if {@code parent} is {@code null}
+   */
+  private static Element firstExpression(Element parent) {
+    if (parent == null) {
+      return null;
+    }
+    for (Element element : childElements(parent)) {
+      if (XACML_NAMESPACE.equals(element.getNamespaceURI()) && EXPRESSIONS.contains(element.getLocalName())) {
+        return element;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Returns the text an element starts with, up to its first child element. Comments are skipped.
+   *
+   * @return the text, or {@code null} if the element is {@code null} or does not start with text
+   */
+  private static String textValue(Element element) {
+    if (element == null) {
+      return null;
+    }
+    final StringBuilder text = new StringBuilder();
+    for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+      if (node.getNodeType() == Node.TEXT_NODE || node.getNodeType() == Node.CDATA_SECTION_NODE) {
+        text.append(node.getNodeValue());
+      } else if (node.getNodeType() == Node.ELEMENT_NODE) {
+        break;
+      }
+    }
+    return text.length() == 0 ? null : text.toString();
   }
 
 }
