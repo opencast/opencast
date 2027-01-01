@@ -188,16 +188,19 @@ public class WorkingFileRepositoryImpl implements WorkingFileRepository, PathMap
       }
     }
 
-    // Determine which collections should be garbage collected
-    List<String> collectionsToCleanUp = null;
+    // Determine which collections should be garbage collected. This list may
+    // stay empty; the media package cleanup does not depend on it.
+    List<String> collectionsToCleanUp = List.of();
     String collectionsToCleanUpStr = StringUtils.trimToNull(
             cc.getBundleContext().getProperty(WORKING_FILE_REPOSITORY_CLEANUP_COLLECTIONS_KEY));
     if (collectionsToCleanUpStr != null) {
       collectionsToCleanUp = Arrays.asList(collectionsToCleanUpStr.split("\\s*,\\s*"));
     }
 
-    // Start cleanup scheduler if we have sensible cleanup values:
-    if (garbageCollectionPeriodInSeconds > 0 && maxAgeInDays > 0 && collectionsToCleanUp != null) {
+    // Start cleanup scheduler if we have sensible cleanup values. The
+    // collections list only controls which collections are cleaned in
+    // addition to the media packages, so it must not gate the scheduler.
+    if (garbageCollectionPeriodInSeconds > 0 && maxAgeInDays > 0) {
       workingFileRepositoryCleaner = new WorkingFileRepositoryCleaner(this,
               garbageCollectionPeriodInSeconds, maxAgeInDays, collectionsToCleanUp);
       workingFileRepositoryCleaner.schedule();
