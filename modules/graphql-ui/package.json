@@ -13,7 +13,7 @@
   "license": "ISC",
   "dependencies": {
     "@graphiql/plugin-explorer": "^3.2.6",
-    "@graphiql/react": "^0.29.0",
+    "@graphiql/react": "^1.0.2",
     "@graphiql/toolkit": "^1.0.1",
     "graphiql": "^6.0.1",
     "graphql": "^17.1.0",
