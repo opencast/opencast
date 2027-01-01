@@ -26,12 +26,9 @@ import org.opencastproject.util.MimeType;
 import java.net.URI;
 import java.util.Optional;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-
 /**
  * A data source along with some optional content hints.
  */
-@ParametersAreNonnullByDefault
 public final class Source {
   private final URI uri;
   private final Optional<Long> size;

@@ -32,13 +32,9 @@ import org.opencastproject.util.MimeTypes;
 
 import java.util.Optional;
 
-import javax.annotation.Nullable;
-import javax.annotation.ParametersAreNonnullByDefault;
-
 /**
  * Simple business type conversions to and from persistence types.
  */
-@ParametersAreNonnullByDefault
 public final class Conversions {
   private Conversions() {
   }
@@ -55,7 +51,7 @@ public final class Conversions {
     }
   }
 
-  public static Optional<MimeType> toMimeType(@Nullable String a) {
+  public static Optional<MimeType> toMimeType(String a) {
     if (a != null) {
       try {
         return Optional.of(MimeTypes.parseMimeType(a));

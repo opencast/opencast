@@ -53,9 +53,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import javax.annotation.Nonnull;
-import javax.annotation.ParametersAreNonnullByDefault;
-
 /**
  * {@link DublinCoreCatalog} wrapper to deal with DublinCore metadata according to the Opencast schema.
  * <p>
@@ -69,7 +66,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
  * <li>Add methods only execute if the parameter is some non-blank string.
  * </ul>
  */
-@ParametersAreNonnullByDefault
 public abstract class OpencastDctermsDublinCore {
   protected final DublinCoreCatalog dc;
 
@@ -84,7 +80,7 @@ public abstract class OpencastDctermsDublinCore {
 
   /* ---------------------------------------------------------------------------------------------------------------- */
 
-  @Nonnull public List<String> getPublishers() {
+  public List<String> getPublishers() {
     return get(PROPERTY_PUBLISHER);
   }
 
@@ -102,7 +98,7 @@ public abstract class OpencastDctermsDublinCore {
 
   /* ---------------------------------------------------------------------------------------------------------------- */
 
-  @Nonnull public List<String> getRightsHolders() {
+  public List<String> getRightsHolders() {
     return get(PROPERTY_RIGHTS_HOLDER);
   }
 
@@ -120,7 +116,7 @@ public abstract class OpencastDctermsDublinCore {
 
   /* ---------------------------------------------------------------------------------------------------------------- */
 
-  @Nonnull public Optional<String> getLicense() {
+  public Optional<String> getLicense() {
     return getFirst(PROPERTY_LICENSE);
   }
 
@@ -135,7 +131,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_IDENTIFIER} property. */
-  @Nonnull public Optional<String> getDcIdentifier() {
+  public Optional<String> getDcIdentifier() {
     return getFirst(PROPERTY_IDENTIFIER);
   }
 
@@ -157,7 +153,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_TITLE} property. */
-  @Nonnull public Optional<String> getTitle() {
+  public Optional<String> getTitle() {
     return getFirst(PROPERTY_TITLE);
   }
 
@@ -179,7 +175,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_DESCRIPTION} property. */
-  @Nonnull public Optional<String> getDescription() {
+  public Optional<String> getDescription() {
     return getFirst(PROPERTY_DESCRIPTION);
   }
 
@@ -201,7 +197,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get all {@link DublinCore#PROPERTY_AUDIENCE} properties. */
-  @Nonnull public List<String> getAudiences() {
+  public List<String> getAudiences() {
     return get(PROPERTY_AUDIENCE);
   }
 
@@ -233,7 +229,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_CREATED} property. */
-  @Nonnull public Optional<Temporal> getCreated() {
+  public Optional<Temporal> getCreated() {
     return getFirstVal(PROPERTY_CREATED).map(OpencastMetadataCodec.decodeTemporal);
   }
 
@@ -286,7 +282,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get all {@link DublinCore#PROPERTY_CREATOR} properties. */
-  @Nonnull public List<String> getCreators() {
+  public List<String> getCreators() {
     return get(PROPERTY_CREATOR);
   }
 
@@ -318,7 +314,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_EXTENT} property. */
-  @Nonnull public Optional<Long> getExtent() {
+  public Optional<Long> getExtent() {
     return getFirst(PROPERTY_EXTENT).map(OpencastMetadataCodec.decodeDuration);
   }
 
@@ -335,7 +331,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_ISSUED} property. */
-  @Nonnull public Optional<Date> getIssued() {
+  public Optional<Date> getIssued() {
     return getFirst(PROPERTY_ISSUED).map(OpencastMetadataCodec.decodeDate);
   }
 
@@ -357,7 +353,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_LANGUAGE} property. */
-  @Nonnull public Optional<String> getLanguage() {
+  public Optional<String> getLanguage() {
     return getFirst(PROPERTY_LANGUAGE);
   }
 
@@ -387,7 +383,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_SPATIAL} property. */
-  @Nonnull public Optional<String> getSpatial() {
+  public Optional<String> getSpatial() {
     return getFirst(PROPERTY_SPATIAL);
   }
 
@@ -409,7 +405,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_SOURCE} property. */
-  @Nonnull public Optional<String> getSource() {
+  public Optional<String> getSource() {
     return getFirst(PROPERTY_SOURCE);
   }
 
@@ -426,7 +422,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get all {@link DublinCore#PROPERTY_CONTRIBUTOR} properties. */
-  @Nonnull public List<String> getContributors() {
+  public List<String> getContributors() {
     return get(PROPERTY_CONTRIBUTOR);
   }
 
@@ -458,7 +454,7 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_TEMPORAL} property. */
-  @Nonnull public Optional<Temporal> getTemporal() {
+  public Optional<Temporal> getTemporal() {
     return getFirstVal(PROPERTY_TEMPORAL).map(OpencastMetadataCodec.decodeTemporal);
   }
 
@@ -481,12 +477,12 @@ public abstract class OpencastDctermsDublinCore {
   /* ---------------------------------------------------------------------------------------------------------------- */
 
   /** Get the {@link DublinCore#PROPERTY_TYPE} property split into its components. Components are separated by "/". */
-  @Nonnull public Optional<Stream<String>> getType() {
+  public Optional<Stream<String>> getType() {
     return getFirst(PROPERTY_TYPE).map(s -> Stream.of(s.split("/")));
   }
 
   /** Get the {@link DublinCore#PROPERTY_TYPE} property as a single string. */
-  @Nonnull public Optional<String> getTypeCombined() {
+  public Optional<String> getTypeCombined() {
     return getFirst(PROPERTY_TYPE);
   }
 
@@ -517,7 +513,7 @@ public abstract class OpencastDctermsDublinCore {
     }
 
     /** Get the {@link DublinCore#PROPERTY_IS_PART_OF} property. */
-    @Nonnull public Optional<String> getIsPartOf() {
+    public Optional<String> getIsPartOf() {
       return getFirst(PROPERTY_IS_PART_OF);
     }
 

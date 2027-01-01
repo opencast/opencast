@@ -27,9 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import javax.annotation.Nullable;
-import javax.annotation.ParametersAreNonnullByDefault;
-
 /**
  * This interface is mainly intended to encapsulate Dublin Core metadata, but it is also capable of maintaining
  * proprietary metadata alongside the Dublin Core.
@@ -58,7 +55,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
  * <li>Encoding schemes aren't fully supported yet.
  * </ul>
  */
-@ParametersAreNonnullByDefault
 public interface DublinCore {
 
   /**
@@ -541,7 +537,7 @@ public interface DublinCore {
    *         a language code, {@link #LANGUAGE_UNDEFINED} or {@link #LANGUAGE_ANY}
    * @return the value or null
    */
-  @Nullable String getFirst(EName property, String language);
+  String getFirst(EName property, String language);
 
   /**
    * Get the first value of a property, no matter what language it is in. Like a call of
@@ -553,7 +549,7 @@ public interface DublinCore {
    * @return the value or null
    * @see #getFirst(EName, String)
    */
-  @Nullable String getFirst(EName property);
+  String getFirst(EName property);
 
   /**
    * Get the first value of a property, no matter what language it is in. Like a call of
@@ -565,7 +561,7 @@ public interface DublinCore {
    * @return the value or null
    * @see #getFirst(EName, String)
    */
-  @Nullable DublinCoreValue getFirstVal(EName property);
+  DublinCoreValue getFirstVal(EName property);
 
   /**
    * Return all values separated by a delimiter.
@@ -578,7 +574,7 @@ public interface DublinCore {
    *         a delimiter
    * @return the concatenated values or null (FIXME bad API. Should not return null)
    */
-  @Nullable String getAsText(EName property, String language, String delimiter);
+  String getAsText(EName property, String language, String delimiter);
 
   /**
    * Return all languages this property has values in.
@@ -639,7 +635,7 @@ public interface DublinCore {
    * @param language
    *         a language code or {@link #LANGUAGE_UNDEFINED}
    */
-  void set(EName property, @Nullable String value, String language);
+  void set(EName property, String value, String language);
 
   /**
    * Set a value without language information to a property, overwriting an existing value. This is like calling
@@ -650,7 +646,7 @@ public interface DublinCore {
    * @param value
    *         the value or null to remove all values of {@link #LANGUAGE_UNDEFINED} for this property
    */
-  void set(EName property, @Nullable String value);
+  void set(EName property, String value);
 
   /**
    * Set a property to a value, overwriting an existing value.
@@ -660,7 +656,7 @@ public interface DublinCore {
    * @param value
    *         the value or null to completely remove the property (all values in all languages)
    */
-  void set(EName property, @Nullable DublinCoreValue value);
+  void set(EName property, DublinCoreValue value);
 
   /**
    * Set a property to a list of values, overwriting any existing.

@@ -37,9 +37,6 @@ import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
-import javax.annotation.Nonnull;
-import javax.annotation.ParametersAreNonnullByDefault;
-
 /**
  * Parse a DublinCore catalog from JSON.
  * <p>
@@ -47,7 +44,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
  * {@link DublinCore#TERMS_NS_URI} namespace using the {@link DublinCore#TERMS_NS_PREFIX}
  * since the JSON format does not serialize namespace bindings. Example: <code>dcterms:W3CDTF</code>
  */
-@ParametersAreNonnullByDefault
 public final class DublinCoreJsonFormat {
   private DublinCoreJsonFormat() {
   }
@@ -55,7 +51,6 @@ public final class DublinCoreJsonFormat {
   /**
    * Read a JSON encoded catalog from a string.
    */
-  @Nonnull
   public static DublinCoreCatalog read(String json) {
     return read(GsonUtil.parse(json).getAsJsonObject());
   }
@@ -63,7 +58,6 @@ public final class DublinCoreJsonFormat {
   /**
    * Reads values from a JSON object into a new DublinCore catalog.
    */
-  @Nonnull
   public static DublinCoreCatalog read(JsonObject json) {
     // Use a standard catalog to get the required namespace bindings in order to be able
     // to parse standard DublinCore encoding schemes.
@@ -106,7 +100,6 @@ public final class DublinCoreJsonFormat {
    *
    * @return JSON object
    */
-  @Nonnull
   public static JsonObject writeJsonObject(DublinCoreCatalog dc) {
     // The top-level json object
     final JsonObject json = new JsonObject();

@@ -29,10 +29,6 @@ import java.util.Date;
 import java.util.Objects;
 import java.util.function.Function;
 
-import javax.annotation.Nonnull;
-import javax.annotation.ParametersAreNonnullByDefault;
-import javax.annotation.concurrent.Immutable;
-
 /**
  * A property value.
  * <p>
@@ -54,7 +50,6 @@ import javax.annotation.concurrent.Immutable;
  *
  * @see Property
  */
-@ParametersAreNonnullByDefault
 public abstract class Value {
   public static final StringType STRING = new StringType();
   public static final DateType DATE = new DateType();
@@ -291,7 +286,7 @@ public abstract class Value {
     private final A value;
 
     /** It should not be possible to inherit from outside class {@link Value}. */
-    private TypedValue(@Nonnull A value) {
+    private TypedValue(A value) {
       this.value = Objects.requireNonNull(value, "value");
     }
 
@@ -322,9 +317,8 @@ public abstract class Value {
   /**
    * A value of type {@link String}.
    */
-  @Immutable
   public static final class StringValue extends TypedValue<String> {
-    public StringValue(@Nonnull String value) {
+    public StringValue(String value) {
       super(value);
     }
   }
@@ -333,7 +327,7 @@ public abstract class Value {
    * A value of type {@link java.util.Date}.
    */
   public static final class DateValue extends TypedValue<Date> {
-    public DateValue(@Nonnull Date value) {
+    public DateValue(Date value) {
       super(value);
     }
   }
@@ -341,9 +335,8 @@ public abstract class Value {
   /**
    * A value of type {@link java.lang.Long}.
    */
-  @Immutable
   public static final class LongValue extends TypedValue<Long> {
-    public LongValue(@Nonnull Long value) {
+    public LongValue(Long value) {
       super(value);
     }
   }
@@ -351,9 +344,8 @@ public abstract class Value {
   /**
    * A value of type {@link java.lang.Boolean}.
    */
-  @Immutable
   public static final class BooleanValue extends TypedValue<Boolean> {
-    public BooleanValue(@Nonnull Boolean value) {
+    public BooleanValue(Boolean value) {
       super(value);
     }
   }
@@ -361,9 +353,8 @@ public abstract class Value {
   /**
    * A value of type {@link Version}.
    */
-  @Immutable
   public static final class VersionValue extends TypedValue<Version> {
-    public VersionValue(@Nonnull Version value) {
+    public VersionValue(Version value) {
       super(value);
     }
   }

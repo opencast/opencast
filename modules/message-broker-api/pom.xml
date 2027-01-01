@@ -19,10 +19,6 @@
       <artifactId>gson</artifactId>
     </dependency>
     <dependency>
-      <groupId>com.google.code.findbugs</groupId>
-      <artifactId>jsr305</artifactId>
-    </dependency>
-    <dependency>
       <groupId>commons-io</groupId>
       <artifactId>commons-io</artifactId>
     </dependency>
@@ -56,7 +52,6 @@
         <configuration>
           <instructions>
             <Import-Package>
-              !javax.annotation,
               *
             </Import-Package>
             <Private-Package>

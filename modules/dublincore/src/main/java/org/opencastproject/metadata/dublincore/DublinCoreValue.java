@@ -30,9 +30,6 @@ import java.io.Serializable;
 import java.util.Objects;
 import java.util.Optional;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-import javax.annotation.concurrent.Immutable;
-
 /**
  * Representation of a DublinCore conforming property value.
  * <p>
@@ -40,8 +37,6 @@ import javax.annotation.concurrent.Immutable;
  * href="http://dublincore.org/documents/dc-xml-guidelines/">http://dublincore.org/documents/dc-xml-guidelines/</a> for
  * further details.
  */
-@Immutable
-@ParametersAreNonnullByDefault
 public final class DublinCoreValue implements Serializable {
   private static final long serialVersionUID = 7660583858714438266L;
 

@@ -28,11 +28,6 @@ import org.opencastproject.util.RequireUtil;
 import java.io.Serializable;
 import java.util.Objects;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-import javax.annotation.concurrent.Immutable;
-
-@Immutable
-@ParametersAreNonnullByDefault
 public final class PropertyId implements Serializable {
   private static final long serialVersionUID = -2614578081057869958L;
 
