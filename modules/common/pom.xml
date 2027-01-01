@@ -250,6 +250,8 @@
               !javax.servlet.jsp.*,
               !org.apache.log.*,
               !org.apache.tools.*,
+              !org.apache.xml.utils.*,
+              !org.apache.xpath.*,
               !org.bouncycastle.crypto.*,
               !org.dom4j.*,
               !org.eclipse.persistence.jpa.*,
