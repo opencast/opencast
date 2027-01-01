@@ -1,0 +1,15 @@
+meta {
+  name: /api_workflow
+  seq: 9
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  # /api/workflows
+  
+  `post_event_for_workflow` creates an event (`workflowEventId`), and `post_workflow` starts the workflow
+  `partial-error` on it (`workflowId`). Requests that need the workflow go before `stop_workflow`.
+}

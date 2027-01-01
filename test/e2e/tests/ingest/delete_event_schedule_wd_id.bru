@@ -1,0 +1,19 @@
+meta {
+  name: delete_event_schedule_wd_id
+  type: http
+  seq: 36
+}
+
+delete {
+  url: {{baseUrl}}/api/events/:eventId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  eventId: {{eventId_schedule_wd_id}}
+}
+
+assert {
+  res.status: eq 204
+}

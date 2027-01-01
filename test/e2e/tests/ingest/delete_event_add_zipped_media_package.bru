@@ -1,0 +1,19 @@
+meta {
+  name: delete_event_add_zipped_media_package
+  type: http
+  seq: 31
+}
+
+delete {
+  url: {{baseUrl}}/api/events/:eventId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  eventId: {{eventId_add_zipped_media_package}}
+}
+
+assert {
+  res.status: eq 204
+}

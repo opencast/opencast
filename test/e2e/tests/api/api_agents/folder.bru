@@ -1,0 +1,15 @@
+meta {
+  name: /api_agents
+  seq: 1
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  # /api/agents
+  
+  The External API can only read agents, so `post_agent` and `delete_agent` register and delete the test agent via
+  `/capture-admin`. Requests that need the agent go between them.
+}

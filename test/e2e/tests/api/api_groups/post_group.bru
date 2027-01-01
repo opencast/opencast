@@ -1,0 +1,29 @@
+meta {
+  name: post_group
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/groups
+  body: formUrlEncoded
+  auth: inherit
+}
+
+body:form-urlencoded {
+  name: {{groupName}}
+  description: A group created via Bruno test suite
+  roles: ROLE_USER
+  members: admin
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:pre-request {
+  // Unique name per run so leftovers from earlier runs cause no conflict.
+  const groupName = "Bruno_New_Group_" + Math.floor(Math.random() * 10000000);
+  bru.setVar("groupName", groupName);
+  bru.setVar("groupId", groupName.toLowerCase().replace(/\W/g, "_"));
+}

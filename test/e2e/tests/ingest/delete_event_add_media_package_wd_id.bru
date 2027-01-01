@@ -1,0 +1,19 @@
+meta {
+  name: delete_event_add_media_package_wd_id
+  type: http
+  seq: 30
+}
+
+delete {
+  url: {{baseUrl}}/api/events/:eventId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  eventId: {{eventId_add_media_package_wd_id}}
+}
+
+assert {
+  res.status: eq 204
+}

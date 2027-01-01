@@ -1,0 +1,19 @@
+meta {
+  name: delete_event_ingest
+  type: http
+  seq: 33
+}
+
+delete {
+  url: {{baseUrl}}/api/events/:eventId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  eventId: {{eventId_ingest}}
+}
+
+assert {
+  res.status: eq 204
+}
