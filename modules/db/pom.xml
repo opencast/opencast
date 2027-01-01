@@ -22,6 +22,15 @@
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-api</artifactId>
     </dependency>
+    <!-- Persistence unit container -->
+    <dependency>
+      <groupId>org.eclipse.persistence</groupId>
+      <artifactId>jakarta.persistence</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.persistence</groupId>
+      <artifactId>org.eclipse.persistence.jpa</artifactId>
+    </dependency>
     <!-- Database Drivers and Connection Pooling -->
     <dependency>
       <groupId>com.mchange</groupId>
@@ -66,6 +75,17 @@
       <artifactId>checker-qual</artifactId>
       <version>3.48.0</version>
     </dependency>
+    <!-- Testing -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter-api</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.easymock</groupId>
+      <artifactId>easymock</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
   <build>
     <plugins>
@@ -105,6 +125,7 @@
             <Bundle-Activator>org.opencastproject.db.Activator</Bundle-Activator>
             <Import-Package>
               !com.ibm.*,
+              !com.mchange.*,
               !com.sun.*,
               !com.typesafe.config.*,
               !com.vividsolutions.jts.*,
@@ -132,6 +153,10 @@
             <Export-Package>
               org.opencastproject.db;version=${project.version}
             </Export-Package>
+            <!-- The persistence unit container registers these services for the persistence bundles -->
+            <Provide-Capability>
+              osgi.service;objectClass:List&lt;String&gt;="javax.persistence.EntityManagerFactory";effective:=active;uses:="javax.persistence"
+            </Provide-Capability>
             <_exportcontents>
               com.mchange.*
             </_exportcontents>

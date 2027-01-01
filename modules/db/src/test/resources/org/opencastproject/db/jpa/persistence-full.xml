@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence version="2.2" xmlns="http://xmlns.jcp.org/xml/ns/persistence">
+  <persistence-unit name="org.opencastproject.test.first" transaction-type="RESOURCE_LOCAL">
+    <description>A unit using every element</description>
+    <provider>org.eclipse.persistence.jpa.PersistenceProvider</provider>
+    <non-jta-data-source>osgi:service/javax.sql.DataSource/(osgi.jndi.service.name=jdbc/opencast)</non-jta-data-source>
+    <mapping-file>META-INF/orm.xml</mapping-file>
+    <jar-file>lib/entities.jar</jar-file>
+    <class>org.opencastproject.test.B</class>
+    <class>org.opencastproject.test.A</class>
+    <exclude-unlisted-classes/>
+    <shared-cache-mode>NONE</shared-cache-mode>
+    <validation-mode>CALLBACK</validation-mode>
+    <properties>
+      <property name="eclipselink.ddl-generation" value="create-tables"/>
+      <property name="eclipselink.logging.logger" value="JavaLogger"/>
+    </properties>
+  </persistence-unit>
+  <persistence-unit name="org.opencastproject.test.second">
+    <jta-data-source>jdbc/other</jta-data-source>
+    <exclude-unlisted-classes>false</exclude-unlisted-classes>
+  </persistence-unit>
+  <persistence-unit name="org.opencastproject.test.jta" transaction-type="JTA"/>
+</persistence>

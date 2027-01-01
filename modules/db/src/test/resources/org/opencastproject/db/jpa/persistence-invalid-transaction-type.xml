@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence version="2.1" xmlns="http://xmlns.jcp.org/xml/ns/persistence">
+  <persistence-unit name="org.opencastproject.test" transaction-type="LOCAL"/>
+</persistence>

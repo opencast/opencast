@@ -694,6 +694,9 @@
               <Bundle-Vendor>The Opencast Project</Bundle-Vendor>
               <Bundle-SymbolicName>${project.artifactId}</Bundle-SymbolicName>
               <Build-Number>${buildNumber}</Build-Number>
+              <!-- Don't let the bundle plugin make persistence bundles require Aries JPA. Opencast's own
+                   persistence unit container in opencast-db handles them. -->
+              <jpa-enable>false</jpa-enable>
             </instructions>
           </configuration>
         </plugin>

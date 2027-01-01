@@ -21,6 +21,8 @@
 
 package org.opencastproject.db;
 
+import org.opencastproject.db.jpa.PersistenceUnitTracker;
+
 import com.mchange.v2.c3p0.ComboPooledDataSource;
 import com.mchange.v2.c3p0.DataSources;
 
@@ -42,7 +44,7 @@ import java.util.Hashtable;
 
 import javax.sql.DataSource;
 
-/** Registers {@link DataSource}. */
+/** Registers {@link DataSource} and runs the persistence unit container on top of it. */
 public class Activator implements BundleActivator {
 
   /** The logging facility */
@@ -54,6 +56,7 @@ public class Activator implements BundleActivator {
   private String rootDir;
   private ServiceRegistration<?> datasourceRegistration;
   private ComboPooledDataSource pooledDataSource;
+  private PersistenceUnitTracker persistenceUnitTracker;
 
   @Override
   public void start(BundleContext bundleContext) throws Exception {
@@ -189,6 +192,9 @@ public class Activator implements BundleActivator {
       }
     }
 
+    // Create the entity manager factories of all persistence units
+    persistenceUnitTracker = new PersistenceUnitTracker(bundleContext, pooledDataSource);
+    persistenceUnitTracker.open();
   }
 
   /**
@@ -244,6 +250,10 @@ public class Activator implements BundleActivator {
 
   @Override
   public void stop(BundleContext context) throws Exception {
+    if (persistenceUnitTracker != null) {
+      logger.info("Closing persistence units");
+      persistenceUnitTracker.close();
+    }
     logger.info("Shutting down database");
     if (datasourceRegistration != null) {
       datasourceRegistration.unregister();
