@@ -11,7 +11,7 @@
     "js-yaml": "^5.5.0",
     "requirejs": "^2.3.8",
     "seedrandom": "^3.0.5",
-    "underscore": "^1.13.8"
+    "underscore": "^1.13.9"
   },
   "devDependencies": {
     "eslint": "^10.17.0",
