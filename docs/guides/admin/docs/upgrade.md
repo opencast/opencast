@@ -12,6 +12,17 @@ There are no Opencast 22 RPM packages for Enterprise Linux 8 (RHEL, Rocky Linux,
 from RPM packages on Enterprise Linux 8, upgrade your operating system to Enterprise Linux 9 or 10 before upgrading to
 Opencast 22.
 
+## CAS Authentication Removed
+
+Opencast no longer supports CAS authentication, and the `opencast-security-cas` feature no longer exists. If you
+enabled CAS, do the following before upgrading:
+
+- Switch to another authentication method, e.g. JWT-based authentication (for OpenID Connect) or Shibboleth/AAI.
+- Remove the CAS beans and filters from your security configurations in `etc/security/`. Their classes no longer
+  exist, so a configuration still using them fails to load, and Opencast then rejects every request.
+- Remove `opencast-security-cas` from `featuresBoot` in `etc/org.apache.karaf.features.cfg`. Karaf silently ignores
+  the missing feature, so this is only cleanup.
+
 ## Workflows Must Set retry-strategy and max-attempts Together
 
 Opencast no longer installs a workflow definition with an operation that sets only one of `retry-strategy` and

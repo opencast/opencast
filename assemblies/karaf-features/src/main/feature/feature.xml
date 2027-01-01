@@ -622,19 +622,6 @@
     <bundle start-level="82">mvn:org.opencastproject/opencast-workflow-service-remote/${project.version}</bundle>
   </feature>
 
-  <!-- This is included in the etc/org.apache.karaf.features.cfg generated from
-       assemblies/dist-xxx/pom.xml -->
-  <feature name="opencast-security-cas" version="${project.version}">
-    <!-- Picked the same version used by karaf in the 'shell' feature -->
-    <bundle start-level="82">mvn:org.bouncycastle/bcutil-jdk18on/1.78.1</bundle>
-    <bundle start-level="82">mvn:org.bouncycastle/bcprov-jdk18on/1.78.1</bundle>
-    <bundle start-level="82">mvn:org.bouncycastle/bcpkix-jdk18on/1.78.1</bundle>
-    <bundle start-level="82">mvn:org.opencastproject/opencast-security-cas-client-wrapper/${project.version}</bundle>
-    <bundle start-level="82">mvn:org.apache.servicemix.bundles/org.apache.servicemix.bundles.spring-security-cas/${spring-security-servicemix.version}</bundle>
-    <bundle start-level="82">mvn:org.apache.servicemix.bundles/org.apache.servicemix.bundles.ehcache/2.6.11_1</bundle>
-    <bundle start-level="82">mvn:org.opencastproject/opencast-security-cas/${project.version}</bundle>
-  </feature>
-
   <feature name="opencast-security-jwt" version="${project.version}">
     <feature>opencast-core</feature>
     <bundle start-level="82">mvn:org.opencastproject/opencast-security-jwt/${project.version}</bundle>

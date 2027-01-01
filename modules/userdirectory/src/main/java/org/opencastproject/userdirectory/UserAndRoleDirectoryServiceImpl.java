@@ -88,7 +88,7 @@ public class UserAndRoleDirectoryServiceImpl implements UserDirectoryService, Us
   /** The logger */
   private static final Logger logger = LoggerFactory.getLogger(UserAndRoleDirectoryServiceImpl.class);
 
-  /** A non-obvious password to allow a Spring User to be instantiated for CAS authenticated users having no password */
+  /** A non-obvious password to allow a Spring User to be instantiated for externally authenticated users without one */
   private static final String DEFAULT_PASSWORD = "4b3e4b30-718c-11e2-bcfd-0800200c9a66";
 
   /** The configuration property for the user cache size */
@@ -431,7 +431,7 @@ public class UserAndRoleDirectoryServiceImpl implements UserDirectoryService, Us
 
     authorities.add(new SimpleGrantedAuthority(securityService.getOrganization().getAnonymousRole()));
     // need a non null password to instantiate org.springframework.security.core.userdetails.User
-    // but CAS authenticated users have no password
+    // but externally authenticated users (e.g. Shibboleth, JWT) have no password
     String password = user.getPassword() == null ? DEFAULT_PASSWORD : user.getPassword();
     return new org.springframework.security.core.userdetails.User(user.getUsername(), password, true, true,
             true, true, authorities);

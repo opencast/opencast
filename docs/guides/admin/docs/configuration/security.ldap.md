@@ -2,7 +2,6 @@ LDAP Authentication and Authorization
 =====================================
 
 > This page describes how to use LDAP as an authentication and user provider Opencast.
-> There are separate instructions on how to [configure an LDAP-backed CAS server](security.cas.md).
 
 
 The Two Configuration Files
