@@ -464,7 +464,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
     URI workspaceURI = putToCollection(job, output.get(0), "encoded file");
 
     // Have the encoded track inspected and return the result
-    Track inspectedTrack = inspect(job, workspaceURI);
+    Track inspectedTrack = inspectAndCleanupOnFailure(job, workspaceURI);
     inspectedTrack.setIdentifier(targetTrackId);
 
     return Optional.of(inspectedTrack);
@@ -574,12 +574,13 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
         logger.info("Copied the encoded file to the workspace at {}", url);
       } catch (Exception e) {
+        returnURLs.forEach(this::cleanupWorkspace);
         throw new EncoderException("Unable to put the encoded file into the workspace", e);
       }
     }
 
     // Have the encoded track inspected and return the result
-    for (Track inspectedTrack: inspect(job, returnURLs, tagsForUrls)) {
+    for (Track inspectedTrack: inspectAndCleanupOnFailure(job, returnURLs, tagsForUrls)) {
       final String targetTrackId = IdImpl.fromUUID().toString();
       inspectedTrack.setIdentifier(targetTrackId);
       if (isHLS) {
@@ -695,7 +696,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
     URI workspaceURI = putToCollection(job, output, "trimmed file");
 
     // Have the encoded track inspected and return the result
-    Track inspectedTrack = inspect(job, workspaceURI);
+    Track inspectedTrack = inspectAndCleanupOnFailure(job, workspaceURI);
     inspectedTrack.setIdentifier(targetTrackId);
     return Optional.of(inspectedTrack);
   }
@@ -955,7 +956,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
       // Have the compound track inspected and return the result
 
-      Track inspectedTrack = inspect(job, workspaceURI);
+      Track inspectedTrack = inspectAndCleanupOnFailure(job, workspaceURI);
       inspectedTrack.setIdentifier(targetTrackId);
 
       return Optional.of(inspectedTrack);
@@ -1110,7 +1111,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
     URI workspaceURI = putToCollection(job, output, "concatenated file");
 
     // Have the concat track inspected and return the result
-    Track inspectedTrack = inspect(job, workspaceURI);
+    Track inspectedTrack = inspectAndCleanupOnFailure(job, workspaceURI);
     inspectedTrack.setIdentifier(targetTrackId);
 
     return Optional.of(inspectedTrack);
@@ -1191,7 +1192,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
     URI workspaceURI = putToCollection(job, output, "converted image file");
 
     // Have the compound track inspected and return the result
-    Track inspectedTrack = inspect(job, workspaceURI);
+    Track inspectedTrack = inspectAndCleanupOnFailure(job, workspaceURI);
     inspectedTrack.setIdentifier(targetTrackId);
 
     return Optional.of(inspectedTrack);
@@ -1331,6 +1332,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
       if (!output.exists() || output.length() == 0) {
         logger.warn("Extracted image {} is empty!", output);
+        cleanupWorkspace(workspaceURIs.toArray(new URI[workspaceURIs.size()]));
         throw new EncoderException("Extracted image " + output.toString() + " is empty!");
       }
 
@@ -1754,6 +1756,31 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
 
   protected Track inspect(Job job, URI workspaceURI) throws EncoderException {
     return inspect(job, java.util.Collections.singletonList(workspaceURI)).get(0);
+  }
+
+  /**
+   * Inspect files that were just stored in the composer collection. If the
+   * inspection fails, the job fails without a payload naming the files, so
+   * nothing else would ever delete them. Delete them here instead of
+   * leaving them in the collection.
+   */
+  private List<Track> inspectAndCleanupOnFailure(Job job, List<URI> uris, List<List<String>> tags)
+          throws EncoderException {
+    try {
+      return inspect(job, uris, tags);
+    } catch (EncoderException | RuntimeException e) {
+      uris.forEach(this::cleanupWorkspace);
+      throw e;
+    }
+  }
+
+  private List<Track> inspectAndCleanupOnFailure(Job job, List<URI> uris) throws EncoderException {
+    List<List<String>> tags = java.util.Collections.nCopies(uris.size(), new ArrayList<String>());
+    return inspectAndCleanupOnFailure(job, uris, tags);
+  }
+
+  private Track inspectAndCleanupOnFailure(Job job, URI workspaceURI) throws EncoderException {
+    return inspectAndCleanupOnFailure(job, java.util.Collections.singletonList(workspaceURI)).get(0);
   }
 
   /**
@@ -2218,7 +2245,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
       }
 
       List<URI> workspaceURIs = putToCollection(job, outputs, "demuxed file");
-      List<Track> tracks = inspect(job, workspaceURIs);
+      List<Track> tracks = inspectAndCleanupOnFailure(job, workspaceURIs);
       tracks.forEach(MediaPackageElement::generateIdentifier);
       return tracks;
     } catch (Exception e) {
@@ -2500,7 +2527,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
       }
       logger.info("ProcessSmil/MultiTrimConcat returns {} media files {}", outputs.size(), outputs);
       List<URI> workspaceURIs = putToCollection(job, outputs, "processSmil files");
-      List<Track> tracks = inspect(job, workspaceURIs);
+      List<Track> tracks = inspectAndCleanupOnFailure(job, workspaceURIs);
       if (isHLS) {
         tracks.forEach(AdaptivePlaylist::setLogicalName);
       }
@@ -2595,7 +2622,7 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
       }
 
       List<URI> workspaceURIs = putToCollection(job, saveFiles, "multiencode files");
-      List<Track> tracks = inspect(job, workspaceURIs);
+      List<Track> tracks = inspectAndCleanupOnFailure(job, workspaceURIs);
       if (isHLS) { // Keep a snapshot of its name and we will reconciled them later
         tracks.forEach(AdaptivePlaylist::setLogicalName);
       }

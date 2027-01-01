@@ -119,6 +119,7 @@ public class ComposerServiceTest {
   private Track sourceAudioTrack;
   private Track sourceAVTSTrack; // Test that this ffmpeg works with TS files
   private Track inspectedTrack;
+  private boolean inspectFailure;
   private Attachment watermarkImageAttachment;
 
   /** Encoding profile scanner */
@@ -229,6 +230,9 @@ public class ComposerServiceTest {
     composerService = new ComposerServiceImpl() {
       @Override
       protected List<Track> inspect(Job job, List<URI> uris, List<List<String>> tags) throws EncoderException {
+        if (inspectFailure) {
+          throw new EncoderException("Inspection of encoded file failed");
+        }
         final var result = new ArrayList<Track>(uris.size());
         for (URI uri: uris) {
           result.add(inspectedTrack);
@@ -309,6 +313,28 @@ public class ComposerServiceTest {
     // Prepare job
     Job job = composerService.parallelEncode(sourceVideoTrack, "parallel.http");
     assertEquals(3, MediaPackageElementParser.getArrayFromXml(job.getPayload()).size());
+  }
+
+  @Test
+  public void testTrimDeletesCollectionFileWhenInspectionFails() throws Exception {
+    assertTrue(sourceVideoOnly.isFile());
+
+    // The encoded file is stored in the collection before it is inspected.
+    // If inspection then fails, the job has no payload naming the file, so
+    // the composer itself has to delete it again.
+    Workspace workspace = EasyMock.createNiceMock(Workspace.class);
+    EasyMock.expect(workspace.get(EasyMock.anyObject(), EasyMock.anyBoolean())).andReturn(sourceVideoOnly).anyTimes();
+    EasyMock.expect(workspace.putInCollection(EasyMock.anyString(), EasyMock.anyString(), EasyMock.anyObject()))
+            .andReturn(sourceVideoOnly.toURI()).anyTimes();
+    workspace.delete(sourceVideoOnly.toURI());
+    EasyMock.expectLastCall().once();
+    composerService.setWorkspace(workspace);
+    EasyMock.replay(workspace);
+
+    inspectFailure = true;
+    Assertions.assertThrows(EncoderException.class,
+            () -> composerService.trim(sourceVideoTrack, "trim.work", 0, 100));
+    EasyMock.verify(workspace);
   }
 
   @Test
