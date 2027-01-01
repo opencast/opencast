@@ -71,7 +71,7 @@
     <spring.version>5.3.39</spring.version>
     <spring-security.version>5.7.12</spring-security.version>
     <!-- ServiceMix OSGi rebuild of ${spring-security.version}, used for the Spring Security bundles which
-         Karaf's spring-security feature does not include (CAS, LDAP). Keep both versions and the
+         Karaf's spring-security feature does not include (LDAP). Keep both versions and the
          spring-security feature version range in feature.xml in sync. -->
     <spring-security-servicemix.version>5.7.12_4</spring-security-servicemix.version>
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
@@ -205,8 +205,6 @@
     <module>modules/search-service-api</module>
     <module>modules/search-service-impl</module>
     <module>modules/security-aai</module>
-    <module>modules/security-cas-client-wrapper</module>
-    <module>modules/security-cas</module>
     <module>modules/security-jwt</module>
     <module>modules/security-ldap</module>
     <module>modules/security-lti</module>
@@ -1166,19 +1164,9 @@
         <version>${spring-security.version}</version>
       </dependency>
       <dependency>
-        <groupId>org.apache.servicemix.bundles</groupId>
-        <artifactId>org.apache.servicemix.bundles.spring-security-cas</artifactId>
-        <version>${spring-security-servicemix.version}</version>
-      </dependency>
-      <dependency>
         <groupId>org.springframework.security</groupId>
         <artifactId>spring-security-ldap</artifactId>
         <version>${spring-security.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.jasig.cas.client</groupId>
-        <artifactId>cas-client-core</artifactId>
-        <version>3.6.4</version>
       </dependency>
       <dependency>
         <groupId>org.apache.servicemix.bundles</groupId>

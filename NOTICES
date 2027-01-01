@@ -1228,18 +1228,6 @@ security-aai
   org.slf4j                              slf4j-api                                        MIT License
 
 
-security-cas-client-wrapper
-  GroupId                                ArtifactId                                       Licenses
-  org.apache.velocity                    velocity                                         The Apache Software License, Version 2.0
-  org.jasig.cas.client                   cas-client-core                                  Apache License Version 2.0
-  org.owasp.esapi                        esapi                                            BSD-Creative Commons 3.0 BY-SA
-
-
-security-cas
-  GroupId                                ArtifactId                                       Licenses
-  org.springframework.security           spring-security-cas                              The Apache Software License, Version 2.0
-
-
 security-shibboleth
   GroupId                                ArtifactId                                       Licenses
   javax.servlet                          javax.servlet-api                                CDDL + GPLv2 with classpath exception

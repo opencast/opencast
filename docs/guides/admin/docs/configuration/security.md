@@ -108,7 +108,7 @@ Things to be aware of:
   theirs. If you want to allow or lock out such networks, limit the trusted proxies to the addresses of your proxies.
 - **Sessions are not limited.** This is about logging in only. Once a user has logged in from an allowed network, the
   session continues to work from everywhere until it expires.
-- **Other login mechanisms are not limited.** This includes CAS, Shibboleth, JWT and LTI.
+- **Other login mechanisms are not limited.** This includes Shibboleth, JWT and LTI.
 - **Custom security configurations need to be updated.** If you are using your own copy of the security
   configuration, add the `authenticationNetworkFilter` bean and the `<sec:custom-filter after="LOGOUT_FILTER"
   ref="authenticationNetworkFilter" />` line from the `mh_default_org.xml` shipped with Opencast before using these
@@ -116,7 +116,6 @@ Things to be aware of:
 
 ## Further Authentication Configuration
 
-* [Configure Central Authentication Service (CAS)](security.cas.md)
 * [Configure LDAP Authentication and Authorization](security.ldap.md)
 * [Configure Authentication and Authorization Infrastructure (AAI)](security.aai.md)
 * [Configure JWT-based Authentication and Authorization (e.g. for OIDC)](security.jwt.md)

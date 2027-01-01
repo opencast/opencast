@@ -9,7 +9,7 @@ the [basic configuration](basic.md), the [database](database.md), [HTTPS](https/
 
 All other configuration guides are grouped by topic in the navigation:
 
-- **Users & Security:** Authentication, user providers like LDAP, CAS or learning management systems, access control
+- **Users & Security:** Authentication, user providers like LDAP or learning management systems, access control
   and securing your media. Start with the [general security configuration](security.md).
 - **Media Processing:** Encoding, thumbnails, text extraction, subtitles and transcription services.
 - **Storage & Distribution:** Where Opencast stores media and how it publishes them, e.g. to Amazon S3, YouTube or via

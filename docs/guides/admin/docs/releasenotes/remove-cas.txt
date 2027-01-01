@@ -1,0 +1,12 @@
+Opencast no longer supports authentication through CAS (Central Authentication Service). The `opencast-security-cas`
+feature, the modules `security-cas` and `security-cas-client-wrapper`, the CAS client (`cas-client-core`), Spring
+Security's CAS module and the CAS documentation have been removed, as have the commented-out CAS sections of
+`etc/security/mh_default_org.xml`. CAS was never enabled by default.
+
+The CAS integration depends on Spring Security's CAS module and the Apereo CAS client, which would have to be ported
+for the move to Jakarta EE and Spring Security 7. It can be added back later if there is demand.
+
+If you use CAS, consider moving to one of the other single sign-on options, e.g. JWT-based authentication (for OpenID
+Connect) or Shibboleth/AAI. Many CAS servers also support OpenID Connect.
+
+There are no database or index changes.
