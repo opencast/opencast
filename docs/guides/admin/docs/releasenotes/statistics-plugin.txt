@@ -1,0 +1,10 @@
+Statistics are now a plugin which is disabled by default. Systems which do not use statistics no longer load any of the
+statistics modules. If you use one of the following, set `opencast-plugin-statistics = on` in
+`etc/org.opencastproject.plugin.impl.PluginManagerImpl.cfg` when upgrading:
+
+- Statistics from InfluxDB or Matomo in the admin interface
+- The `/api/statistics` endpoints of the External API. Without the plugin, requests to them result in `404 Not Found`.
+  Previously, an empty list of providers was returned if no statistics were configured.
+- The `statistics-writer` workflow operation. Workflows using it fail without the plugin.
+
+The rest of the statistics configuration stays the same. This includes no database schema or index change.

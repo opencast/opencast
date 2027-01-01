@@ -13,7 +13,21 @@ and [Matomo](https://matomo.org/) are the only supported data sources.
 
 ## General Configuration
 
-To enable the statistics view in the admin interface, set `prop.admin.statisttics.enabled=true`
+Statistics are an Opencast plugin which is disabled by default. To enable it, set
+
+```properties
+opencast-plugin-statistics = on
+```
+
+in `etc/org.opencastproject.plugin.impl.PluginManagerImpl.cfg` on the admin node. See
+[Plugin Management](../../plugin-management.md) for details. Until the plugin is enabled, no statistics are available in
+the admin interface, the `/api/statistics` endpoints do not exist and the
+[statistics-writer](../../../workflowoperationhandlers/statistics-writer.md) workflow operation cannot be used.
+
+The plugin can be turned on and off at runtime. However, if you turn it off and then on again without restarting
+Opencast in between, statistics will only be available in the admin interface and the External API after a restart.
+
+To enable the statistics view in the admin interface, set `prop.admin.statistics.enabled=true`
 in `etc/org.opencastproject.organization-mh_default_org.cfg`.
 
 To support the detailed configuration of the charts to be shown in the Admin UI, Opencast has a concept called

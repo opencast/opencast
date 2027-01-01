@@ -10,6 +10,9 @@ The statistics writer operation can be used to publish statistics about a video 
 InfluxDB. Currently, it only writes the length of the video in seconds to the data base. It can be configured to
 write the negative length and can thus be used for retract workflows, too.
 
+This operation is part of the statistics plugin which is disabled by default. To use it, set
+`opencast-plugin-statistics = on` in `etc/org.opencastproject.plugin.impl.PluginManagerImpl.cfg`.
+
 
 Parameter Table
 ---------------

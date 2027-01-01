@@ -16,6 +16,9 @@ to be used for visualization.
 Modules
 -------
 
+All statistics modules are part of the plugin `opencast-plugin-statistics`, which is disabled by default. The admin
+interface and External API endpoints are not part of the plugin, but only become active if it is enabled.
+
 The StatisticsService consists of the following modules:
 
 * `statistics-service-api`

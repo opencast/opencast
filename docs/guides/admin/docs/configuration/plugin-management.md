@@ -11,6 +11,9 @@ List of Available Plugins
 - opencast-plugin-lifecycle-management
     - Beta feature which allows to automatically perform actions on events based on policies. See
       [LifeCycle Management](lifecycle-management.md)
+- opencast-plugin-statistics
+    - Statistics in the admin interface and the External API with data from InfluxDB or Matomo. This includes the
+      `statistics-writer` workflow operation. See [Statistics](admin-ui/statistics/statistics.overview.md)
 - opencast-plugin-transcription-services
     - Support for the Amberscript transcription service
     - Support for the Google cloud transcription service
