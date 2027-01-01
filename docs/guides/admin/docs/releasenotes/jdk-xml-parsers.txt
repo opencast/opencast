@@ -1,0 +1,15 @@
+Opencast now uses the XML parsers and the XSLT processor built into Java instead of Apache Xerces and Apache Xalan.
+The Xerces, Xalan and BCEL bundles have been removed from the distribution, and `etc/system.properties` no longer
+selects Xerces and Xalan as the JVM-wide XML implementations.
+
+If you upgrade with your old `etc/system.properties`, remove these three properties from it, or Opencast will fail to
+parse XML:
+
+```properties
+javax.xml.parsers.DocumentBuilderFactory=org.apache.xerces.jaxp.DocumentBuilderFactoryImpl
+javax.xml.parsers.SAXParserFactory=org.apache.xerces.jaxp.SAXParserFactoryImpl
+javax.xml.transform.TransformerFactory=org.apache.xalan.processor.TransformerFactoryImpl
+```
+
+The cover image service already used Java's built-in XSLT processor before, so custom cover image stylesheets are not
+affected. External plugins that use Xerces or Xalan classes directly have to bring these libraries themselves.

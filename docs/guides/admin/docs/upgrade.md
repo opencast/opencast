@@ -43,6 +43,12 @@ options, either add the missing one or remove the one that is there:
   meaning but now trigger on a stale nonce reported by the server. External plugins using the `TrustedHttpClient`
   service must be migrated to the HttpClient 5 API (`ClassicHttpRequest`, `ClassicHttpResponse`, `getCode()`).
 
+- Opencast now uses the XML parsers and the XSLT processor built into Java instead of Apache Xerces and Apache Xalan,
+  which have been removed from the distribution. If you keep your old `etc/system.properties`, remove the properties
+  `javax.xml.parsers.DocumentBuilderFactory`, `javax.xml.parsers.SAXParserFactory` and
+  `javax.xml.transform.TransformerFactory` from it. They point to Xerces and Xalan classes which no longer exist, and
+  Opencast would fail to parse XML.
+
 ### New and Changed Options
 
 - **HTTP idle timeout**
