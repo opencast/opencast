@@ -81,6 +81,7 @@ import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
@@ -120,6 +121,7 @@ public class ComposerServiceTest {
   private Track sourceAVTSTrack; // Test that this ffmpeg works with TS files
   private Track inspectedTrack;
   private boolean inspectFailure;
+  private int inspectResultLimit = -1;
   private Attachment watermarkImageAttachment;
 
   /** Encoding profile scanner */
@@ -235,7 +237,9 @@ public class ComposerServiceTest {
         }
         final var result = new ArrayList<Track>(uris.size());
         for (URI uri: uris) {
-          result.add(inspectedTrack);
+          if (inspectResultLimit < 0 || result.size() < inspectResultLimit) {
+            result.add(inspectedTrack);
+          }
         }
         return result;
       }
@@ -315,18 +319,40 @@ public class ComposerServiceTest {
     assertEquals(3, MediaPackageElementParser.getArrayFromXml(job.getPayload()).size());
   }
 
+  /**
+   * A workspace mock that stores the given synthetic output URIs, in order.
+   * It is a strict mock on purpose: deleting anything that was not stored
+   * through it, such as the source track or an unrelated file, fails the
+   * test with an unexpected call instead of being silently accepted.
+   */
+  private Workspace workspaceStoringOutputs(URI... outputUris) throws Exception {
+    Workspace workspace = EasyMock.createMock(Workspace.class);
+    EasyMock.expect(workspace.get(EasyMock.anyObject(), EasyMock.anyBoolean())).andReturn(sourceVideoOnly).anyTimes();
+    final Capture<String> capture = EasyMock.newCapture();
+    EasyMock.expect(workspace.toSafeName(EasyMock.capture(capture))).andAnswer(capture::getValue).anyTimes();
+    int[] stored = {0};
+    EasyMock.expect(workspace.putInCollection(EasyMock.anyString(), EasyMock.anyString(), EasyMock.anyObject()))
+            .andAnswer(() -> outputUris[stored[0]++]).times(outputUris.length);
+    return workspace;
+  }
+
   @Test
   public void testTrimDeletesCollectionFileWhenInspectionFails() throws Exception {
     assertTrue(sourceVideoOnly.isFile());
 
     // The encoded file is stored in the collection before it is inspected.
     // If inspection then fails, the job has no payload naming the file, so
-    // the composer itself has to delete it again.
-    Workspace workspace = EasyMock.createNiceMock(Workspace.class);
-    EasyMock.expect(workspace.get(EasyMock.anyObject(), EasyMock.anyBoolean())).andReturn(sourceVideoOnly).anyTimes();
-    EasyMock.expect(workspace.putInCollection(EasyMock.anyString(), EasyMock.anyString(), EasyMock.anyObject()))
-            .andReturn(sourceVideoOnly.toURI()).anyTimes();
-    workspace.delete(sourceVideoOnly.toURI());
+    // the composer itself has to delete it again. The stored output gets its
+    // own URI, distinct from the source, so this also shows that neither
+    // the source nor an unrelated file is deleted.
+    URI outputUri = URI.create("https://example.org/files/collection/composer/trimmed-output.mp4");
+    URI unrelatedUri = URI.create("https://example.org/files/collection/composer/unrelated.mp4");
+    Assertions.assertNotEquals(outputUri, sourceVideoTrack.getURI());
+    Assertions.assertNotEquals(outputUri, sourceVideoOnly.toURI());
+    Assertions.assertNotEquals(outputUri, unrelatedUri);
+
+    Workspace workspace = workspaceStoringOutputs(outputUri);
+    workspace.delete(outputUri);
     EasyMock.expectLastCall().once();
     composerService.setWorkspace(workspace);
     EasyMock.replay(workspace);
@@ -335,6 +361,91 @@ public class ComposerServiceTest {
     Assertions.assertThrows(EncoderException.class,
             () -> composerService.trim(sourceVideoTrack, "trim.work", 0, 100));
     EasyMock.verify(workspace);
+    assertTrue(sourceVideoOnly.isFile(), "source file must not be deleted");
+  }
+
+  @Test
+  public void testTrimDeletesCollectionFileWhenInspectionReturnsNothing() throws Exception {
+    assertTrue(sourceVideoOnly.isFile());
+
+    // An empty inspection result for a single stored file must not leak the
+    // file or surface as an index error; it is an inspection failure.
+    URI outputUri = URI.create("https://example.org/files/collection/composer/trimmed-output.mp4");
+    Workspace workspace = workspaceStoringOutputs(outputUri);
+    workspace.delete(outputUri);
+    EasyMock.expectLastCall().once();
+    composerService.setWorkspace(workspace);
+    EasyMock.replay(workspace);
+
+    inspectResultLimit = 0;
+    Assertions.assertThrows(EncoderException.class,
+            () -> composerService.trim(sourceVideoTrack, "trim.work", 0, 100));
+    EasyMock.verify(workspace);
+    assertTrue(sourceVideoOnly.isFile(), "source file must not be deleted");
+  }
+
+  @Test
+  public void testParallelEncodeDeletesAllStoredFilesOnPartialInspectionResult() throws Exception {
+    assertTrue(sourceVideoOnly.isFile());
+
+    // Three outputs are stored, but inspection only returns one track. All
+    // three stored files have to be deleted, not just the unnamed ones.
+    URI[] outputUris = {
+        URI.create("https://example.org/files/collection/composer/parallel-output-0.mp4"),
+        URI.create("https://example.org/files/collection/composer/parallel-output-1.mp4"),
+        URI.create("https://example.org/files/collection/composer/parallel-output-2.mp4")
+    };
+    Workspace workspace = workspaceStoringOutputs(outputUris);
+    for (URI outputUri : outputUris) {
+      workspace.delete(outputUri);
+      EasyMock.expectLastCall().once();
+    }
+    composerService.setWorkspace(workspace);
+    EasyMock.replay(workspace);
+
+    inspectResultLimit = 1;
+    Assertions.assertThrows(EncoderException.class,
+            () -> composerService.parallelEncode(sourceVideoTrack, "parallel.http"));
+    EasyMock.verify(workspace);
+    assertTrue(sourceVideoOnly.isFile(), "source file must not be deleted");
+  }
+
+  @Test
+  public void testParallelEncodeCleanupFailureDoesNotMaskInspectionFailure() throws Exception {
+    assertTrue(sourceVideoOnly.isFile());
+
+    // Deleting the first stored file fails. The other stored files must
+    // still be deleted, and the inspection failure, not the cleanup
+    // failure, is what the job reports.
+    URI[] outputUris = {
+        URI.create("https://example.org/files/collection/composer/parallel-output-0.mp4"),
+        URI.create("https://example.org/files/collection/composer/parallel-output-1.mp4"),
+        URI.create("https://example.org/files/collection/composer/parallel-output-2.mp4")
+    };
+    Workspace workspace = workspaceStoringOutputs(outputUris);
+    workspace.delete(outputUris[0]);
+    EasyMock.expectLastCall().andThrow(new IOException("delete failed")).once();
+    workspace.delete(outputUris[1]);
+    EasyMock.expectLastCall().once();
+    workspace.delete(outputUris[2]);
+    EasyMock.expectLastCall().once();
+    composerService.setWorkspace(workspace);
+    EasyMock.replay(workspace);
+
+    inspectFailure = true;
+    EncoderException exception = Assertions.assertThrows(EncoderException.class,
+            () -> composerService.parallelEncode(sourceVideoTrack, "parallel.http"));
+    EasyMock.verify(workspace);
+    assertTrue(sourceVideoOnly.isFile(), "source file must not be deleted");
+
+    boolean inspectionFailureReported = false;
+    for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+      Assertions.assertNotEquals("delete failed", cause.getMessage());
+      if ("Inspection of encoded file failed".equals(cause.getMessage())) {
+        inspectionFailureReported = true;
+      }
+    }
+    assertTrue(inspectionFailureReported, "inspection failure should be reported, not the cleanup failure");
   }
 
   @Test

@@ -544,39 +544,47 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
       i++;
     }
     boolean isHLS = false;
-    for (File file: outputFiles) {
-      // Rewrite HLS references if necessary
-      if (AdaptivePlaylist.isPlaylist(file)) {
-        isHLS = true;
-        logger.debug("Rewriting HLS references in {}", file);
-        try {
-          AdaptivePlaylist.hlsRewriteFileReference(file, fileMapping);
-        } catch (IOException e) {
-          throw new EncoderException("Unable to rewrite HLS references", e);
-        }
-      }
-
-      // Put the file in the workspace
-      final List<String> tags = profile.getTags();
-      try (InputStream in = new FileInputStream(file)) {
-        var encodedFileName = file.getName();
-        var workspaceFilename = fileMapping.get(encodedFileName);
-        var url = workspace.putInCollection(COLLECTION, workspaceFilename, in);
-        returnURLs.add(url);
-
-        var tagsForUrl = new ArrayList<String>();
-        for (final String tag : tags) {
-          if (encodedFileName.endsWith(profile.getSuffix(tag))) {
-            tagsForUrl.add(tag);
+    // Files stored before a later output fails (rewriting its HLS
+    // references, or storing it) would be left in the collection, because
+    // the failed job has no payload naming them. Guard the whole loop, not
+    // just the storing of each single file.
+    try {
+      for (File file: outputFiles) {
+        // Rewrite HLS references if necessary
+        if (AdaptivePlaylist.isPlaylist(file)) {
+          isHLS = true;
+          logger.debug("Rewriting HLS references in {}", file);
+          try {
+            AdaptivePlaylist.hlsRewriteFileReference(file, fileMapping);
+          } catch (IOException e) {
+            throw new EncoderException("Unable to rewrite HLS references", e);
           }
         }
-        tagsForUrls.add(tagsForUrl);
 
-        logger.info("Copied the encoded file to the workspace at {}", url);
-      } catch (Exception e) {
-        returnURLs.forEach(this::cleanupWorkspace);
-        throw new EncoderException("Unable to put the encoded file into the workspace", e);
+        // Put the file in the workspace
+        final List<String> tags = profile.getTags();
+        try (InputStream in = new FileInputStream(file)) {
+          var encodedFileName = file.getName();
+          var workspaceFilename = fileMapping.get(encodedFileName);
+          var url = workspace.putInCollection(COLLECTION, workspaceFilename, in);
+          returnURLs.add(url);
+
+          var tagsForUrl = new ArrayList<String>();
+          for (final String tag : tags) {
+            if (encodedFileName.endsWith(profile.getSuffix(tag))) {
+              tagsForUrl.add(tag);
+            }
+          }
+          tagsForUrls.add(tagsForUrl);
+
+          logger.info("Copied the encoded file to the workspace at {}", url);
+        } catch (Exception e) {
+          throw new EncoderException("Unable to put the encoded file into the workspace", e);
+        }
       }
+    } catch (EncoderException | RuntimeException e) {
+      returnURLs.forEach(this::cleanupWorkspace);
+      throw e;
     }
 
     // Have the encoded track inspected and return the result
@@ -1766,12 +1774,22 @@ public class ComposerServiceImpl extends AbstractJobProducer implements Composer
    */
   private List<Track> inspectAndCleanupOnFailure(Job job, List<URI> uris, List<List<String>> tags)
           throws EncoderException {
+    final List<Track> inspectedTracks;
     try {
-      return inspect(job, uris, tags);
+      inspectedTracks = inspect(job, uris, tags);
     } catch (EncoderException | RuntimeException e) {
       uris.forEach(this::cleanupWorkspace);
       throw e;
     }
+    // An empty or partial result is a failure too: the stored files it does
+    // not name would otherwise stay in the collection, and callers expecting
+    // one track per stored file would run into the missing entries.
+    if (inspectedTracks == null || inspectedTracks.size() != uris.size()) {
+      uris.forEach(this::cleanupWorkspace);
+      throw new EncoderException(String.format("Inspection returned %s tracks for %s stored files",
+          inspectedTracks == null ? "no" : inspectedTracks.size(), uris.size()));
+    }
+    return inspectedTracks;
   }
 
   private List<Track> inspectAndCleanupOnFailure(Job job, List<URI> uris) throws EncoderException {
