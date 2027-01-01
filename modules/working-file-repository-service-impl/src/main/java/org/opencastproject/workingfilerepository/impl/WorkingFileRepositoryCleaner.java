@@ -62,7 +62,9 @@ public class WorkingFileRepositoryCleaner {
     this.workingFileRepository = workingFileRepository;
     this.maxAge = maxAge;
     this.schedulerPeriod = schedulerPeriod;
-    this.collectionIds = collectionIds;
+    // No collections configured is fine: the media package cleanup below
+    // does not depend on the collection list and must still run.
+    this.collectionIds = collectionIds == null ? List.of() : collectionIds;
 
     if (maxAge <= 0) {
       logger.debug("No scheduler initialized due to invalid max age setting ({})", schedulerPeriod);
@@ -73,12 +75,6 @@ public class WorkingFileRepositoryCleaner {
     // Continue only if we have a sensible period value
     if (schedulerPeriod <= 0) {
       logger.debug("No scheduler initialized due to invalid scheduling period ({})", schedulerPeriod);
-      quartz = null;
-      return;
-    }
-
-    if (collectionIds == null || collectionIds.size() == 0) {
-      logger.debug("No scheduler initialized due to invalid working file collection ({})", collectionIds);
       quartz = null;
       return;
     }
@@ -95,6 +91,21 @@ public class WorkingFileRepositoryCleaner {
       quartz.addJob(job, true);
     } catch (org.quartz.SchedulerException e) {
       throw new RuntimeException(e);
+    }
+  }
+
+  /**
+   * Whether the Quartz scheduler was actually initialized and started. It is
+   * not, when the period or the max age opt the cleanup out (values &lt;= 0);
+   * an empty collections list no longer prevents it.
+   */
+  boolean isSchedulerActive() {
+    try {
+      return quartz != null && quartz.isStarted() && !quartz.isShutdown()
+          && quartz.checkExists(JobKey.jobKey(JOB_NAME, JOB_GROUP));
+    } catch (org.quartz.SchedulerException e) {
+      logger.warn("Could not check scheduler state", e);
+      return false;
     }
   }
 
@@ -133,7 +144,7 @@ public class WorkingFileRepositoryCleaner {
   }
 
   // call working file repository cleaner to clean up
-  private void cleanup() {
+  void cleanup() {
     for (String collectionId : collectionIds) {
       try {
         workingFileRepository.cleanupOldFilesFromCollection(collectionId, maxAge);

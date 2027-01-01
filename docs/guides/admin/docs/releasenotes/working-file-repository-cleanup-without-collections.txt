@@ -1,0 +1,25 @@
+The working file repository cleanup now also runs when no collections are configured for cleanup.
+
+Previously, the cleanup scheduler was only started when
+`org.opencastproject.working.file.repository.cleanup.collections` listed at least one collection.
+Removing that property, or leaving it empty, therefore also switched off the cleanup of old media
+package files under `files/mediapackage`, even though the two cleanups are independent.
+
+Now the scheduler starts whenever
+`org.opencastproject.working.file.repository.cleanup.period` and
+`org.opencastproject.working.file.repository.cleanup.max.age` are both greater than 0. Old media
+package files are then removed once they are older than the configured max age, whether or not any
+collections are listed. Collections listed in the collections property are cleaned up as before;
+collections that are not listed are still not cleaned up.
+
+Please check your configuration before upgrading: if you relied on an empty collections list to
+stop old media package files from being deleted, that no longer works. To switch the cleanup off
+entirely, set the cleanup period or the max age to 0 or a negative value instead. Note that this
+also disables the cleanup of the listed collections. If the cleanup is enabled, media package
+files that are already older than the max age will be deleted on the first scheduled run after
+the upgrade.
+
+There are no database schema or search index changes, and no migration script is needed for this
+change.
+
+https://github.com/opencast/opencast/pull/8552
