@@ -63,7 +63,6 @@ import org.osgi.util.tracker.ServiceTracker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.Type;
@@ -80,9 +79,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.servlet.Servlet;
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.ext.ExceptionMapper;
@@ -487,19 +483,6 @@ public class RestPublisher implements RestConstants {
     @Override
     public void destroyBus() {
       // Do not destroy bus if servlet gets unregistered
-    }
-
-    @Override
-    protected void handleRequest(HttpServletRequest request, HttpServletResponse response) throws ServletException {
-      if (request.getRequestURI().endsWith("/docs")) {
-        try {
-          response.sendRedirect("/docs.html?path=" + request.getServletPath());
-        } catch (IOException e) {
-          logger.error("Unable to redirect to rest docs:", e);
-        }
-      } else {
-        super.handleRequest(request, response);
-      }
     }
 
   }

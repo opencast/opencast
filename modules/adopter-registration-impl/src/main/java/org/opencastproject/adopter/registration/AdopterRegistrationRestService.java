@@ -80,8 +80,6 @@ public class AdopterRegistrationRestService {
   /** The JSON parser */
   private static final Gson gson = new Gson();
 
-  /** The rest docs */
-  protected String docs;
 
   /** The service that provides methods for the registration */
   protected AdopterRegistrationServiceImpl registrationService;
@@ -277,12 +275,5 @@ public class AdopterRegistrationRestService {
     return Adopter.getLatestTermsOfUse().name();
   }
 
-
-  @GET
-  @Produces(MediaType.TEXT_HTML)
-  @Path("docs")
-  public String getDocs() {
-    return docs;
-  }
 
 }

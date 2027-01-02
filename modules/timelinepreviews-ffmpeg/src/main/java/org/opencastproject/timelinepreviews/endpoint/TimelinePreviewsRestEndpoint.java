@@ -45,7 +45,6 @@ import org.slf4j.LoggerFactory;
 
 import javax.servlet.http.HttpServletResponse;
 import javax.ws.rs.FormParam;
-import javax.ws.rs.GET;
 import javax.ws.rs.POST;
 import javax.ws.rs.Path;
 import javax.ws.rs.Produces;
@@ -85,8 +84,6 @@ public class TimelinePreviewsRestEndpoint extends AbstractJobProducerEndpoint {
   /** The logger */
   private static final Logger logger = LoggerFactory.getLogger(TimelinePreviewsRestEndpoint.class);
 
-  /** The rest docs */
-  protected String docs;
 
   /** The timeline previews service */
   protected TimelinePreviewsService service;
@@ -164,13 +161,6 @@ public class TimelinePreviewsRestEndpoint extends AbstractJobProducerEndpoint {
       logger.warn("Generation of timeline preview images failed: " + e.getMessage());
       return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
     }
-  }
-
-  @GET
-  @Produces(MediaType.TEXT_HTML)
-  @Path("docs")
-  public String getDocs() {
-    return docs;
   }
 
   @Override
