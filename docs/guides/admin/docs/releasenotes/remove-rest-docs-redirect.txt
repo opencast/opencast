@@ -1,0 +1,4 @@
+The redirect from `/<service>/docs` (e.g. `/series/docs`) to the REST documentation has been removed. It had not
+worked since Opencast 17 anyway. Use the REST documentation overview at `/rest_docs.html` or open the documentation of
+a service directly at `/docs.html?path=/<service>`. The `docs` field of the endpoints in `/info/components.json` now
+points to that page.

@@ -11,7 +11,7 @@ storage tiering system.
 
 ### REST Endpoints
 
-The REST endpoints can be accessed from `$server_url/assets/docs`. The value of `$server_url` is set during
+The REST endpoints are documented at `$server_url/docs.html?path=/assets`. The value of `$server_url` is set during
 [basic configuration](basic.md). There is no other current user interface for storage tiering at this time.
 
 Config Options

@@ -35,7 +35,6 @@ import org.opencastproject.serviceregistry.api.ServiceRegistryException;
 import org.opencastproject.systems.OpencastConstants;
 import org.opencastproject.userdirectory.UserIdRoleProvider;
 import org.opencastproject.util.RestUtil;
-import org.opencastproject.util.UrlSupport;
 import org.opencastproject.util.doc.rest.RestQuery;
 import org.opencastproject.util.doc.rest.RestResponse;
 import org.opencastproject.util.doc.rest.RestService;
@@ -61,6 +60,8 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -549,9 +550,9 @@ public class RuntimeInfo {
       endpoint.put("description", (String) servletRef.getProperty(Constants.SERVICE_DESCRIPTION));
       endpoint.put("version", servletRef.getBundle().getVersion().toString());
       endpoint.put("type", (String) servletRef.getProperty(RestConstants.SERVICE_TYPE_PROPERTY));
-      URL url = buildUrl(request.getScheme(), request.getServerName(), request.getServerPort(), servletContextPath);
       endpoint.put("path", servletContextPath);
-      endpoint.put("docs", UrlSupport.concat(url.toExternalForm(), "/docs")); // This is a Opencast convention
+      endpoint.put("docs", buildUrl(request.getScheme(), request.getServerName(), request.getServerPort(), "/docs.html")
+          + "?path=" + URLEncoder.encode(servletContextPath, StandardCharsets.UTF_8));
       result.add(endpoint);
     }
     return result;

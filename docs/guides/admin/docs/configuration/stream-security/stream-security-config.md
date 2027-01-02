@@ -273,7 +273,7 @@ The following explains how to test if Stream Security has been correctly configu
 ### Step 1: Creating Signed URLs with Signing Endpoint
 
 The signing service provides a REST endpoint, which allows for the signing of arbitrary URLs. For manual use it is
-recommended to visit the endpoint’s documentation page at `http://localhost:8080/signing/docs`.
+recommended to visit the endpoint’s documentation page at `http://localhost:8080/docs.html?path=/signing`.
 
 #### Is the URL accepted?
 
